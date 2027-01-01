@@ -215,17 +215,6 @@ def get_mailbox_id_by_role(
     return find_id()
 
 
-def get_mailbox_role_by_id(account: str, id: str, raise_exception: bool = False) -> str | None:
-    """Returns the mailbox role for the specified mailbox ID, or None if not found."""
-
-    for mailbox in get_cached_mailboxes(account):
-        if mailbox["id"] == id:
-            return mailbox["role"]
-
-    if raise_exception:
-        raise ValueError(f"No mailbox found with ID '{id}'")
-
-
 def get_mailbox_name_by_id(account: str, id: str, raise_exception: bool = False) -> str | None:
     """Returns the mailbox name for the specified mailbox ID, or None if not found."""
 

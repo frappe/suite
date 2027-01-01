@@ -6,12 +6,15 @@ import { XmlText, type XmlElement } from 'yjs'
 import { convertLegacy } from '@/apps/writer/collab/conversion'
 import {
   bodyOf,
+  coloursOf,
   convert,
   drawnColours,
   INK,
   legacyDoc,
   MAX_STATE,
+  oldHtml,
   openConverted,
+  REFUSED,
   SRC,
   stored,
   yAtom,
@@ -43,17 +46,14 @@ describe('convertLegacy', () => {
   it('refuses a Yjs body whose link holds an attribute the link mark lacks', () => {
     const legacy = stored(legacyDoc(yMarked('go', { link: { href: '/a', tracking: 'x1' } })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a Yjs body whose paragraph holds an attribute paragraphs lack', () => {
     const block = yParagraph('one')
     block.setAttribute('align', 'mid')
 
-    expect(convertLegacy(stored(legacyDoc(block)), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(stored(legacyDoc(block)), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("converts Drive's blocks that hold its default indent and heading line height (R331)", () => {
@@ -120,20 +120,16 @@ describe('convertLegacy', () => {
     const block = build('one')
     block.setAttribute('indent', fromAny(indent))
 
-    expect(convertLegacy(stored(legacyDoc(block)), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(stored(legacyDoc(block)), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a Yjs list item holding a zero indent Drive never wrote there', () => {
     const item = yElement('listItem', yParagraph('one'))
     item.setAttribute('indent', fromAny(0))
 
-    expect(convertLegacy(stored(legacyDoc(yElement('bulletList', item))), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(stored(legacyDoc(yElement('bulletList', item))), MAX_STATE)).toEqual(
+      REFUSED,
+    )
   })
 
   it("keeps Drive's Yjs alignment on paragraphs and headings", () => {
@@ -157,7 +153,7 @@ describe('convertLegacy', () => {
     const indent = 'style="margin-left: 0px!important;"'
     const html = `<p ${indent}>one</p><h2 ${indent}>Two</h2>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const blocks = bodyOf(result.state).content.map((block: JSONContent) => [
       block.type,
@@ -179,7 +175,7 @@ describe('convertLegacy', () => {
       `<p style="${indent}">one</p><h2 style="${indent} line-height: 150%">Two</h2>` +
       '<h3 style="line-height: 100%">Three</h3>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(blockLayout(result.state)).toEqual([
       ['p', '24px', 'important', ''],
@@ -192,7 +188,7 @@ describe('convertLegacy', () => {
   it('keeps HTML alignment on paragraphs and headings', () => {
     const html = '<p style="text-align: center">one</p><h2 style="text-align: justify">Two</h2>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(alignments(result.state)).toEqual({
       stored: ['center', 'justify'],
@@ -204,7 +200,7 @@ describe('convertLegacy', () => {
   it('converts HTML blocks aligned to start as the default alignment', () => {
     const html = '<p style="text-align: start">one</p><h2 style="text-align: start">Two</h2>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(alignments(result.state)).toEqual({ stored: [null, null], drawn: ['', ''] })
     expect(result.dropped).toEqual([])
@@ -213,7 +209,7 @@ describe('convertLegacy', () => {
   it('keeps the indent beside a start alignment', () => {
     const html = '<p style="margin-left: 24px!important; text-align: start">one</p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(blockLayout(result.state)).toEqual([['p', '24px', 'important', '']])
     expect(result.dropped).toEqual([])
@@ -230,9 +226,9 @@ describe('convertLegacy', () => {
     { name: 'holding formatting the editor has no mark for', html: '<p>x<sup>2</sup></p>' },
     { name: 'with a block attribute the editor drops', html: '<p dir="rtl">one</p>' },
   ])('refuses HTML $name', ({ html }) => {
-    const legacy = { content: null, html, collab: 0, ycomments: null }
+    const legacy = oldHtml(html)
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('converts a Yjs text style with a line height and keeps the line height', () => {
@@ -268,7 +264,7 @@ describe('convertLegacy', () => {
   it('reads a line height on an HTML span as the text style line height', () => {
     const html = '<p><span style="line-height: 1.5">tall</span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(content).toEqual([
@@ -278,25 +274,6 @@ describe('convertLegacy', () => {
         marks: [{ type: 'textStyle', attrs: expect.objectContaining({ lineHeight: '1.5' }) }],
       },
     ])
-  })
-
-  it.each([
-    { value: '#dc2626', name: 'red' },
-    { value: '#1579d0', name: 'blue' },
-    { value: '#1579D0', name: 'blue' },
-    { value: 'rgb(220, 38, 38)', name: 'red' },
-    { value: '#dd2222', name: 'red' },
-    { value: 'pink', name: 'pink' },
-    { value: '#6b7280', name: 'gray' },
-    { value: 'rgb(107, 114, 128)', name: 'gray' },
-    { value: '#808080', name: 'gray' },
-    { value: ' #dc2626 ', name: 'red' },
-    { value: 'var(--prose-color-red)', name: 'red' },
-  ])('reads an old Yjs text colour $value as the palette colour $name', ({ value, name }) => {
-    const result = convert(stored(legacyDoc(yMarked('word', { textStyle: { color: value } }))))
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['word', [['textStyle', name]]]])
   })
 
   it.each([
@@ -336,7 +313,7 @@ describe('convertLegacy', () => {
   ])('refuses an old Yjs text colour %s with no palette colour', (value) => {
     const legacy = stored(legacyDoc(yMarked('word', { textStyle: { color: value } })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('reads an old colour on a mention as its palette colour', () => {
@@ -363,61 +340,19 @@ describe('convertLegacy', () => {
     ])
   })
 
-  it.each([
-    { value: '#e5e7eb', drawn: [['namedHighlight', 'gray']] },
-    { value: 'rgb(229, 231, 235)', drawn: [['namedHighlight', 'gray']] },
-    { value: 'transparent', drawn: [] },
-    { value: 'rgba(254, 249, 195, 0)', drawn: [] },
-    { value: 'rgb(254 249 195 / 0)', drawn: [] },
-    { value: '#ffffff', drawn: [] },
-    { value: 'rgb(255,255,255)', drawn: [] },
-    { value: '#fafafa', drawn: [] },
-    { value: 'rgba(255,255,255,0.5)', drawn: [] },
-    { value: '#d1d5db', drawn: [['namedHighlight', 'gray']] },
-    { value: '#f3f4f6', drawn: [] },
-    { value: '#f1f2f4', drawn: [['namedHighlight', 'gray']] },
-    { value: '#f6f2f1', drawn: [] },
-    { value: '#f6f7eb', drawn: [] },
-    { value: '#eafff1', drawn: [] },
-    { value: '#e4fefa', drawn: [] },
-    { value: '#f2f3f5', drawn: [] },
-  ])('reads an old Yjs background colour $value as the highlight drawn', ({ value, drawn }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', drawn]])
-  })
-
   it.each(['black', 'navy', '#6b7280junk', 'x #6b7280 y', 'rgb(107,114,128) junk', 'x #fef9c3'])(
     'refuses an old Yjs background colour %s',
     (value) => {
       const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
 
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+      expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
     },
   )
-
-  it.each([
-    { value: '#fef9c3', drawn: [['namedHighlight', 'yellow']] },
-    { value: '#e5e7eb', drawn: [['namedHighlight', 'gray']] },
-    { value: 'yellow', drawn: [['namedHighlight', 'yellow']] },
-    { value: 'transparent', drawn: [] },
-    { value: '', drawn: [] },
-  ])('reads an old Yjs highlight $value as the highlight drawn', ({ value, drawn }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', drawn]])
-  })
 
   it('refuses an old Yjs highlight black', () => {
     const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: 'black' } })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([{}, { textStyle: { backgroundColor: '#fef9c3' } }])(
@@ -425,7 +360,7 @@ describe('convertLegacy', () => {
     (style) => {
       const legacy = stored(legacyDoc(yMarked('lit', { ...style, namedHighlight: { color: 5 } })))
 
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+      expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
     },
   )
 
@@ -451,20 +386,16 @@ describe('convertLegacy', () => {
     ({ value, held, drawn }) => {
       const marks = { textStyle: { backgroundColor: value }, namedHighlight: { color: held } }
 
-      const result = convert(stored(legacyDoc(yMarked('lit', marks))))
-
-      const [{ content }] = bodyOf(result.state).content
-      expect(drawnColours(content)).toEqual([['lit', drawn]])
+      expect(coloursOf(stored(legacyDoc(yMarked('lit', marks))))).toEqual([['lit', drawn]])
     },
   )
 
   it('converts an old background colour over a highlight of the same colour', () => {
     const marks = { textStyle: { backgroundColor: '#fef9c3' }, namedHighlight: { color: 'yellow' } }
 
-    const result = convert(stored(legacyDoc(yMarked('lit', marks))))
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', 'yellow']]]])
+    expect(coloursOf(stored(legacyDoc(yMarked('lit', marks))))).toEqual([
+      ['lit', [['namedHighlight', 'yellow']]],
+    ])
   })
 
   it.each([
@@ -474,7 +405,7 @@ describe('convertLegacy', () => {
     const marks = { textStyle: { backgroundColor: value }, namedHighlight: { color: held } }
     const legacy = stored(legacyDoc(yMarked('lit', marks)))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each(['color', 'backgroundColor', 'fontFamily', 'fontSize', 'lineHeight'])(
@@ -483,17 +414,14 @@ describe('convertLegacy', () => {
       const style = { textStyle: { [key]: 'x; color: #dc2626' } }
       const legacy = stored(legacyDoc(yMarked('word', style)))
 
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+      expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
     },
   )
 
   it("refuses an HTML font family holding a ';' inside its quotes", () => {
     const html = `<p><span style="font-family: 'a; color: red'">word</span></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("converts a Yjs text style whose values hold no ';'", () => {
@@ -514,50 +442,28 @@ describe('convertLegacy', () => {
     ['"Brand Sans"; Fallback', 'Brand Sans'],
     ['Inter;  ;', 'Inter'],
     ['Inter; Noto Sans 日本', 'Inter'],
-  ])("converts a Yjs font family %j as the family before its first ';'", (value, family) => {
-    const legacy = stored(legacyDoc(yMarked('word', { textStyle: { fontFamily: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect([content[0].marks, result.dropped]).toEqual([
-      [{ type: 'textStyle', attrs: expect.objectContaining({ fontFamily: family }) }],
-      [],
-    ])
-  })
-
-  it.each([
     [
       'InterVar, ui-sans-serif, system-ui, sans-serif, " font-size: 16px;"',
       'InterVar, ui-sans-serif, system-ui, sans-serif',
     ],
     ["'a;b', Inter; x", 'Inter'],
-  ])('reads past a quoted name holding a semicolon in the Yjs font family %j', (value, family) => {
-    const legacy = stored(legacyDoc(yMarked('word', { textStyle: { fontFamily: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect([content[0].marks, result.dropped]).toEqual([
-      [{ type: 'textStyle', attrs: expect.objectContaining({ fontFamily: family }) }],
-      [],
-    ])
-  })
-
-  it.each(['" font-size: 16px;;;"', "'Brand;Sans'"])(
-    'converts a Yjs font family %j, only a quoted name holding a semicolon, as no font',
-    (value) => {
+  ])(
+    "converts a Yjs font family %j as the family before its first ';' outside quotes",
+    (value, family) => {
       const legacy = stored(legacyDoc(yMarked('word', { textStyle: { fontFamily: value } })))
 
       const result = convert(legacy)
 
       const [{ content }] = bodyOf(result.state).content
-      expect([content[0].marks, result.dropped]).toEqual([undefined, []])
+      expect([content[0].marks, result.dropped]).toEqual([
+        [{ type: 'textStyle', attrs: expect.objectContaining({ fontFamily: family }) }],
+        [],
+      ])
     },
   )
 
-  it.each([';', '; x'])(
-    "converts a Yjs font family %j with nothing before its ';' as no font",
+  it.each(['" font-size: 16px;;;"', "'Brand;Sans'", ';', '; x'])(
+    "converts a Yjs font family %j with no family to read before its ';' as no font",
     (value) => {
       const legacy = stored(legacyDoc(yMarked('word', { textStyle: { fontFamily: value } })))
 
@@ -588,7 +494,7 @@ describe('convertLegacy', () => {
   ])("refuses a Yjs font family %j that doesn't read as drawn before its first ';'", (value) => {
     const legacy = stored(legacyDoc(yMarked('word', { textStyle: { fontFamily: value } })))
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it("keeps Drive's HTML text colour and highlight as palette colours, and its ink as none", () => {
@@ -599,10 +505,7 @@ describe('convertLegacy', () => {
       '<span style="color: #1F272E">ink</span></p>',
     ].join('')
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
+    expect(coloursOf(oldHtml(html))).toEqual([
       ['red', [['textStyle', 'red']]],
       ['lit', [['namedHighlight', 'yellow']]],
       ['ink', []],
@@ -612,25 +515,19 @@ describe('convertLegacy', () => {
   it("refuses Drive's ink inside a coloured span, which would draw in that colour", () => {
     const html = `<p><span style="color: #dc2626">a<span ${INK}>b</span></span></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("drops Drive's ink inside its ink", () => {
     const html = `<p><span ${INK}>a<span ${INK}>b</span></span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', []]])
+    expect(coloursOf(oldHtml(html))).toEqual([['ab', []]])
   })
 
   it("drops Drive's ink inside a highlight", () => {
     const html = `<p><mark style="background-color: #fef08a">a<span ${INK}>b</span></mark></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const yellow = [['namedHighlight', 'yellow']]
@@ -644,7 +541,7 @@ describe('convertLegacy', () => {
     const highlight = 'data-color="#fef08a" style="background-color: #fef08a; color: inherit"'
     const html = `<p><mark ${highlight}>a<span ${INK}>b</span></mark></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const yellow = [['namedHighlight', 'yellow']]
@@ -657,30 +554,21 @@ describe('convertLegacy', () => {
   it("drops Drive's ink inside a span whose colour is inherit", () => {
     const html = `<p><span style="color: inherit">a<span ${INK}>b</span></span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', []]])
+    expect(coloursOf(oldHtml(html))).toEqual([['ab', []]])
   })
 
   it("refuses Drive's ink under formatting inside a coloured span", () => {
     const red = 'style="color: #dc2626"'
     const html = `<p><span ${red}>a<strong><span ${INK}>b</span></strong></span></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("refuses Drive's ink inside an important colour beside inherit, which still draws", () => {
     const red = 'style="color: #dc2626 !important; color: inherit"'
     const html = `<p><span ${red}>a<span ${INK}>b</span></span></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 })
 
@@ -690,38 +578,27 @@ describe('convertLegacy on the raw HTML (R439)', () => {
     (style) => {
       const html = `<p>a<span style="${style}">b</span></p>`
 
-      expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual(
-        {
-          kind: 'failed',
-          reason: 'check',
-        },
-      )
+      expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
     },
   )
 
   it("refuses a font shorthand whose other longhands the editor doesn't keep", () => {
     const html = '<p>a<span style="font: 12px Arial; font-size: 20px">b</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("refuses a class the editor doesn't draw", () => {
     const html = '<p class="MsoNormal">one</p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it("converts Word's own style properties, recording each once", () => {
     const word = 'style="mso-spacerun: yes"'
     const html = `<p style="mso-line-height-rule: exactly"><span ${word}>a</span> <span ${word}>b</span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [block] = bodyOf(result.state).content
     expect(block.content.map(({ text }: JSONContent) => text).join('')).toBe('a b')
@@ -732,12 +609,7 @@ describe('convertLegacy on the raw HTML (R439)', () => {
   })
 
   it('converts a spellcheck, recording it', () => {
-    const result = convert({
-      content: null,
-      html: '<p spellcheck="false">one</p>',
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml('<p spellcheck="false">one</p>'))
 
     expect(result.dropped).toEqual([{ kind: 'noise', name: 'spellcheck' }])
   })
@@ -745,7 +617,7 @@ describe('convertLegacy on the raw HTML (R439)', () => {
   it('records an image loading hint the editor draws as its own loading="false"', () => {
     const html = `<p><img src="${SRC}" loading="lazy"></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect(result.dropped).toEqual([{ kind: 'noise', name: 'loading' }])
   })
@@ -755,7 +627,7 @@ describe("convertLegacy on old HTML's other tags for the editor's marks (R577)",
   it('draws bold, italic and strike as strong, em and s', () => {
     const html = '<p><strong>a</strong><em>b</em><s>c</s></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const element = document.createElement('div')
     element.innerHTML = openConverted(result.state).getHTML()
@@ -771,7 +643,7 @@ describe("convertLegacy on old HTML's other tags for the editor's marks (R577)",
   ])('converts <%s> as the %s mark', (tag, mark) => {
     const html = `<p><${tag}>a</${tag}></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [block] = bodyOf(result.state).content
     expect([block.content, result.dropped]).toEqual([
@@ -783,16 +655,13 @@ describe("convertLegacy on old HTML's other tags for the editor's marks (R577)",
   it('refuses a <b> set to normal weight, which the editor draws plain', () => {
     const html = '<p><b style="font-weight: normal">a</b></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps both the bold and the link of a <b> holding a link', () => {
     const html = '<p><b><a href="https://x.test">a</a></b></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [block] = bodyOf(result.state).content
     const marks = block.content[0].marks.map(({ type }: JSONContent) => type)
@@ -806,7 +675,7 @@ describe('convertLegacy on old HTML spans', () => {
   it("keeps a span's background as the highlight on the same characters", () => {
     const html = `<p>a<span style="${YELLOW}">b</span>c</p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([
@@ -820,10 +689,7 @@ describe('convertLegacy on old HTML spans', () => {
   it("keeps a span's colour as the text colour and its background as the highlight", () => {
     const html = `<p><span style="color: #dc2626; ${YELLOW}">b</span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
+    expect(coloursOf(oldHtml(html))).toEqual([
       [
         'b',
         [
@@ -837,7 +703,7 @@ describe('convertLegacy on old HTML spans', () => {
   it('keeps nested spans as one text style holding both', () => {
     const html = '<p><span style="color: #dc2626"><span style="font-size: 18px">b</span></span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const style = { color: 'red', fontSize: '18px' }
@@ -848,7 +714,7 @@ describe('convertLegacy on old HTML spans', () => {
     const html =
       '<p><span style="font-size: 12px"><span style="font-size: 18px">b</span></span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const style = { fontSize: '18px' }
@@ -858,7 +724,7 @@ describe('convertLegacy on old HTML spans', () => {
   it("keeps an inner span's background as the highlight under the outer span's size", () => {
     const html = `<p><span style="font-size: 18px"><span style="${YELLOW}">b</span></span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(content[0].marks).toEqual([
@@ -873,28 +739,20 @@ describe('convertLegacy on old HTML spans', () => {
       const inner = `<span style="font-size: ${size}">b</span>`
       const html = `<p><span style="font-size: 18px">${inner}</span></p>`
 
-      expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual(
-        {
-          kind: 'failed',
-          reason: 'check',
-        },
-      )
+      expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
     },
   )
 
   it('refuses an empty span background', () => {
     const html = '<p>a<span style="background-color: ">b</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps a span background of inherit as no highlight, which it sets none of', () => {
     const html = '<p>a<span style="background-color: inherit">b</span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const types = content.flatMap(({ marks = [] }: JSONContent) => marks.map(({ type }) => type))
@@ -906,64 +764,176 @@ describe('convertLegacy on old HTML spans', () => {
   })
 })
 
-describe("convertLegacy on old Drive's highlight colours (R523)", () => {
-  const OLD_HIGHLIGHTS = [
-    ['yellow', '#fef9c3'],
-    ['orange', '#ffedd5'],
-    ['red', '#fee2e2'],
-    ['green', '#dcfce7'],
-    ['blue', '#D3E9FC'],
-    ['purple', '#f3e8ff'],
-    ['pink', '#fce7f3'],
+describe("convertLegacy on old Drive's colours", () => {
+  const HIGHLIGHTS: [string, string | null][] = [
+    ['#fef9c3', 'yellow'],
+    ['#ffedd5', 'orange'],
+    ['#fee2e2', 'red'],
+    ['#dcfce7', 'green'],
+    ['#D3E9FC', 'blue'],
+    ['#f3e8ff', 'purple'],
+    ['#fce7f3', 'pink'],
+    ['rgb(254, 249, 195)', 'yellow'],
+    ['rgb(254,249,195)', 'yellow'],
+    ['rgba(254, 249, 195, 100%)', 'yellow'],
+    ['rgb(254 249 195 / 100%)', 'yellow'],
+    ['rgba(254, 249, 195, 0)', null],
+    ['rgba(220, 38, 38, 0)', null],
+    ['rgb(254 249 195 / 0%)', null],
   ]
-  const FORMS = [
-    ...OLD_HIGHLIGHTS.map(([name, value]) => ({ name, value })),
-    { name: 'yellow', value: 'rgb(254, 249, 195)' },
-    { name: 'yellow', value: 'rgb(254,249,195)' },
+  const ALPHAS: [string, string | null][] = [
+    ['rgba(254, 249, 195, -1)', null],
+    ['rgba(254, 249, 195, 150%)', 'yellow'],
+    ['rgba(254, 249, 195, 2)', 'yellow'],
+    ['rgba(254, 249, 195, 0.5)', 'orange'],
+  ]
+  const TEXT_COLOURS: [string, string | null][] = [
+    ['#ca8a04', 'yellow'],
+    ['#ea580c', 'orange'],
+    ['#dc2626', 'red'],
+    ['#16a34a', 'green'],
+    ['#1579D0', 'blue'],
+    ['#9333ea', 'purple'],
+    ['#db2777', 'pink'],
+    ['rgb(202, 138, 4)', 'yellow'],
+    ['rgb(202,138,4)', 'yellow'],
+    ['rgba(220, 38, 38, 0)', null],
+    ['rgba(254, 249, 195, 0)', null],
+    ['rgb(220 38 38 / 0%)', null],
+    ['transparent', null],
   ]
 
-  it.each(FORMS)('keeps an HTML span background $value as $name', ({ name, value }) => {
-    const html = `<p>a<span style="background-color: ${value}">b</span></p>`
+  function marked(type: string, name: string | null) {
+    return name ? [[type, name]] : []
+  }
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+  it.each([
+    ...HIGHLIGHTS,
+    ...ALPHAS,
+    ['#fef9c3ff', 'yellow'],
+    ['transparent', null],
+    ['rgb(255, 255, 255)', null],
+    ['rgb(217, 248, 233)', 'gray'],
+    ['rgb(52, 53, 65)', 'gray'],
+  ])('keeps an HTML span background %s as %s', (value, name) => {
+    const result = convert(oldHtml(`<p>a<span style="background-color: ${value}">b</span></p>`))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([
       ['a', []],
-      ['b', [['namedHighlight', name]]],
+      ['b', marked('namedHighlight', name)],
     ])
     expect(result.dropped).toEqual([])
   })
 
-  it.each(FORMS)("keeps Drive's HTML highlight $value as $name", ({ name, value }) => {
+  it.each(HIGHLIGHTS)("keeps Drive's HTML highlight %s as %s", (value, name) => {
     const mark = `<mark data-color="${value}" style="background-color: ${value}; color: inherit">`
-    const html = `<p>a${mark}b</mark></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(`<p>a${mark}b</mark></p>`))
+
+    const [{ content }] = bodyOf(result.state).content
+    const kept = [
+      ['a', []],
+      ['b', marked('namedHighlight', name)],
+    ]
+    expect(drawnColours(content)).toEqual(name ? kept : [['ab', []]])
+    expect(result.dropped).toEqual([])
+  })
+
+  it.each([
+    ...HIGHLIGHTS,
+    ...ALPHAS,
+    ['#e5e7eb', 'gray'],
+    ['yellow', 'yellow'],
+    ['transparent', null],
+    ['', null],
+  ])('keeps an old Yjs highlight %j as %s', (value, name) => {
+    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
+
+    expect(coloursOf(legacy)).toEqual([['lit', marked('namedHighlight', name)]])
+  })
+
+  it.each([
+    ...HIGHLIGHTS,
+    ['#e5e7eb', 'gray'],
+    ['rgb(229, 231, 235)', 'gray'],
+    ['transparent', null],
+    ['rgb(254 249 195 / 0)', null],
+    ['#ffffff', null],
+    ['rgb(255,255,255)', null],
+    ['#fafafa', null],
+    ['rgba(255,255,255,0.5)', null],
+    ['#d1d5db', 'gray'],
+    ['#f3f4f6', null],
+    ['#f1f2f4', 'gray'],
+    ['#f6f2f1', null],
+    ['#f6f7eb', null],
+    ['#eafff1', null],
+    ['#e4fefa', null],
+    ['#f2f3f5', null],
+  ])('keeps an old Yjs background colour %s as the highlight %s', (value, name) => {
+    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
+
+    expect(coloursOf(legacy)).toEqual([['lit', marked('namedHighlight', name)]])
+  })
+
+  it.each([
+    ...TEXT_COLOURS,
+    ['rgb(0, 0, 0)', null],
+    ['black', null],
+    ['rgb(67, 67, 67)', null],
+    ['#7c7c7c', 'gray'],
+    ['rgb(124, 124, 124)', 'gray'],
+    ['rgb(206, 145, 120)', 'gray'],
+    ['rgb(255, 255, 255)', 'gray'],
+    ['red', 'red'],
+    ['hsl(0, 70%, 50%)', 'red'],
+  ])('keeps an HTML span colour %s as %s', (value, name) => {
+    const result = convert(oldHtml(`<p>a<span style="color: ${value}">b</span></p>`))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([
       ['a', []],
-      ['b', [['namedHighlight', name]]],
+      ['b', marked('textStyle', name)],
     ])
+    expect(result.dropped).toEqual([])
   })
 
-  it.each(FORMS)('keeps an old Yjs highlight $value as $name', ({ name, value }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
+  it.each([
+    ...TEXT_COLOURS,
+    ['#1579d0', 'blue'],
+    ['rgb(220, 38, 38)', 'red'],
+    ['#dd2222', 'red'],
+    ['pink', 'pink'],
+    ['#6b7280', 'gray'],
+    ['rgb(107, 114, 128)', 'gray'],
+    ['#808080', 'gray'],
+    [' #dc2626 ', 'red'],
+    ['var(--prose-color-red)', 'red'],
+  ])('keeps an old Yjs text colour %j as %s', (value, name) => {
+    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { color: value } })))
 
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', name]]]])
+    expect(coloursOf(legacy)).toEqual([['lit', marked('textStyle', name)]])
   })
 
-  it.each(FORMS)('keeps an old Yjs background colour $value as $name', ({ name, value }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
+  it('refuses an old Yjs highlight in 8-digit hex', () => {
+    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: '#fef9c3ff' } })))
 
-    const result = convert(legacy)
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
+  })
+
+  it('refuses a see-through HTML highlight holding more than its colour', () => {
+    const mark = '<mark style="background-color: rgba(254, 249, 195, 0)" title="t">'
+
+    expect(convertLegacy(oldHtml(`<p>a${mark}b</mark></p>`), MAX_STATE)).toEqual(REFUSED)
+  })
+
+  it('keeps a see-through paragraph colour as no colour (R539)', () => {
+    const result = convert(oldHtml('<p style="color: rgba(220, 38, 38, 0)">ab</p>'))
 
     const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', name]]]])
+    expect(drawnColours(content)).toEqual([['ab', []]])
+    expect(result.dropped).toEqual([])
   })
 })
 
@@ -979,200 +949,9 @@ describe('convertLegacy on nested spans resetting a style (R525)', () => {
       const inner = `<span style="${property}: ${reset}">b</span>`
       const html = `<p><span style="${property}: ${outer}">a${inner}</span></p>`
 
-      expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual(
-        {
-          kind: 'failed',
-          reason: 'check',
-        },
-      )
+      expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
     },
   )
-})
-
-describe("convertLegacy on old Drive's text colours", () => {
-  const OLD_TEXT_COLOURS = [
-    ['yellow', '#ca8a04'],
-    ['orange', '#ea580c'],
-    ['red', '#dc2626'],
-    ['green', '#16a34a'],
-    ['blue', '#1579D0'],
-    ['purple', '#9333ea'],
-    ['pink', '#db2777'],
-  ]
-  const FORMS = [
-    ...OLD_TEXT_COLOURS.map(([name, value]) => ({ name, value })),
-    { name: 'yellow', value: 'rgb(202, 138, 4)' },
-    { name: 'yellow', value: 'rgb(202,138,4)' },
-  ]
-
-  it.each(FORMS)('keeps an HTML span colour $value as $name', ({ name, value }) => {
-    const html = `<p>a<span style="color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', [['textStyle', name]]],
-    ])
-    expect(result.dropped).toEqual([])
-  })
-
-  it.each(FORMS)('keeps an old Yjs text colour $value as $name', ({ name, value }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['textStyle', name]]]])
-  })
-})
-
-describe("convertLegacy on old Drive's highlights with a percent alpha (R531)", () => {
-  const OPAQUE = ['rgba(254, 249, 195, 100%)', 'rgb(254 249 195 / 100%)']
-  const EIGHT_DIGITS = '#fef9c3ff'
-
-  it.each(OPAQUE)('keeps an HTML span background %s as yellow', (value) => {
-    const html = `<p>a<span style="background-color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', [['namedHighlight', 'yellow']]],
-    ])
-  })
-
-  it.each(OPAQUE)("keeps Drive's HTML highlight %s as yellow", (value) => {
-    const mark = `<mark data-color="${value}" style="background-color: ${value}; color: inherit">`
-    const html = `<p>a${mark}b</mark></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', [['namedHighlight', 'yellow']]],
-    ])
-  })
-
-  it.each(OPAQUE)('keeps an old Yjs highlight %s as yellow', (value) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', 'yellow']]]])
-  })
-
-  it.each(OPAQUE)('keeps an old Yjs background colour %s as yellow', (value) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', 'yellow']]]])
-  })
-
-  it('refuses an old Yjs highlight in 8-digit hex', () => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: EIGHT_DIGITS } })))
-
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
-  })
-
-  it('keeps an HTML span background in 8-digit hex as yellow', () => {
-    const html = `<p>a<span style="background-color: ${EIGHT_DIGITS}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', [['namedHighlight', 'yellow']]],
-    ])
-  })
-})
-
-describe('convertLegacy on highlight colours no one could see (R533)', () => {
-  const SEE_THROUGH = ['rgba(254, 249, 195, 0)', 'rgba(220, 38, 38, 0)', 'rgb(254 249 195 / 0%)']
-
-  it.each(SEE_THROUGH)('keeps an HTML span background %s as no highlight', (value) => {
-    const html = `<p>a<span style="background-color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', []],
-    ])
-    expect(result.dropped).toEqual([])
-  })
-
-  it.each(SEE_THROUGH)("keeps Drive's HTML highlight %s as no highlight", (value) => {
-    const mark = `<mark data-color="${value}" style="background-color: ${value}; color: inherit">`
-    const html = `<p>a${mark}b</mark></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', []]])
-    expect(result.dropped).toEqual([])
-  })
-
-  it('refuses a see-through HTML highlight holding more than its colour', () => {
-    const mark = '<mark style="background-color: rgba(254, 249, 195, 0)" title="t">'
-    const html = `<p>a${mark}b</mark></p>`
-
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
-  })
-
-  it.each(SEE_THROUGH)('keeps an old Yjs highlight %s as no highlight', (value) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', []]])
-  })
-
-  it.each(SEE_THROUGH)('keeps an old Yjs background colour %s as no highlight', (value) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { backgroundColor: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', []]])
-  })
-})
-
-describe("convertLegacy on old Drive's yellow at half alpha", () => {
-  const HALF = 'rgba(254, 249, 195, 0.5)'
-
-  it('keeps an HTML span background by distance, not as yellow', () => {
-    const html = `<p>a<span style="background-color: ${HALF}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', [['namedHighlight', 'orange']]],
-    ])
-  })
-
-  it('keeps an old Yjs highlight by distance, not as yellow', () => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: HALF } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', [['namedHighlight', 'orange']]]])
-  })
 })
 
 describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () => {
@@ -1192,12 +971,7 @@ describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () 
       const style = `background-color: ${background}; color: inherit`
       const html = `<p>a<mark data-color="${dataColor}" style="${style}">b</mark></p>`
 
-      expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual(
-        {
-          kind: 'failed',
-          reason: 'check',
-        },
-      )
+      expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
     },
   )
 
@@ -1207,7 +981,7 @@ describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () 
       const style = `background-color: ${background}; color: inherit`
       const html = `<p>a<mark data-color="${dataColor}" style="${style}">b</mark></p>`
 
-      const result = convert({ content: null, html, collab: 0, ycomments: null })
+      const result = convert(oldHtml(html))
 
       const [{ content }] = bodyOf(result.state).content
       expect(drawnColours(content)).toEqual([
@@ -1222,138 +996,22 @@ describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () 
     const style = 'background-color: inherit; color: inherit'
     const html = `<p>a<mark data-color="inherit" style="${style}">b</mark></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a see-through HTML highlight with another inherited style', () => {
     const mark = `<mark style="background-color: ${SEE_THROUGH}; display: inherit">`
     const html = `<p>a${mark}b</mark></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
-  })
-})
-
-describe('convertLegacy on a highlight alpha outside 0 to 1 (R536)', () => {
-  const ALPHAS = [
-    { value: 'rgba(254, 249, 195, -1)', drawn: [] },
-    { value: 'rgba(254, 249, 195, 150%)', drawn: [['namedHighlight', 'yellow']] },
-    { value: 'rgba(254, 249, 195, 2)', drawn: [['namedHighlight', 'yellow']] },
-  ]
-
-  it.each(ALPHAS)('keeps an HTML span background $value as $drawn', ({ value, drawn }) => {
-    const html = `<p>a<span style="background-color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', drawn],
-    ])
-  })
-
-  it.each(ALPHAS)('keeps an old Yjs highlight $value as $drawn', ({ value, drawn }) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { namedHighlight: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', drawn]])
-  })
-})
-
-describe('convertLegacy on text colours no one could see (R537)', () => {
-  const SEE_THROUGH = ['rgba(220, 38, 38, 0)', 'rgba(254, 249, 195, 0)', 'rgb(220 38 38 / 0%)']
-
-  it.each(SEE_THROUGH)('keeps an HTML span colour %s as no colour', (value) => {
-    const html = `<p>a<span style="color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', []],
-    ])
-    expect(result.dropped).toEqual([])
-  })
-
-  it('keeps a see-through paragraph colour as no colour (R539)', () => {
-    const html = '<p style="color: rgba(220, 38, 38, 0)">ab</p>'
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', []]])
-    expect(result.dropped).toEqual([])
-  })
-
-  it.each(SEE_THROUGH)('keeps an old Yjs text colour %s as no colour', (value) => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { color: value } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', []]])
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 })
 
 describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', () => {
-  const TEXT = [
-    { value: 'rgb(0, 0, 0)', drawn: [] },
-    { value: 'black', drawn: [] },
-    { value: 'rgb(67, 67, 67)', drawn: [] },
-    { value: 'transparent', drawn: [] },
-    { value: '#7c7c7c', drawn: [['textStyle', 'gray']] },
-    { value: 'rgb(124, 124, 124)', drawn: [['textStyle', 'gray']] },
-    { value: 'rgb(206, 145, 120)', drawn: [['textStyle', 'gray']] },
-    { value: 'rgb(255, 255, 255)', drawn: [['textStyle', 'gray']] },
-    { value: 'red', drawn: [['textStyle', 'red']] },
-    { value: 'hsl(0, 70%, 50%)', drawn: [['textStyle', 'red']] },
-  ]
-  const HIGHLIGHTS = [
-    { value: 'transparent', drawn: [] },
-    { value: 'rgb(255, 255, 255)', drawn: [] },
-    { value: 'rgb(217, 248, 233)', drawn: [['namedHighlight', 'gray']] },
-    { value: 'rgb(52, 53, 65)', drawn: [['namedHighlight', 'gray']] },
-  ]
-
-  it.each(TEXT)('keeps an HTML span colour $value as $drawn', ({ value, drawn }) => {
-    const html = `<p>a<span style="color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', drawn],
-    ])
-    expect(result.dropped).toEqual([])
-  })
-
-  it.each(HIGHLIGHTS)('keeps an HTML span background $value as $drawn', ({ value, drawn }) => {
-    const html = `<p>a<span style="background-color: ${value}">b</span></p>`
-
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([
-      ['a', []],
-      ['b', drawn],
-    ])
-    expect(result.dropped).toEqual([])
-  })
-
   it('keeps an HTML highlight of transparent as its text, with no mark', () => {
     const html = '<p>a<mark style="background-color: transparent">b</mark></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(content).toEqual([{ type: 'text', text: 'ab' }])
@@ -1363,20 +1021,14 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
     const inner = '<span style="background-color: transparent">b</span>'
     const html = `<p><span style="background-color: rgb(207, 226, 243)">a${inner}</span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', [['namedHighlight', 'blue']]]])
+    expect(coloursOf(oldHtml(html))).toEqual([['ab', [['namedHighlight', 'blue']]]])
   })
 
   it('refuses an HTML highlight whose data-color is another colour', () => {
     const style = 'background-color: transparent'
     const html = `<p>a<mark data-color="#fef9c3" style="${style}">b</mark></p>`
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('reads a Tailwind colour by its channels, its alpha variable being full opacity', () => {
@@ -1384,7 +1036,7 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
     const red = 'color: rgb(220 38 38 / var(--tw-text-opacity))'
     const html = `<p><span style="${black}">a</span><span style="${red}">b</span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([
@@ -1397,25 +1049,19 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
   it("refuses an HTML span colour the editor can't read, whose alpha is a variable of its own", () => {
     const html = '<p>a<span style="color: rgb(0 0 0 / var(--my-alpha))">b</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('refuses a black span inside a red one, which drew black over the red', () => {
     const html = '<p><span style="color: red">a<span style="color: black">b</span></span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps an HTML span font family of empty quotes as no font family', () => {
     const html = '<p>a<span style=\'font-family: ""\'>b</span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const fonts = content.map(({ text, marks = [] }: JSONContent) => [
@@ -1432,7 +1078,7 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
   it('keeps an HTML span font family in closed quotes, with a declaration after it', () => {
     const html = '<p>a<span style=\'font-family: "Inter"; color: red\'>b</span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     const fonts = content.map(({ text, marks = [] }: JSONContent) => [
@@ -1453,10 +1099,7 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
   it('refuses an HTML span font family whose quotes hold a semicolon', () => {
     const html = '<p>a<span style="font-family: &quot;A;B&quot;; color: red">b</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('reads a pasted span font family whose quotes hold a semicolon as the editor does', () => {
@@ -1471,7 +1114,7 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
 
 describe('convertLegacy on an HTML font family whose quote never closes', () => {
   function runs(html: string) {
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
     const [{ content }] = bodyOf(result.state).content
     expect(result.dropped).toEqual([])
     return content.map(({ text, marks = [] }: JSONContent) => [
@@ -1484,7 +1127,7 @@ describe('convertLegacy on an HTML font family whose quote never closes', () => 
 
   function refused(style: string) {
     const html = `<p>a<span style="${style}">b</span></p>`
-    return convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)
+    return convertLegacy(oldHtml(html), MAX_STATE)
   }
 
   it('reads the declarations after it as never drawn, and the family as none', () => {
@@ -1509,7 +1152,7 @@ describe('convertLegacy on an HTML font family whose quote never closes', () => 
   })
 
   it('refuses a quote that closes later in the style text', () => {
-    expect(refused('font-family: &quot;; x: &quot;y')).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused('font-family: &quot;; x: &quot;y')).toEqual(REFUSED)
   })
 
   it('keeps a family that names itself to the end of the style text, its quote dropped', () => {
@@ -1522,7 +1165,7 @@ describe('convertLegacy on an HTML font family whose quote never closes', () => 
   it('reads a line end as ending the quote before a later one opens', () => {
     const style = 'font-family: &quot;x\n; color: var(--prose-color-red); y: &quot;a&quot;'
 
-    expect(refused(style)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused(style)).toEqual(REFUSED)
   })
 
   it('keeps a family whose comment holds a quote', () => {
@@ -1535,45 +1178,33 @@ describe('convertLegacy on an HTML font family whose quote never closes', () => 
   })
 
   it('refuses one broken by a line end, which CSS reads another way', () => {
-    expect(refused('font-family: &quot;x\nfont-size: 12pt')).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(refused('font-family: &quot;x\nfont-size: 12pt')).toEqual(REFUSED)
   })
 
   it('refuses an unclosed quote in another property', () => {
-    expect(refused('color: &quot;; font-size: 12pt')).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused('color: &quot;; font-size: 12pt')).toEqual(REFUSED)
   })
 })
 
 describe('convertLegacy on pasted HTML colours beside a priority or a drawn parent (R601-R605)', () => {
   function refused(html: string) {
-    return convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)
+    return convertLegacy(oldHtml(html), MAX_STATE)
   }
 
   it('keeps a transparent paragraph colour as no colour', () => {
     const html = '<p style="color: transparent">ab</p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([['ab', []]])
     expect(result.dropped).toEqual([])
   })
 
-  it('keeps an old Yjs text colour transparent as no colour', () => {
-    const legacy = stored(legacyDoc(yMarked('lit', { textStyle: { color: 'transparent' } })))
-
-    const result = convert(legacy)
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['lit', []]])
-  })
-
   it('keeps an important black span colour as no colour', () => {
     const html = '<p>a<span style="color: black !important">b</span></p>'
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const [{ content }] = bodyOf(result.state).content
     expect(drawnColours(content)).toEqual([
@@ -1587,13 +1218,13 @@ describe('convertLegacy on pasted HTML colours beside a priority or a drawn pare
     '<p>a<span style="color: rgb(124, 124, 124) !important">b</span></p>',
     '<p>a<mark style="background-color: #fef9c3 !important">b</mark></p>',
   ])('refuses an important colour a palette name would draw without its priority: %s', (html) => {
-    expect(refused(html)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused(html)).toEqual(REFUSED)
   })
 
   it("refuses a span background of the keyword white, which the Yjs path doesn't read either", () => {
     const html = '<p>a<span style="background-color: white">b</span></p>'
 
-    expect(refused(html)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused(html)).toEqual(REFUSED)
   })
 
   it.each([
@@ -1603,23 +1234,20 @@ describe('convertLegacy on pasted HTML colours beside a priority or a drawn pare
     '<pre><code>a<span style="background-color: rgb(255, 255, 255)">b</span></code></pre>',
     '<pre><code>a<span style="color: rgb(13, 13, 13)">b</span></code></pre>',
   ])('refuses a colour reading as none over one the editor draws: %s', (html) => {
-    expect(refused(html)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(refused(html)).toEqual(REFUSED)
   })
 
   it("keeps a black span inside Drive's ink as no colour", () => {
     const html = `<p><span ${INK}>a<span style="color: black">b</span></span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
-
-    const [{ content }] = bodyOf(result.state).content
-    expect(drawnColours(content)).toEqual([['ab', []]])
+    expect(coloursOf(oldHtml(html))).toEqual([['ab', []]])
   })
 
   it('draws a gray span colour and highlight as the palette variables', () => {
     const colours = 'color: rgb(124, 124, 124); background-color: rgb(217, 248, 233)'
     const html = `<p>a<span style="${colours}">b</span></p>`
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     const element = document.createElement('div')
     element.innerHTML = openConverted(result.state).getHTML()
@@ -1679,12 +1307,7 @@ describe('convertLegacy on table cell styles', () => {
   ]
 
   it.each(KEPT)('keeps an HTML cell styled "%s"', (style, name, kept) => {
-    const result = convert({
-      content: null,
-      html: htmlCell(`style="${style}"`),
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml(htmlCell(`style="${style}"`)))
 
     expect(cellOf(result.state).attrs).toMatchObject({ backgroundColor: name, style: kept })
     expect(result.dropped).toEqual([])
@@ -1714,10 +1337,7 @@ describe('convertLegacy on table cell styles', () => {
   ])('refuses an HTML cell styled "%s", which a cell does not keep', (style) => {
     const html = htmlCell(`style="${style}"`)
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -1733,10 +1353,7 @@ describe('convertLegacy on table cell styles', () => {
     { style: 'overflow-x: hidden' },
     { style: 'overflow: hidden; overflow-x: auto' },
   ])('refuses an old Yjs cell holding %o', (attributes) => {
-    expect(convertLegacy(yTable(yCell('tableCell', attributes)), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(yTable(yCell('tableCell', attributes)), MAX_STATE)).toEqual(REFUSED)
   })
 
   it.each([
@@ -1780,19 +1397,11 @@ describe('convertLegacy on table cell styles', () => {
     { borderColor: 'red', borderWidth: '1px' },
     { borderWidth: '1px', style: 'padding: 4px' },
   ])('refuses an old Yjs cell border %o it could not have drawn', (attributes) => {
-    expect(convertLegacy(yTable(yCell('tableCell', attributes)), MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(yTable(yCell('tableCell', attributes)), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('keeps an HTML merged cell whose width is shorter than its span, as stored', () => {
-    const result = convert({
-      content: null,
-      html: htmlCell('colspan="2" colwidth="100"'),
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml(htmlCell('colspan="2" colwidth="100"')))
 
     expect(cellOf(result.state).attrs).toMatchObject({ colspan: 2, colwidth: [100] })
   })
@@ -1806,7 +1415,7 @@ describe('convertLegacy on table cell styles', () => {
 
 describe('convertLegacy on a table pasted from Word', () => {
   function converted(cell: string) {
-    return convert({ content: null, html: cell, collab: 0, ycomments: null })
+    return convert(oldHtml(cell))
   }
 
   it('keeps its colour, width and borders, and records its height', () => {
@@ -1860,10 +1469,7 @@ describe('convertLegacy on a table pasted from Word', () => {
   ])('refuses %s', (_name, attributes) => {
     const html = htmlCell(attributes)
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 })
 
@@ -1883,7 +1489,7 @@ describe('convertLegacy on a table sized only by its column list', () => {
   it('puts each column width on its cells', () => {
     const html = table(COLS, CELL.repeat(3))
 
-    const result = convert({ content: null, html, collab: 0, ycomments: null })
+    const result = convert(oldHtml(html))
 
     expect([widths(result.state), result.dropped]).toEqual([[[510], [131], null], []])
   })
@@ -1894,10 +1500,7 @@ describe('convertLegacy on a table sized only by its column list', () => {
   ])('refuses column widths beside %s', (_name, cells) => {
     const html = table(COLS, cells)
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 })
 
@@ -1929,12 +1532,7 @@ describe('convertLegacy on table cell spans', () => {
     ['colspan=" 3 "', { colspan: 3 }],
     ['rowspan="0"', { rowspan: 1 }],
   ])('repairs an HTML cell span "%s", recording it', (attributes, spans) => {
-    const result = convert({
-      content: null,
-      html: htmlCell(attributes),
-      collab: 0,
-      ycomments: null,
-    })
+    const result = convert(oldHtml(htmlCell(attributes)))
 
     expect(cellOf(result.state).attrs).toMatchObject(spans)
     expect(result.dropped).toEqual(REPAIRED)
@@ -1949,12 +1547,7 @@ describe('convertLegacy on table cell spans', () => {
 
   it('keeps a cell span it need not repair, recording nothing', () => {
     const yjs = convert(yTable(yCell('tableCell', { colspan: 2 })))
-    const html = convert({
-      content: null,
-      html: htmlCell('colspan="2"'),
-      collab: 0,
-      ycomments: null,
-    })
+    const html = convert(oldHtml(htmlCell('colspan="2"')))
 
     for (const result of [yjs, html]) {
       expect(cellOf(result.state).attrs).toMatchObject({ colspan: 2, rowspan: 1 })
@@ -2053,7 +1646,7 @@ describe("convertLegacy on old Drive's class sets", () => {
   ]
 
   it.each(SETS)('converts the %s set, recording the class', (_, html, classes) => {
-    const result = convert({ content: null, html: html(classes), collab: 0, ycomments: null })
+    const result = convert(oldHtml(html(classes)))
 
     expect(result.dropped).toEqual([{ kind: 'noise', name: 'class' }])
   })
@@ -2061,10 +1654,7 @@ describe("convertLegacy on old Drive's class sets", () => {
   it('refuses the annotation set on a span that still holds its annotation', () => {
     const html = '<p>a<span class="cursor-pointer annotation" data-annotation-id="a1">b</span></p>'
 
-    expect(convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)).toEqual({
-      kind: 'failed',
-      reason: 'check',
-    })
+    expect(convertLegacy(oldHtml(html), MAX_STATE)).toEqual(REFUSED)
   })
 
   it('converts a set written in another order', () => {
@@ -2072,9 +1662,7 @@ describe("convertLegacy on old Drive's class sets", () => {
       'overflow-x-auto border-gray-300 border rounded bg-gray-50 text-black font-mono text-[0.9em] py-2 px-4 my-5 not-prose',
     )
 
-    expect(convert({ content: null, html, collab: 0, ycomments: null }).dropped).toEqual([
-      { kind: 'noise', name: 'class' },
-    ])
+    expect(convert(oldHtml(html)).dropped).toEqual([{ kind: 'noise', name: 'class' }])
   })
 
   it.each([
@@ -2091,16 +1679,14 @@ describe("convertLegacy on old Drive's class sets", () => {
     ['a heading 1 to 4 set on a fifth heading', block('h5')('not-prose')],
     ['a list set on a list item', list('not-prose')],
   ])('refuses %s', (_, html) => {
-    const legacy = { content: null, html, collab: 0, ycomments: null }
+    const legacy = oldHtml(html)
 
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
+    expect(convertLegacy(legacy, MAX_STATE)).toEqual(REFUSED)
   })
 
   it('records the class once for many sets', () => {
     const html = [block('p')('legacy'), block('h1')('legacy'), list('prose-list-item')].join('')
 
-    expect(convert({ content: null, html, collab: 0, ycomments: null }).dropped).toEqual([
-      { kind: 'noise', name: 'class' },
-    ])
+    expect(convert(oldHtml(html)).dropped).toEqual([{ kind: 'noise', name: 'class' }])
   })
 })

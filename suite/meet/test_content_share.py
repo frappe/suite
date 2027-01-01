@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import skipIf
 from unittest.mock import patch
 
 import frappe
@@ -185,6 +186,92 @@ class TestContentShare(IntegrationTestCase):
 
         self.assertEqual(self._user_role(self.document, MEMBER), drive.READ)
         self.assertEqual(self._user_role(self.document, prior_editor), drive.EDIT)
+
+    def test_members_opening_a_share_at_once_are_all_downgraded_with_it(self):
+        started = self._start(role="edit")
+        first, second, third = (f"content-share-late-{n}@example.com" for n in range(3))
+        frappe.set_user(HOST)
+        self.room.reload()
+        for user in (first, second, third):
+            ensure_user(user)
+            self.room.add_user_to_table("members", user, save=True, ignore_permissions=True)
+
+        def lower_the_role():
+            frappe.set_user(SHARER)
+            content_share.set_role(self.room.name, started["name"], "view")
+
+        locked = [self._open_while(first, lambda: self._current(second))]
+        self.assertEqual(self._user_role(self.document, first), drive.EDIT)
+        locked.append(self._open_while(third, lower_the_role))
+
+        self.assertEqual(
+            [self._user_role(self.document, user) for user in (first, second, third)], [drive.READ] * 3
+        )
+        self.assertEqual(locked, [True, True])
+
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires a REPEATABLE READ snapshot")
+    def test_a_member_opening_a_share_while_its_role_is_lowered_is_downgraded_too(self):
+        started, late = self._committed_share_with_a_late_member()
+        frappe.db.get_value("Meet Room", self.room.name, "name")
+        with self.secondary_connection():
+            self._current(late)
+            frappe.db.commit()
+
+        frappe.set_user(SHARER)
+        content_share.set_role(self.room.name, started["name"], "view")
+
+        self.assertEqual(self._user_role(self.document, late), drive.READ)
+
+    def test_a_member_opening_a_share_whose_role_just_changed_gets_the_new_link(self):
+        started, late = self._committed_share_with_a_late_member()
+        look_up = content_share._active
+
+        def look_up_then_lower(*args, **kwargs):
+            share = look_up(*args, **kwargs)
+            if not kwargs.get("lock"):
+                with self.secondary_connection():
+                    frappe.set_user(SHARER)
+                    content_share.set_role(self.room.name, started["name"], "view")
+                    frappe.db.commit()
+                frappe.set_user(late)
+            return share
+
+        with patch.object(content_share, "_active", side_effect=look_up_then_lower):
+            seen = self._current(late)
+
+        self.assertEqual((seen["role"], self._link_role(seen["token"])), ("view", drive.READ))
+        self.assertEqual(self._user_role(self.document, late), drive.READ)
+
+    def _committed_share_with_a_late_member(self):
+        started = self._start(role="edit")
+        late = "content-share-late@example.com"
+        ensure_user(late)
+        frappe.set_user(HOST)
+        self.room.reload()
+        self.room.add_user_to_table("members", late, save=True, ignore_permissions=True)
+        frappe.db.commit()
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.delete_doc, "Meet Room", self.room.name, force=True)
+        self.addCleanup(frappe.delete_doc, content_share.DOCTYPE, started["name"], force=True)
+        self.addCleanup(frappe.set_user, "Administrator")
+        self.addCleanup(frappe.db.rollback)
+        return started, late
+
+    def _open_while(self, user, meanwhile):
+        """Open the share as `user`, running `meanwhile` right after their first look at it; answer whether the last look locked it."""
+        look_up = content_share._active
+        pending = [meanwhile]
+
+        def look_up_then_run(*args, **kwargs):
+            share = look_up(*args, **kwargs)
+            if pending:
+                pending.pop()()
+                frappe.set_user(user)
+            return share
+
+        with patch.object(content_share, "_active", side_effect=look_up_then_run) as active:
+            self._current(user)
+        return active.call_args.kwargs.get("lock")
 
     def test_active_share_lookups_lock_when_the_room_is_locked(self):
         started = self._start()

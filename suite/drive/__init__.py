@@ -823,12 +823,21 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
 
     Never overrides an explicit deny (NONE) for a user, and never writes a grant for someone who
     already holds `role`. With `downgrade=True` it lowers each user's own grant on `node` to `role`
-    instead; what a folder or a group gives them stays. Returns the users whose grant was written.
+    instead; what a folder or a group gives them stays. Those grants are read under the node's lock,
+    so one given since the transaction's first read is lowered too. Returns the users whose grant was
+    written.
     """
     import frappe
     from frappe import _
+    from frappe.utils import get_datetime, now_datetime
 
-    from suite.drive._core.access import _node_or_not_found, _point_state, grant, require_share
+    from suite.drive._core.access import (
+        _lock_node_tree,
+        _node_or_not_found,
+        _point_state,
+        grant,
+        require_share,
+    )
     from suite.drive._core.roles import NONE
     from suite.drive.framework import principals_for
 
@@ -838,6 +847,8 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
     caller = _principals()
     node_row = _node_or_not_found(node)
     require_share(node_row, caller)
+    if downgrade:
+        _lock_node_tree(node)
 
     me = frappe.session.user
     changed: list[str] = []
@@ -846,14 +857,22 @@ def share_with_users(node: str, users: Iterable[str], role: int, *, downgrade: b
         if not user or user in seen or user in (me, "Guest", "Administrator"):
             continue
         seen.add(user)
-        current_role, rows, _, _ = _point_state(node_row, principals_for(user).without_open())
-        if any(row.role == NONE and row.principal == user for row in rows):
-            continue
         if downgrade:
-            if not any(row.principal == user and row.node == node and row.role > role for row in rows):
+            own = frappe.db.get_value(
+                "Drive Grant",
+                {"node": node, "principal": user},
+                ["role", "expires_on"],
+                as_dict=True,
+                for_update=True,
+            )
+            if not own or own.role <= role:
                 continue
-        elif current_role >= role:
-            continue
+            if own.expires_on and get_datetime(own.expires_on) <= now_datetime():
+                continue
+        else:
+            current_role, rows, _, _ = _point_state(node_row, principals_for(user).without_open())
+            if current_role >= role or any(row.role == NONE and row.principal == user for row in rows):
+                continue
         try:
             grant(node, user, role, caller, notify=False, tell_target=False)
         except frappe.ValidationError:

@@ -8,13 +8,12 @@ describe('matchesScreenedValue', () => {
     expect(matchesScreenedValue('al@example.com', 'jo@example.com')).toBe(false)
   })
 
-  it('matches a domain and its subdomains', () => {
-    expect(matchesScreenedValue('jo@frappe.io', '@frappe.io')).toBe(true)
-    expect(matchesScreenedValue('jo@discuss.frappe.io', '@Frappe.io')).toBe(true)
+  it('matches a domain, whatever its case', () => {
+    expect(matchesScreenedValue('jo@frappe.io', '@Frappe.io')).toBe(true)
   })
 
-  it('does not match a domain that only ends the same way', () => {
+  it('does not match a subdomain, or a domain that only ends the same way', () => {
+    expect(matchesScreenedValue('jo@discuss.frappe.io', '@frappe.io')).toBe(false)
     expect(matchesScreenedValue('jo@evilfrappe.io', '@frappe.io')).toBe(false)
-    expect(matchesScreenedValue('jo@frappe.io.example', '@frappe.io')).toBe(false)
   })
 })

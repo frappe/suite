@@ -11,12 +11,7 @@ import {
 } from '@/platform/transport'
 
 import { onAccessChange } from './accessChanges'
-import type {
-  NodeThreadsOutput,
-  NodeThreadsOutputThreadShape,
-  NodeVersionsOutput,
-  NodeVersionsOutputVersionShape,
-} from './generated'
+import type { NodeThreadsOutput, NodeVersionsOutput, ThreadShape, VersionShape } from './generated'
 import { driveLinks } from './links'
 import { openMediaReader, type MediaHandle } from './mediaReader'
 import { folderOf } from './nodes'
@@ -42,8 +37,8 @@ export interface CredentialGroup {
   fetch: CredentialFetch
 }
 
-export type DocumentThread = NodeThreadsOutputThreadShape
-export type DocumentVersion = NodeVersionsOutputVersionShape
+export type DocumentThread = ThreadShape
+export type DocumentVersion = VersionShape
 
 export interface CredentialGrouper {
   readonly context: RequestContext

@@ -1,7 +1,6 @@
 """§14.2 steps 4 to 6 against the real tables.
 
-The rules are proved site-free in `suite/drive/patches/build/tests/`. This
-module proves the wiring, which is the part a fake cannot reach:
+This module proves the wiring, which is the part a fake cannot reach:
 
 - `frappe.db.bulk_insert` keeps the `File` id that `Document.insert` would
   have thrown away (`frappe/model/naming.py`: `set_new_name` nulls a
@@ -597,8 +596,7 @@ class TestLookupWiring(BuildTreeCase):
         """None drops a grant, True keeps it (§14.5).
 
         The third answer, False for a disabled account, needs a `User` row
-        this module will not insert. `patches/build/tests/test_grants.py`
-        covers that branch against `FakeTree`.
+        this module will not insert.
         """
         legacy = SiteTree()
         self.assertIsNone(legacy.user_enabled(self.prefix + "@nowhere.test"))

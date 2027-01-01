@@ -1,449 +1,201 @@
 {
   "owner": "sheets",
   "prefix": "/api/suite/sheets/",
+  "$defs": {
+    "SheetCells": {
+      "properties": {
+        "name": {"type": "string"},
+        "rows": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {"type": "string"},
+                {"type": "integer"},
+                {"type": "number"},
+                {"type": "boolean"},
+                {"type": "null"}
+              ]
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": ["name"],
+      "type": "object"
+    },
+    "AccessShape": {
+      "properties": {
+        "role": {"type": "integer"},
+        "via_link": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "own_role": {"type": "integer"},
+        "source_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "source_principal": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "can_manage": {"type": "boolean"}
+      },
+      "type": "object"
+    },
+    "AudienceShape": {
+      "properties": {
+        "kind": {"enum": ["public", "organization", "link", "people"], "type": "string"},
+        "people": {"type": "integer"}
+      },
+      "required": ["kind", "people"],
+      "type": "object"
+    },
+    "BreadcrumbShape": {
+      "properties": {
+        "name": {"type": "string"},
+        "title": {"type": "string"},
+        "kind": {"type": "string"},
+        "role": {"type": "integer"}
+      },
+      "required": ["name", "title", "kind", "role"],
+      "type": "object"
+    },
+    "Person": {
+      "properties": {
+        "id": {"type": "string"},
+        "full_name": {"type": "string"},
+        "user_image": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "email": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "is_guest": {"type": "boolean"}
+      },
+      "required": ["id", "full_name", "user_image", "email", "is_guest"],
+      "type": "object"
+    },
+    "PreviewShape": {
+      "properties": {"url": {"type": "string"}, "expires": {"type": "integer"}},
+      "required": ["url", "expires"],
+      "type": "object"
+    },
+    "LineSizes": {
+      "properties": {
+        "rows": {
+          "additionalProperties": {
+            "additionalProperties": {"anyOf": [{"type": "number"}, {"type": "boolean"}]},
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "cols": {
+          "additionalProperties": {
+            "additionalProperties": {"anyOf": [{"type": "number"}, {"type": "boolean"}]},
+            "type": "object"
+          },
+          "type": "object"
+        }
+      },
+      "required": ["rows", "cols"],
+      "type": "object"
+    },
+    "SheetObject": {
+      "properties": {
+        "id": {"type": "string"},
+        "type": {"type": "string"},
+        "range": {"type": "string"},
+        "value": {"additionalProperties": true, "type": "object"}
+      },
+      "required": ["id", "type", "value"],
+      "type": "object"
+    },
+    "TypedSheet": {
+      "properties": {
+        "name": {"type": "string"},
+        "rows": {"items": {"items": {"type": "string"}, "type": "array"}, "type": "array"},
+        "start": {"type": "string"},
+        "formats": {"additionalProperties": {"additionalProperties": true, "type": "object"}, "type": "object"},
+        "sizes": {"$ref": "#/$defs/LineSizes"},
+        "merges": {"items": {"type": "string"}, "type": "array"},
+        "objects": {"items": {"$ref": "#/$defs/SheetObject"}, "type": "array"}
+      },
+      "required": ["name", "rows"],
+      "type": "object"
+    },
+    "Frozen": {
+      "properties": {"rows": {"type": "integer"}, "cols": {"type": "integer"}},
+      "required": ["rows", "cols"],
+      "type": "object"
+    },
+    "PlacedObject": {
+      "properties": {"id": {"type": "string"}, "type": {"type": "string"}, "range": {"type": "string"}},
+      "required": ["id", "type"],
+      "type": "object"
+    },
+    "SheetOutline": {
+      "properties": {
+        "name": {"type": "string"},
+        "used": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "frozen": {"$ref": "#/$defs/Frozen"},
+        "merges": {"items": {"type": "string"}, "type": "array"},
+        "protected": {"items": {"type": "string"}, "type": "array"},
+        "locked": {"type": "boolean"},
+        "objects": {"items": {"$ref": "#/$defs/PlacedObject"}, "type": "array"}
+      },
+      "required": ["name", "used", "frozen", "merges", "protected", "locked", "objects"],
+      "type": "object"
+    },
+    "LinkFailure": {
+      "properties": {"error": {"const": true, "type": "boolean"}},
+      "required": ["error"],
+      "type": "object"
+    },
+    "LinkPreview": {
+      "properties": {
+        "title": {"type": "string"},
+        "description": {"type": "string"},
+        "favicon": {"type": "string"},
+        "host": {"type": "string"}
+      },
+      "required": ["title", "description", "favicon", "host"],
+      "type": "object"
+    }
+  },
   "operations": [
     {
       "id": "spreadsheet_create",
       "kind": "mutation",
       "publicName": "spreadsheets.create",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "$defs": {
-          "SheetCells": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "rows": {
-                "items": {
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "type": "array"
-                },
-                "title": "Rows",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name"
-            ],
-            "title": "SheetCells",
-            "type": "object"
-          }
-        },
         "properties": {
-          "parent": {
-            "title": "Parent",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "sheets": {
-            "items": {
-              "$ref": "#/$defs/SheetCells"
-            },
-            "title": "Sheets",
-            "type": "array"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "parent": {"type": "string"},
+          "title": {"type": "string"},
+          "sheets": {"items": {"$ref": "#/$defs/SheetCells"}, "type": "array"},
+          "key": {"type": "string"}
         },
-        "required": [
-          "parent",
-          "title",
-          "sheets"
-        ],
-        "title": "CreateSpreadsheet",
+        "required": ["parent", "title", "sheets"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -466,7 +218,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -480,438 +231,67 @@
         "WriteRefused",
         "WriteBusy",
         "DriveConflict"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_cells_write",
       "kind": "mutation",
       "publicName": "spreadsheets.writeCells",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/cells",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "sheet": {
-            "title": "Sheet",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "string"
-          },
+          "sheet": {"type": "string"},
+          "start": {"type": "string"},
           "rows": {
             "items": {
               "items": {
                 "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
+                  {"type": "string"},
+                  {"type": "integer"},
+                  {"type": "number"},
+                  {"type": "boolean"},
+                  {"type": "null"}
                 ]
               },
               "type": "array"
             },
-            "title": "Rows",
             "type": "array"
           },
-          "base_rev": {
-            "title": "Base Rev",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "base_rev": {"type": "integer"},
+          "key": {"type": "string"}
         },
-        "required": [
-          "sheet",
-          "start",
-          "rows"
-        ],
-        "title": "WriteCells",
+        "required": ["sheet", "start", "rows"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -934,7 +314,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -947,431 +326,65 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_rows_append",
       "kind": "mutation",
       "publicName": "spreadsheets.appendRows",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/rows",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "sheet": {
-            "title": "Sheet",
-            "type": "string"
-          },
+          "sheet": {"type": "string"},
           "rows": {
             "items": {
               "items": {
                 "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
+                  {"type": "string"},
+                  {"type": "integer"},
+                  {"type": "number"},
+                  {"type": "boolean"},
+                  {"type": "null"}
                 ]
               },
               "type": "array"
             },
-            "title": "Rows",
             "type": "array"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "key": {"type": "string"}
         },
-        "required": [
-          "sheet",
-          "rows"
-        ],
-        "title": "AppendRows",
+        "required": ["sheet", "rows"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -1394,7 +407,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -1407,430 +419,65 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_sheet_add",
       "kind": "mutation",
       "publicName": "spreadsheets.addSheet",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/sheets",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
+          "name": {"type": "string"},
           "rows": {
             "items": {
               "items": {
                 "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
+                  {"type": "string"},
+                  {"type": "integer"},
+                  {"type": "number"},
+                  {"type": "boolean"},
+                  {"type": "null"}
                 ]
               },
               "type": "array"
             },
-            "title": "Rows",
             "type": "array"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "key": {"type": "string"}
         },
-        "required": [
-          "name"
-        ],
-        "title": "AddSheet",
+        "required": ["name"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -1853,7 +500,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -1866,428 +512,53 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_row_heights_set",
       "kind": "mutation",
       "publicName": "spreadsheets.setRowHeights",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/row-heights",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "sheet": {
-            "title": "Sheet",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "integer"
-          },
-          "heights": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Heights",
-            "type": "array"
-          },
-          "base_rev": {
-            "title": "Base Rev",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "sheet": {"type": "string"},
+          "start": {"type": "integer"},
+          "heights": {"items": {"anyOf": [{"type": "number"}, {"type": "null"}]}, "type": "array"},
+          "base_rev": {"type": "integer"},
+          "key": {"type": "string"}
         },
-        "required": [
-          "sheet",
-          "start",
-          "heights"
-        ],
-        "title": "RowHeights",
+        "required": ["sheet", "start", "heights"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -2310,7 +581,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -2323,412 +593,51 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_steps_apply",
       "kind": "mutation",
       "publicName": "spreadsheets.applySteps",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/steps",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "steps": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Steps",
-            "type": "array"
-          },
-          "base_rev": {
-            "title": "Base Rev",
-            "type": "integer"
-          },
-          "key": {
-            "title": "Key",
-            "type": "string"
-          }
+          "steps": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "base_rev": {"type": "integer"},
+          "key": {"type": "string"}
         },
-        "required": [
-          "steps"
-        ],
-        "title": "ApplySteps",
+        "required": ["steps"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
-        "description": "The spreadsheet's node as Drive answers it, and the revision the write made.",
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"},
+          "rev": {"type": "integer"}
         },
         "required": [
           "name",
@@ -2751,7 +660,6 @@
           "content_modified",
           "rev"
         ],
-        "title": "WrittenSpreadsheet",
         "type": "object"
       },
       "errors": [
@@ -2764,185 +672,21 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_read",
       "kind": "query",
       "publicName": "spreadsheets.read",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "spreadsheets/{node}",
-      "pathParams": [
-        "node"
-      ],
-      "query": {
-        "properties": {
-          "range": {
-            "title": "Range",
-            "type": "string"
-          },
-          "include": {
-            "title": "Include",
-            "type": "string"
-          }
-        },
-        "title": "ReadQuery",
-        "type": "object"
-      },
-      "body": null,
+      "query": {"properties": {"range": {"type": "string"}, "include": {"type": "string"}}, "type": "object"},
       "output": {
-        "$defs": {
-          "LineSizes": {
-            "properties": {
-              "rows": {
-                "additionalProperties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                "title": "Rows",
-                "type": "object"
-              },
-              "cols": {
-                "additionalProperties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                "title": "Cols",
-                "type": "object"
-              }
-            },
-            "required": [
-              "rows",
-              "cols"
-            ],
-            "title": "LineSizes",
-            "type": "object"
-          },
-          "SheetObject": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "type": {
-                "title": "Type",
-                "type": "string"
-              },
-              "range": {
-                "title": "Range",
-                "type": "string"
-              },
-              "value": {
-                "additionalProperties": true,
-                "title": "Value",
-                "type": "object"
-              }
-            },
-            "required": [
-              "id",
-              "type",
-              "value"
-            ],
-            "title": "SheetObject",
-            "type": "object"
-          },
-          "TypedSheet": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "rows": {
-                "items": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "title": "Rows",
-                "type": "array"
-              },
-              "start": {
-                "title": "Start",
-                "type": "string"
-              },
-              "formats": {
-                "additionalProperties": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "title": "Formats",
-                "type": "object"
-              },
-              "sizes": {
-                "$ref": "#/$defs/LineSizes"
-              },
-              "merges": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Merges",
-                "type": "array"
-              },
-              "objects": {
-                "items": {
-                  "$ref": "#/$defs/SheetObject"
-                },
-                "title": "Objects",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name",
-              "rows"
-            ],
-            "title": "TypedSheet",
-            "type": "object"
-          }
-        },
         "properties": {
-          "sheets": {
-            "items": {
-              "$ref": "#/$defs/TypedSheet"
-            },
-            "title": "Sheets",
-            "type": "array"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "sheets": {"items": {"$ref": "#/$defs/TypedSheet"}, "type": "array"},
+          "rev": {"type": "integer"}
         },
-        "required": [
-          "sheets"
-        ],
-        "title": "SpreadsheetCells",
+        "required": ["sheets"],
         "type": "object"
       },
       "errors": [
@@ -2955,185 +699,21 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_values",
       "kind": "query",
       "publicName": "spreadsheets.readValues",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "spreadsheets/{node}/values",
-      "pathParams": [
-        "node"
-      ],
-      "query": {
-        "properties": {
-          "range": {
-            "title": "Range",
-            "type": "string"
-          },
-          "include": {
-            "title": "Include",
-            "type": "string"
-          }
-        },
-        "title": "ReadQuery",
-        "type": "object"
-      },
-      "body": null,
+      "query": {"properties": {"range": {"type": "string"}, "include": {"type": "string"}}, "type": "object"},
       "output": {
-        "$defs": {
-          "LineSizes": {
-            "properties": {
-              "rows": {
-                "additionalProperties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                "title": "Rows",
-                "type": "object"
-              },
-              "cols": {
-                "additionalProperties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      }
-                    ]
-                  },
-                  "type": "object"
-                },
-                "title": "Cols",
-                "type": "object"
-              }
-            },
-            "required": [
-              "rows",
-              "cols"
-            ],
-            "title": "LineSizes",
-            "type": "object"
-          },
-          "SheetObject": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "type": {
-                "title": "Type",
-                "type": "string"
-              },
-              "range": {
-                "title": "Range",
-                "type": "string"
-              },
-              "value": {
-                "additionalProperties": true,
-                "title": "Value",
-                "type": "object"
-              }
-            },
-            "required": [
-              "id",
-              "type",
-              "value"
-            ],
-            "title": "SheetObject",
-            "type": "object"
-          },
-          "TypedSheet": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "rows": {
-                "items": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "title": "Rows",
-                "type": "array"
-              },
-              "start": {
-                "title": "Start",
-                "type": "string"
-              },
-              "formats": {
-                "additionalProperties": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "title": "Formats",
-                "type": "object"
-              },
-              "sizes": {
-                "$ref": "#/$defs/LineSizes"
-              },
-              "merges": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Merges",
-                "type": "array"
-              },
-              "objects": {
-                "items": {
-                  "$ref": "#/$defs/SheetObject"
-                },
-                "title": "Objects",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name",
-              "rows"
-            ],
-            "title": "TypedSheet",
-            "type": "object"
-          }
-        },
         "properties": {
-          "sheets": {
-            "items": {
-              "$ref": "#/$defs/TypedSheet"
-            },
-            "title": "Sheets",
-            "type": "array"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "sheets": {"items": {"$ref": "#/$defs/TypedSheet"}, "type": "array"},
+          "rev": {"type": "integer"}
         },
-        "required": [
-          "sheets"
-        ],
-        "title": "SpreadsheetCells",
+        "required": ["sheets"],
         "type": "object"
       },
       "errors": [
@@ -3146,146 +726,20 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_describe",
       "kind": "query",
       "publicName": "spreadsheets.describe",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "spreadsheets/{node}/describe",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
       "output": {
-        "$defs": {
-          "Frozen": {
-            "properties": {
-              "rows": {
-                "title": "Rows",
-                "type": "integer"
-              },
-              "cols": {
-                "title": "Cols",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "rows",
-              "cols"
-            ],
-            "title": "Frozen",
-            "type": "object"
-          },
-          "PlacedObject": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "type": {
-                "title": "Type",
-                "type": "string"
-              },
-              "range": {
-                "title": "Range",
-                "type": "string"
-              }
-            },
-            "required": [
-              "id",
-              "type"
-            ],
-            "title": "PlacedObject",
-            "type": "object"
-          },
-          "SheetOutline": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "used": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Used"
-              },
-              "frozen": {
-                "$ref": "#/$defs/Frozen"
-              },
-              "merges": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Merges",
-                "type": "array"
-              },
-              "protected": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Protected",
-                "type": "array"
-              },
-              "locked": {
-                "title": "Locked",
-                "type": "boolean"
-              },
-              "objects": {
-                "items": {
-                  "$ref": "#/$defs/PlacedObject"
-                },
-                "title": "Objects",
-                "type": "array"
-              }
-            },
-            "required": [
-              "name",
-              "used",
-              "frozen",
-              "merges",
-              "protected",
-              "locked",
-              "objects"
-            ],
-            "title": "SheetOutline",
-            "type": "object"
-          }
-        },
         "properties": {
-          "sheets": {
-            "items": {
-              "$ref": "#/$defs/SheetOutline"
-            },
-            "title": "Sheets",
-            "type": "array"
-          },
-          "rev": {
-            "title": "Rev",
-            "type": "integer"
-          }
+          "sheets": {"items": {"$ref": "#/$defs/SheetOutline"}, "type": "array"},
+          "rev": {"type": "integer"}
         },
-        "required": [
-          "sheets",
-          "rev"
-        ],
-        "title": "SpreadsheetOutline",
+        "required": ["sheets", "rev"],
         "type": "object"
       },
       "errors": [
@@ -3298,28 +752,16 @@
         "SheetsRefused",
         "WriteRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "spreadsheet_xlsx",
       "kind": "query",
       "publicName": "spreadsheets.downloadXlsx",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "spreadsheets/{node}/xlsx",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
+      "stream": true,
+      "bytes": true,
       "errors": [
         "DriveError",
         "RateLimitExceededError",
@@ -3329,392 +771,42 @@
         "DriveLinkExpired",
         "SheetsRefused",
         "WriteBusy"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": true,
-      "bytes": true
+      ]
     },
     {
       "id": "spreadsheet_xlsx_save",
       "kind": "mutation",
       "publicName": "spreadsheets.saveXlsx",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "spreadsheets/{node}/xlsx",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "parent": {
-            "title": "Parent",
-            "type": "string"
-          }
-        },
-        "title": "SaveXlsx",
-        "type": "object"
-      },
+      "body": {"properties": {"parent": {"type": "string"}}, "type": "object"},
       "output": {
-        "$defs": {
-          "AccessShape": {
-            "properties": {
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              },
-              "via_link": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Via Link"
-              },
-              "own_role": {
-                "title": "Own Role",
-                "type": "integer"
-              },
-              "source_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Node"
-              },
-              "source_principal": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Source Principal"
-              },
-              "can_manage": {
-                "title": "Can Manage",
-                "type": "boolean"
-              }
-            },
-            "title": "AccessShape",
-            "type": "object"
-          },
-          "AudienceShape": {
-            "description": "How widely a node is shared. It names nobody, so any reader may see it.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "public",
-                  "organization",
-                  "link",
-                  "people"
-                ],
-                "title": "Kind",
-                "type": "string"
-              },
-              "people": {
-                "title": "People",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "kind",
-              "people"
-            ],
-            "title": "AudienceShape",
-            "type": "object"
-          },
-          "BreadcrumbShape": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "kind": {
-                "title": "Kind",
-                "type": "string"
-              },
-              "role": {
-                "title": "Role",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "kind",
-              "role"
-            ],
-            "title": "BreadcrumbShape",
-            "type": "object"
-          },
-          "Person": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Email"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "id",
-              "full_name",
-              "user_image",
-              "email",
-              "is_guest"
-            ],
-            "title": "Person",
-            "type": "object"
-          },
-          "PreviewShape": {
-            "properties": {
-              "url": {
-                "title": "Url",
-                "type": "string"
-              },
-              "expires": {
-                "title": "Expires",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "expires"
-            ],
-            "title": "PreviewShape",
-            "type": "object"
-          }
-        },
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
-          "parent_node": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Node"
-          },
-          "root": {
-            "title": "Root",
-            "type": "string"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          },
-          "trash_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trash Root"
-          },
-          "trashed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Trashed At"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          },
-          "content_doctype": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Doctype"
-          },
-          "content_docname": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Docname"
-          },
-          "is_template": {
-            "title": "Is Template",
-            "type": "integer"
-          },
-          "owner": {
-            "$ref": "#/$defs/Person"
-          },
-          "creation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Creation"
-          },
-          "modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modified"
-          },
-          "content_modified": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Content Modified"
-          },
-          "access": {
-            "$ref": "#/$defs/AccessShape"
-          },
-          "audience": {
-            "$ref": "#/$defs/AudienceShape"
-          },
-          "breadcrumbs": {
-            "items": {
-              "$ref": "#/$defs/BreadcrumbShape"
-            },
-            "title": "Breadcrumbs",
-            "type": "array"
-          },
-          "contents_size": {
-            "title": "Contents Size",
-            "type": "integer"
-          },
-          "preview": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PreviewShape"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "opened_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Opened At"
-          },
-          "favourite": {
-            "title": "Favourite",
-            "type": "boolean"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "kind": {"type": "string"},
+          "parent_node": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "root": {"type": "string"},
+          "state": {"type": "string"},
+          "trash_root": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "trashed_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "size": {"type": "integer"},
+          "mime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_doctype": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_docname": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "is_template": {"type": "integer"},
+          "owner": {"$ref": "#/$defs/Person"},
+          "creation": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "content_modified": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "access": {"$ref": "#/$defs/AccessShape"},
+          "audience": {"$ref": "#/$defs/AudienceShape"},
+          "breadcrumbs": {"items": {"$ref": "#/$defs/BreadcrumbShape"}, "type": "array"},
+          "contents_size": {"type": "integer"},
+          "preview": {"anyOf": [{"$ref": "#/$defs/PreviewShape"}, {"type": "null"}]},
+          "opened_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "favourite": {"type": "boolean"}
         },
         "required": [
           "name",
@@ -3736,7 +828,6 @@
           "modified",
           "content_modified"
         ],
-        "title": "NodeShape",
         "type": "object"
       },
       "errors": [
@@ -3749,29 +840,14 @@
         "SheetsRefused",
         "WriteBusy",
         "DriveConflict"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": false,
-      "bytes": false
+      ]
     },
     {
       "id": "agent_guide",
       "kind": "query",
       "publicName": "agentGuide.read",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "agent-guide",
-      "pathParams": [],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
       "stream": true,
       "bytes": true
     },
@@ -3779,667 +855,217 @@
       "id": "sync_get",
       "kind": "query",
       "publicName": "sync.open",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "{node}/sync",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": true
+      "bytes": true,
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_changes_get",
       "kind": "query",
       "publicName": "sync.pull",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "{node}/sync/changes",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": true
+      "bytes": true,
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_changes_post",
       "kind": "mutation",
       "publicName": "sync.push",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "{node}/sync/changes",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"},
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_session_post",
       "kind": "mutation",
       "publicName": "sync.startSession",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "{node}/sync/session",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": {
-        "additionalProperties": {
-          "type": "integer"
-        },
-        "type": "object"
-      },
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": false
+      "output": {"additionalProperties": {"type": "integer"}, "type": "object"},
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_copy_get",
       "kind": "query",
       "publicName": "sync.copyFile",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "{node}/sync/copy/{rev}/{file}",
-      "pathParams": [
-        "node",
-        "rev",
-        "file"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": true
+      "bytes": true,
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_version_post",
       "kind": "mutation",
       "publicName": "sync.prepareVersion",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "{node}/sync/versions/{seq}",
-      "pathParams": [
-        "node",
-        "seq"
-      ],
-      "query": null,
-      "body": null,
+      "stream": true,
       "output": {
-        "additionalProperties": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
+        "additionalProperties": {"anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}]},
         "type": "object"
       },
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
-      "stream": true,
-      "bytes": false
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_copied_version_post",
       "kind": "mutation",
       "publicName": "sync.startFromVersion",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "{node}/sync/versions/{source}/{seq}",
-      "pathParams": [
-        "node",
-        "source",
-        "seq"
-      ],
-      "query": null,
-      "body": null,
-      "output": {
-        "additionalProperties": {
-          "type": "boolean"
-        },
-        "type": "object"
-      },
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": false
+      "output": {"additionalProperties": {"type": "boolean"}, "type": "object"},
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_import_notes_get",
       "kind": "query",
       "publicName": "sync.importNotes",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "{node}/sync/import-notes",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": true
+      "bytes": true,
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "sync_preview_get",
       "kind": "query",
       "publicName": "sync.preview",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "{node}/sync/preview",
-      "pathParams": [
-        "node"
-      ],
-      "query": null,
-      "body": null,
-      "output": null,
-      "errors": [
-        "DriveNotFound",
-        "DriveForbidden",
-        "DriveLocked"
-      ],
-      "entity": null,
-      "nodeParams": [
-        "node"
-      ],
       "stream": true,
-      "bytes": true
+      "bytes": true,
+      "errors": ["DriveNotFound", "DriveForbidden", "DriveLocked"]
     },
     {
       "id": "get_sheet",
       "kind": "query",
       "publicName": "documents.get",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.sheets.api.get_sheet",
-      "pathParams": [],
+      "envelope": "message",
       "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "compressed": {
-            "enum": [
-              0,
-              1
-            ],
-            "title": "Compressed",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "SheetInput",
+        "properties": {"name": {"type": "string"}, "compressed": {"enum": [0, 1], "type": "integer"}},
+        "required": ["name"],
         "type": "object"
       },
-      "body": null,
       "output": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "can_write": {
-            "title": "Can Write",
-            "type": "boolean"
-          },
-          "sheets_data": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sheets Data"
-          },
-          "owner": {
-            "title": "Owner",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          }
+          "name": {"type": "string"},
+          "title": {"type": "string"},
+          "can_write": {"type": "boolean"},
+          "sheets_data": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "owner": {"type": "string"},
+          "node": {"type": "string"}
         },
-        "required": [
-          "name",
-          "title",
-          "can_write",
-          "sheets_data",
-          "owner",
-          "node"
-        ],
-        "title": "SheetBody",
+        "required": ["name", "title", "can_write", "sheets_data", "owner", "node"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_conversion",
       "kind": "query",
       "publicName": "documents.conversion",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.sheets.api.get_conversion",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "title": "SheetDocument",
-        "type": "object"
-      },
-      "body": null,
+      "envelope": "message",
+      "query": {"properties": {"name": {"type": "string"}}, "required": ["name"], "type": "object"},
       "output": {
         "properties": {
-          "state": {
-            "enum": [
-              "converted",
-              "pending",
-              "refused"
-            ],
-            "title": "State",
-            "type": "string"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
+          "state": {"enum": ["converted", "pending", "refused"], "type": "string"},
+          "outcome": {"type": "string"},
+          "reason": {"type": "string"}
         },
-        "required": [
-          "state"
-        ],
-        "title": "SheetConversion",
+        "required": ["state"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_ai_settings",
       "kind": "query",
       "publicName": "assistant.settings",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.sheets.api.get_ai_settings",
-      "pathParams": [],
-      "query": null,
-      "body": null,
+      "envelope": "message",
       "output": {
         "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "keyIsSet": {
-            "title": "Keyisset",
-            "type": "boolean"
-          }
+          "enabled": {"type": "boolean"},
+          "model": {"type": "string"},
+          "keyIsSet": {"type": "boolean"}
         },
-        "required": [
-          "enabled",
-          "model",
-          "keyIsSet"
-        ],
-        "title": "AISettings",
+        "required": ["enabled", "model", "keyIsSet"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "save_ai_settings",
       "kind": "mutation",
       "publicName": "assistant.updateSettings",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.sheets.api.save_ai_settings",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "api_key": {
-            "title": "Api Key",
-            "type": "string"
-          },
-          "enabled": {
-            "enum": [
-              0,
-              1
-            ],
-            "title": "Enabled",
-            "type": "integer"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          }
+          "api_key": {"type": "string"},
+          "enabled": {"enum": [0, 1], "type": "integer"},
+          "model": {"type": "string"}
         },
-        "title": "SaveAISettings",
         "type": "object"
       },
       "output": {
         "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "keyIsSet": {
-            "title": "Keyisset",
-            "type": "boolean"
-          }
+          "enabled": {"type": "boolean"},
+          "model": {"type": "string"},
+          "keyIsSet": {"type": "boolean"}
         },
-        "required": [
-          "enabled",
-          "model",
-          "keyIsSet"
-        ],
-        "title": "AISettings",
+        "required": ["enabled", "model", "keyIsSet"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "ai_assist",
       "kind": "query",
       "publicName": "assistant.ask",
-      "page": null,
-      "envelope": "message",
       "method": "POST",
       "path": "/api/method/suite.sheets.api.ai_assist",
-      "pathParams": [],
-      "query": null,
+      "envelope": "message",
       "body": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "prompt": {
-            "title": "Prompt",
-            "type": "string"
-          },
-          "selection": {
-            "title": "Selection",
-            "type": "string"
-          },
-          "cells": {
-            "title": "Cells",
-            "type": "string"
-          },
-          "date_order": {
-            "enum": [
-              "dmy",
-              "mdy"
-            ],
-            "title": "Date Order",
-            "type": "string"
-          }
+          "name": {"type": "string"},
+          "prompt": {"type": "string"},
+          "selection": {"type": "string"},
+          "cells": {"type": "string"},
+          "date_order": {"enum": ["dmy", "mdy"], "type": "string"}
         },
-        "required": [
-          "name",
-          "prompt",
-          "selection"
-        ],
-        "title": "AssistInput",
+        "required": ["name", "prompt", "selection"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "actions": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Actions",
-            "type": "array"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          }
+          "actions": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "model": {"type": "string"},
+          "source": {"type": "string"}
         },
-        "required": [
-          "actions",
-          "model",
-          "source"
-        ],
-        "title": "AssistResult",
+        "required": ["actions", "model", "source"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_link_preview",
       "kind": "query",
       "publicName": "links.preview",
-      "page": null,
-      "envelope": "message",
       "method": "GET",
       "path": "/api/method/suite.sheets.link_preview.get_link_preview",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url"
-        ],
-        "title": "LinkInput",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "$defs": {
-          "LinkFailure": {
-            "properties": {
-              "error": {
-                "const": true,
-                "title": "Error",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "error"
-            ],
-            "title": "LinkFailure",
-            "type": "object"
-          },
-          "LinkPreview": {
-            "properties": {
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "description": {
-                "title": "Description",
-                "type": "string"
-              },
-              "favicon": {
-                "title": "Favicon",
-                "type": "string"
-              },
-              "host": {
-                "title": "Host",
-                "type": "string"
-              }
-            },
-            "required": [
-              "title",
-              "description",
-              "favicon",
-              "host"
-            ],
-            "title": "LinkPreview",
-            "type": "object"
-          }
-        },
-        "anyOf": [
-          {
-            "$ref": "#/$defs/LinkPreview"
-          },
-          {
-            "$ref": "#/$defs/LinkFailure"
-          }
-        ]
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "envelope": "message",
+      "query": {"properties": {"url": {"type": "string"}}, "required": ["url"], "type": "object"},
+      "output": {"anyOf": [{"$ref": "#/$defs/LinkPreview"}, {"$ref": "#/$defs/LinkFailure"}]}
     }
   ]
 }

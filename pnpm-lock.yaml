@@ -249,8 +249,8 @@ importers:
         specifier: ^1.7.4
         version: 1.7.6
       '@frappe/finch':
-        specifier: 0.2.0-alpha.23
-        version: 0.2.0-alpha.23
+        specifier: 0.2.0-alpha.33
+        version: 0.2.0-alpha.33
       '@ironcalc/wasm':
         specifier: 0.9.0
         version: 0.9.0
@@ -1497,8 +1497,8 @@ packages:
   '@floating-ui/vue@1.1.11':
     resolution: {integrity: sha512-HzHKCNVxnGS35r9fCHBc3+uCnjw9IWIlCPL683cGgM9Kgj2BiAl8x1mS7vtvP6F9S/e/q4O6MApwSHj8hNLGfw==}
 
-  '@frappe/finch@0.2.0-alpha.23':
-    resolution: {integrity: sha512-SpHKBe1jLu/tHQkjcjgu3ovHGyBTMjTk5qX4luZw4NfMmW1ffLqgE7ttm87TQn8fIbmTvHSGov6Ig4W+c/WmwQ==}
+  '@frappe/finch@0.2.0-alpha.33':
+    resolution: {integrity: sha512-XQmsUcEhaqdEYPyeUrTH/7DIM7JJfmwXdOmWx8k50iDPzai3SDZsVP1waGHkRpD/ejdhvtmkCUXMd5XUtSPuXQ==}
 
   '@grpc/grpc-js@1.9.16':
     resolution: {integrity: sha512-wE4Ut/olIzfKqp631XrG+wbF0v1vWFN4YL9FyXC2LJiG33DsV7PLzURjrCvY/6je2ntdRkeLpPDluzSRGaVltQ==}
@@ -3218,9 +3218,9 @@ packages:
     resolution: {integrity: sha512-wvUjBtSGN7+7SjNpq/9M2Tg350UZD3q62IFZLbRAR1bSMlCo1ZaeW+BJ+D090e4hIIZLBcTDWe4Mh4jvUDajzQ==}
     engines: {node: '>= 0.4'}
 
-  awaitqueue@3.3.1:
-    resolution: {integrity: sha512-kzMN6Bdfalok/JWZvwDfI704cIyCvHDi6Ez/bApGzNPjGHQhwJ07DzGd3DDzeXH2fjr9P5g8paESFUvYnbs7rA==}
-    engines: {node: '>=22'}
+  awaitqueue@3.4.0:
+    resolution: {integrity: sha512-abEuwAzHD7uMk7657w5cTNcf+Xe6sbwhvviLOSiqYpR1Evaj4/+ZiGVCl9y5T//ugX3SKYa7ASm7N1BMWEi6Qw==}
+    engines: {node: '>=22.12'}
 
   babel-plugin-polyfill-corejs2@0.4.17:
     resolution: {integrity: sha512-aTyf30K/rqAsNwN76zYrdtx8obu0E4KoUME29B1xj+B3WxgvWkp943vYQ+z8Mv3lw9xHXMHpvSPOBxzAkIa94w==}
@@ -3756,9 +3756,9 @@ packages:
     resolution: {integrity: sha512-CGnyrvbhPlWYMngksqrSSUT1BAVP49dZocrHuK0SvtR0D5TMs5wP0o3j7jexDJW01KSadjBp1M/71o/KR3nD1w==}
     engines: {node: '>=18'}
 
-  fake-mediastreamtrack@2.2.1:
-    resolution: {integrity: sha512-SITLc7UTDirSdgLGORrlmqjWLJtbtfIz/xO7DwVbJH3f0ds+NQok4ccl/WEzz49NSgiUlXf2wDW0+y5C+TO6EA==}
-    engines: {node: '>=20'}
+  fake-mediastreamtrack@2.3.0:
+    resolution: {integrity: sha512-AM2bkLDuhkJjvHK5DAqeLnvmeutbcCOyWOftOu6313xVLYMO4F/DuPUscGSX95PoHrR6aaVi8bMQ3StXpcItBg==}
+    engines: {node: '>=22.12'}
 
   fast-csv@4.3.6:
     resolution: {integrity: sha512-2RNSpuwwsJGP0frGsOmTb9oUF+VkFSM4SyLTDgwf2ciHWTarN0lQTC+F2f/t5J9QjW+c65VFIAAu85GsvMIusw==}
@@ -4009,9 +4009,9 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  h264-profile-level-id@2.3.3:
-    resolution: {integrity: sha512-rPd5gpyWuIfEbBiHC/f9I4wdeCpAhg0aWdYgjMRdVTqhJT22C6VrWTi4hpAAgJad1Vv8BJDEvrzAQTW7CxzmJw==}
-    engines: {node: '>=22'}
+  h264-profile-level-id@2.4.0:
+    resolution: {integrity: sha512-OhbEnrPIqjtuatTDOrSw8coxoRxxWqOPk0H5eEouwSwyyOQ5aTfyxaAoqVhJ8EfviJc5t36k5Z4aJ6sLabxENg==}
+    engines: {node: '>=22.12'}
 
   has-bigints@1.1.0:
     resolution: {integrity: sha512-R3pbpkcIqv2Pm3dUwgjclDRVmWpTJW2DcMzcIhEXEx1oh/CEMObMm3KLmRJOdvhM7o4uQBnwr8pzRK2sJWIqfg==}
@@ -4561,9 +4561,9 @@ packages:
   mdn-data@2.27.1:
     resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
 
-  mediasoup-client@3.26.0:
-    resolution: {integrity: sha512-XrbXA6yhBW6/MVqYSWHtZ+OiTvu3AIdXdpW6bAy7jkuhQtxQXUGv8BCssLYEt4hJC8GNwNAlTYcv/NhwSBD8tA==}
-    engines: {node: '>=22'}
+  mediasoup-client@3.29.2:
+    resolution: {integrity: sha512-TtCtMXAZk7bd6AX9t2K5dK+/mj3pVXdr34Tc1RMB+GHdZWMNywixx9bZjAGJRm2mRBQ5DRJ+i6wau3oJe+A9tw==}
+    engines: {node: '>=22.12'}
 
   merge2@1.4.1:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
@@ -7362,9 +7362,9 @@ snapshots:
       - '@vue/composition-api'
       - vue
 
-  '@frappe/finch@0.2.0-alpha.23':
+  '@frappe/finch@0.2.0-alpha.33':
     dependencies:
-      mediasoup-client: 3.26.0
+      mediasoup-client: 3.29.2
 
   '@grpc/grpc-js@1.9.16':
     dependencies:
@@ -8854,7 +8854,7 @@ snapshots:
     dependencies:
       possible-typed-array-names: 1.1.0
 
-  awaitqueue@3.3.1(supports-color@11.0.0):
+  awaitqueue@3.4.0(supports-color@11.0.0):
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
     transitivePeerDependencies:
@@ -9497,7 +9497,7 @@ snapshots:
 
   fake-indexeddb@6.2.5: {}
 
-  fake-mediastreamtrack@2.2.1:
+  fake-mediastreamtrack@2.3.0:
     dependencies:
       '@lukeed/uuid': 2.0.1
 
@@ -9831,7 +9831,7 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  h264-profile-level-id@2.3.3(supports-color@11.0.0):
+  h264-profile-level-id@2.4.0(supports-color@11.0.0):
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
     transitivePeerDependencies:
@@ -10362,15 +10362,15 @@ snapshots:
 
   mdn-data@2.27.1: {}
 
-  mediasoup-client@3.26.0:
+  mediasoup-client@3.29.2:
     dependencies:
       '@types/debug': 4.1.13
       '@types/events-alias': '@types/events@3.0.3'
-      awaitqueue: 3.3.1(supports-color@11.0.0)
+      awaitqueue: 3.4.0(supports-color@11.0.0)
       debug: 4.4.3(supports-color@11.0.0)
-      events-alias: events@3.3.0
-      fake-mediastreamtrack: 2.2.1
-      h264-profile-level-id: 2.3.3(supports-color@11.0.0)
+      events: 3.3.0
+      fake-mediastreamtrack: 2.3.0
+      h264-profile-level-id: 2.4.0(supports-color@11.0.0)
       sdp-transform: 3.0.0
       supports-color: 11.0.0
 

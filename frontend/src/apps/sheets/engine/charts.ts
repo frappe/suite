@@ -49,8 +49,6 @@ export interface ChartSnapshot {
   nextId?: number
 }
 
-export type ChartEngine = ReturnType<typeof createChartEngine>
-
 export function createChartEngine() {
   let _charts: Record<string, ChartConfig> = {}
   let _onChange: (() => void) | null = null

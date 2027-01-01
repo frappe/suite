@@ -61,7 +61,27 @@ UPLOADED = re.compile(r"^JMAP POST \S+/upload/\S+ -> 200 ")
 DOWNLOADED = re.compile(r"^JMAP GET \S+/download/\S+ -> 200 ")
 OUTPUT_KEPT = 4000
 CELL_GAP = re.compile(r"\s{2,}")
-SIGN_IN_REFUSED = ("the server refused the sign-in as ", "LOGIN failed: ", "authentication rejected: ")
+SIGN_IN_REFUSED = (
+    "the server refused the sign-in as ",
+    "LOGIN failed: ",
+    "authentication rejected: ",
+    " refused (http ",
+    "server does not advertise AUTH=",
+)
+ANSWERED_NO = re.compile(r"(?:PLAIN|XOAUTH2|OAUTHBEARER) failed: server said NO: (.*)$")
+MAY_PASS = (
+    "[unavailable]",
+    "[inuse]",
+    "temp",
+    "try again",
+    "try later",
+    "unavailable",
+    "over quota",
+    "overquota",
+    "throttle",
+    "rate limit",
+    "too many",
+)
 
 
 class ExitStatus(IntEnum):
@@ -106,12 +126,20 @@ class Run:
 
         Vandelay ends both with the same exit status and tells them apart only in the error it
         ends on: an IMAP or ManageSieve server refused the sign-in, answered an IMAP ``LOGIN``
-        with ``NO``, or a calendar or contacts server answered 401 or 403. A server it could not
-        reach, or that answered ``NO`` as busy, may answer the next time.
+        with ``NO``, a calendar or contacts server answered 401 or 403, or Google refused a
+        service account its token, or an IMAP server does not take a token, or a password that
+        acts as someone else, at all. So is a token, or such a password, answered ``NO``, unless the answer is one Vandelay itself takes as passing (``MAY_PASS``
+        is its list). A server it could not reach, or that answered ``NO`` as busy, may answer
+        the next time.
         """
 
+        if self.status != ExitStatus.CONNECTION:
+            return False
         error = self.output.rstrip().rpartition("\n")[2]
-        return self.status == ExitStatus.CONNECTION and any(text in error for text in SIGN_IN_REFUSED)
+        if any(text in error for text in SIGN_IN_REFUSED):
+            return True
+        answered = ANSWERED_NO.search(error)
+        return bool(answered) and not any(text in answered[1].lower() for text in MAY_PASS)
 
 
 def is_supported() -> bool:
@@ -160,7 +188,7 @@ def install(binary: str) -> None:
 
 def count(
     source: Source,
-    password: str,
+    secret: str,
     archive: str,
     *,
     threads: int,
@@ -170,33 +198,43 @@ def count(
     """Counts the folders and messages a read of ``source`` would bring, without reading them."""
 
     return run_step(
-        [*source.arguments, "--dry-run"], password, archive, timeout, watch=watch, threads=threads
+        [*source.arguments, "--dry-run"],
+        secret,
+        archive,
+        timeout,
+        watch=watch,
+        threads=threads,
+        variable=source.secret_variable,
     )
 
 
 def read(
     source: Source,
-    password: str,
+    secret: str,
     archive: str,
     *,
     threads: int,
     timeout: float,
     watch: Callable[[int], None] | None = None,
 ) -> Run:
-    """Reads what ``source`` holds into ``archive`` with ``threads`` workers.
+    """Reads what ``source`` holds into ``archive`` with ``threads`` workers, signing in with
+    ``secret``: the password or token ``source`` says, or nothing for an upload or a key file.
 
     ``watch`` hears how many messages this run has read so far, every few seconds and at the end.
     Only a source that is counted logs them: any other is heard as nothing read until it ends.
     """
 
-    if source.is_over_http:
-        return run_step(
-            source.arguments, password, archive, timeout, watch=watch, is_proxied=True, threads=threads
-        )
-    if not source.is_counted:
-        return run_step(source.arguments, password, archive, timeout, watch=watch, threads=threads)
+    arguments = [*source.arguments, "-vv"] if source.is_counted else source.arguments
     return run_step(
-        [*source.arguments, "-vv"], password, archive, timeout, count_fetched, watch, threads=threads
+        arguments,
+        secret,
+        archive,
+        timeout,
+        count_fetched if source.is_counted else None,
+        watch,
+        is_proxied=source.is_over_http,
+        threads=threads,
+        variable=source.secret_variable,
     )
 
 
@@ -290,8 +328,10 @@ def run_step(
     *,
     is_proxied: bool = False,
     threads: int,
+    variable: str = "VANDELAY_PASSWORD",
 ) -> Run:
-    """Runs one step with the password in its environment, where no other process can list it.
+    """Runs one step with the password in its environment, where no other process can list it:
+    in ``variable``, which is another for a token.
 
     A proxied step reaches HTTP servers only through ``egress``, so a redirect cannot lead it into
     Suite's own network. The write to Suite's own mail server is never proxied.
@@ -305,7 +345,7 @@ def run_step(
     command = [get_binary(), *arguments, "--color=never", f"--threads={threads}", archive]
     deadline = time.monotonic() + timeout
     log = Log(count)
-    environment = {**os.environ, "VANDELAY_PASSWORD": password}
+    environment = {**os.environ, variable: password}
     with (
         egress.serve(environment) if is_proxied else contextlib.nullcontext(environment) as environment,
         tempfile.TemporaryFile("w+", errors="replace") as table,

@@ -1,10 +1,6 @@
 import { toHtml } from 'hast-util-to-html'
 import { common, createLowlight } from 'lowlight'
 
-import EmbedExtension from '@/apps/writer/extensions/embed-extension'
-import ExtendedParagraph from '@/apps/writer/extensions/extended-paragraph'
-import FontFamily from '@/apps/writer/extensions/font-family'
-import { FontSize } from '@/apps/writer/extensions/font-size'
 import editorStyle from '@/apps/writer/styles/editor.css?inline'
 import { cssLineHeight } from '@/apps/writer/utils/typography'
 
@@ -178,10 +174,6 @@ export function printDoc(html, settings = {}) {
   }
 }
 
-export function dynamicList(k) {
-  return k.filter((a) => typeof a !== 'object' || !('cond' in a) || a.cond)
-}
-
 export const FONT_FAMILIES = [
   {
     label: 'Caveat',
@@ -293,15 +285,6 @@ export const FONT_FAMILIES = [
   },
 ]
 
-export function getRandomColor() {
-  const letters = '0123456789ABCDEF'
-  let color = '#'
-  for (let i = 0; i < 6; i++) {
-    color += letters[Math.floor(Math.random() * 10)]
-  }
-  return color
-}
-
 function isApple() {
   var macOsPattern = /Mac|iPod|iPhone|iPad/
 
@@ -311,5 +294,3 @@ function isApple() {
 export function isModKey(e) {
   return isApple() ? e.metaKey : e.ctrlKey
 }
-
-export const COMMON_EXTENSIONS = [FontSize, FontFamily, EmbedExtension, ExtendedParagraph]

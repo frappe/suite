@@ -3,14 +3,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 import frappe
-from croniter import CroniterBadCronError, croniter
 from frappe import _
-from frappe.utils import cint, validate_email_address
-from frappe.utils.caching import request_cache
+from frappe.utils import validate_email_address
 from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
 
-from suite.mail.utils import get_config
 from suite.mail.utils.dt import UTC_DATETIME_FORMAT
 
 DOMAIN_NAME_PATTERN = re.compile(
@@ -51,8 +48,8 @@ def is_domain_entry(value: str) -> bool:
 
 def matches_screened_value(email: str, value: str) -> bool:
     """Whether a sender's address is covered by a screened value: the exact address, or, for an
-    '@domain' entry, any address at that domain or at one of its subdomains. A domain that only ends
-    the same way ('evilexample.com' for '@example.com') is not covered."""
+    '@domain' entry, any address at exactly that domain. A subdomain is a domain of its own, so
+    '@example.com' does not cover 'mail.example.com'."""
 
     email = (email or "").strip().lower()
     value = (value or "").strip().lower()
@@ -61,8 +58,7 @@ def matches_screened_value(email: str, value: str) -> bool:
 
     if is_domain_entry(value):
         domain = value[1:]
-        host = email.rpartition("@")[2]
-        return bool(domain) and (host == domain or host.endswith("." + domain))
+        return bool(domain) and email.rpartition("@")[2] == domain
 
     return email == value
 
@@ -112,20 +108,3 @@ def is_subaddressed_email(email: str, raise_exception: bool = False) -> bool:
 
         return True
     return False
-
-
-def is_valid_email_for_domain(email: str, domain_name: str, raise_exception: bool = False) -> bool:
-    """Returns True if the email domain matches with the given domain else False."""
-
-    email_domain = email.split("@")[1]
-
-    if email_domain != domain_name:
-        if raise_exception:
-            frappe.throw(
-                _("Email domain {0} does not match with domain {1}.").format(
-                    frappe.bold(email_domain), frappe.bold(domain_name)
-                )
-            )
-
-        return False
-    return True

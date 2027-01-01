@@ -5,7 +5,7 @@
 | Status | Approved by Faris 2026-09-29. Decisions folded 2026-09-29 (tickets 017 to 021). |
 | Date | 2026-09-29 |
 | Source map | [`MAP.md`](MAP.md) |
-| Companion plan | [`unified-frontend-plan.md`](unified-frontend-plan.md) (stages, file ownership, gates) |
+| Companion plan | `unified-frontend-plan.md` (in git history at `b1c0407c2`) (stages, file ownership, gates) |
 | Architecture | [`../../ARCHITECTURE.md`](../../ARCHITECTURE.md) (rule 8 owns frontend module boundaries) |
 | Base prototype | [suite-shell-prototype](https://sketch.netchamp.dev/u/netchampfaris/suite-shell-prototype) (sketch slug `suite-shell-prototype`) |
 | Drive spec | [`../drive-layer-spec/drive-layer-spec.md`](../drive-layer-spec/drive-layer-spec.md) (owns Drive behavior) |
@@ -29,8 +29,8 @@ Source precedence:
 
 Citations: `[T006]` is ticket 006, in git history at `fd03f7c75` under
 `wayfinder/unified-frontend/tickets/`. `[SSC]` is
-[`references/server-state-client.md`](references/server-state-client.md).
-`[IMPL]` is [`IMPLEMENTATION.md`](IMPLEMENTATION.md), which records shared
+`references/server-state-client.md` (in git history at `b1c0407c2`).
+`[IMPL]` is `IMPLEMENTATION.md` (in git history at `b1c0407c2`), which records shared
 contracts already fixed in code. `[MAP]` is the map. `[ARCH 8.3]` is
 ARCHITECTURE.md rule 8.3. Terms follow
 [`frontend/CONTEXT.md`](../../frontend/CONTEXT.md) exactly.
@@ -381,7 +381,7 @@ useSession(): {
 `@/platform/server-state` is a Suite-owned, Frappe-semantic engine. It
 replaces `createResource`, `useDoc`, `useList`, `useCall` and direct `call`
 as the application abstraction [T002, SSC]. The reference
-[`server-state-client.md`](references/server-state-client.md) is the
+`server-state-client.md` (in git history at `b1c0407c2`) is the
 guideline. Frontend work starts on it and tightens it as pages land [MAP].
 
 Layers stay separate: transport, generated contract, engine, per-product
@@ -2685,7 +2685,7 @@ post-launch fog.
 14. **Share dialog container on phone** (7.3). Ticket 008 says "the shell's
     bottom sheet". Ticket 010 moved the shell's sheet into `<AreaSidebar>`.
     frappe-ui `BottomSheet` exists at Suite's pin
-    (`references/frappe-ui-shell-gap.md`). No source names it for the
+    (`references/frappe-ui-shell-gap.md`, in git history at `b1c0407c2`). No source names it for the
     dialog.
 15. **Error tracking** (14.1). Production bugs are caught by
     instrumentation, not by user reports. Error tracking blocks the

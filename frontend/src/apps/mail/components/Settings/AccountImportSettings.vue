@@ -54,6 +54,15 @@
           :options="providerOptions"
           required
         />
+        <FormControl
+          v-if="signInOptions.length > 1"
+          v-model="source.authentication"
+          :label="__('Sign in with')"
+          type="select"
+          variant="outline"
+          :options="signInOptions"
+          required
+        />
         <template v-if="needsHost">
           <FormControl
             v-model="source.host"
@@ -81,6 +90,15 @@
           :upload="uploadFile"
           :progress="uploaded"
         />
+        <p v-else-if="signsInThere" class="text-p-sm text-ink-gray-6">
+          {{
+            isSigningIn
+              ? __('Finish signing in in the window that opened. Your import starts once you have.')
+              : __('A window opens for you to sign in to {0}. Your import starts once you have.', [
+                  source.provider,
+                ])
+          }}
+        </p>
         <FormControl
           v-else
           v-model="source.email_address"
@@ -91,18 +109,70 @@
           autocomplete="off"
           required
         />
+        <FormControl
+          v-if="canActAs"
+          v-model="source.act_as"
+          :label="__('Mailbox to import')"
+          :description="__('Only when the password is a master user’s: the mailbox it is to read.')"
+          variant="outline"
+          autocomplete="off"
+        />
+        <template v-if="usesOwnClient">
+          <FormControl
+            v-model="client.authorization_url"
+            :label="__('Authorization URL')"
+            :description="__('Where people are sent to sign in. Starts with https://.')"
+            variant="outline"
+            required
+          />
+          <FormControl
+            v-model="client.token_url"
+            :label="__('Token URL')"
+            :description="__('Where Suite asks for tokens. Starts with https://.')"
+            variant="outline"
+            required
+          />
+          <FormControl
+            v-model="client.client_id"
+            :label="__('Client ID')"
+            :description="
+              __('Of an OAuth client that sends people back to {0}', [listing.redirect_uri])
+            "
+            variant="outline"
+            autocomplete="off"
+            required
+          />
+          <FormControl
+            v-model="client.client_secret"
+            :label="__('Client secret')"
+            :description="__('Leave empty if the client has none.')"
+            type="password"
+            variant="outline"
+            autocomplete="off"
+          />
+          <FormControl
+            v-model="client.scope"
+            :label="__('Scopes')"
+            :description="
+              __(
+                'With a space between them. Include the one that keeps an app signed in, such as offline_access.',
+              )
+            "
+            variant="outline"
+          />
+        </template>
       </div>
       <FormControl
         v-if="takesPassword && !running"
         v-model="source.password"
-        :label="__('App password')"
+        :label="signIn === 'Access Token' ? __('Access token') : __('App password')"
         type="password"
         variant="outline"
         autocomplete="off"
         :required="!isResuming"
       >
         <template #description>
-          {{ passwordHelp }}
+          {{ secretHelp }}
           <a
             v-if="passwordGuide"
             class="text-ink-blue-link hover:underline"
@@ -135,6 +205,14 @@
         />
       </template>
       <Button
+        v-else-if="source.authentication === 'OAuth' && !isFile"
+        :label="signInLabel('OAuth', source.provider)"
+        variant="solid"
+        :loading="beginSignIn.isPending"
+        :disabled="!canStart"
+        @click="startSignIn()"
+      />
+      <Button
         v-else
         :label="__('Start import')"
         variant="solid"
@@ -154,6 +232,7 @@ import { api, useMutation, useQuery, type InputOf, type OutputOf } from '@/api'
 import { uploadArchive } from '@/apps/mail/client/accountImportUpload'
 import GmailLogo from '@/apps/mail/components/Icons/GmailLogo.vue'
 import ICloudLogo from '@/apps/mail/components/Icons/ICloudLogo.vue'
+import OutlookLogo from '@/apps/mail/components/Icons/OutlookLogo.vue'
 import YahooLogo from '@/apps/mail/components/Icons/YahooLogo.vue'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
@@ -161,6 +240,8 @@ import {
   accountName,
   describeFailure,
   describeProgress,
+  describeSecret,
+  signInLabel,
   SOURCE_OPTIONS,
 } from '@/apps/mail/utils/accountImports'
 import { confirm, failureText } from '@/platform/feedback'
@@ -170,6 +251,7 @@ import SettingsFileField from '@/platform/settings/SettingsFileField.vue'
 import { translate as __ } from '@/platform/translation'
 
 type Source = Required<Omit<InputOf<typeof api.mail.accountImports.start>, 'account'>>
+type Provider = Source['provider']
 
 const store = userStore()
 const socket = useMailSocket()
@@ -178,15 +260,25 @@ const uploaded = ref(0)
 const uploading = ref(false)
 const isStartingOver = ref(false)
 const starts = ref(0)
+const isSigningIn = ref(false)
 const source = reactive<Source>({
   source: 'IMAP',
   provider: 'Other',
+  authentication: 'Password',
   email_address: '',
+  act_as: '',
   password: '',
   host: '',
   port: null,
   url: '',
   upload_id: '',
+})
+const client = reactive({
+  authorization_url: '',
+  token_url: '',
+  client_id: '',
+  client_secret: '',
+  scope: '',
 })
 
 const imports = useQuery(api.mail.accountImports.list, () =>
@@ -195,6 +287,7 @@ const imports = useQuery(api.mail.accountImports.list, () =>
 const startImport = useMutation(api.mail.accountImports.start, { silent: true })
 const resumeImport = useMutation(api.mail.accountImports.resume, { silent: true })
 const cancelImport = useMutation(api.mail.accountImports.cancel, { silent: true })
+const beginSignIn = useMutation(api.mail.accountImports.signIn, { silent: true })
 
 const lastListing = shallowRef<OutputOf<typeof api.mail.accountImports.list>>()
 watch(
@@ -224,7 +317,7 @@ watch(
   () => preset.value?.source,
   (kind) => {
     if (!kind) return
-    source.provider = preset.value?.providers[0] ?? 'Other'
+    source.provider = preset.value?.providers[0]?.provider ?? 'Other'
     source.port = preset.value?.default_port ?? null
     source.upload_id = ''
   },
@@ -240,30 +333,59 @@ const needsPassword = computed(
   () => takesPassword.value && (wasRefused.value || latest.value?.retries_left === 0),
 )
 const refusal = computed(() => {
-  const error = startImport.error ?? resumeImport.error ?? cancelImport.error
+  const error = startImport.error ?? beginSignIn.error ?? resumeImport.error ?? cancelImport.error
   return error ? failureText(error) : undefined
 })
 watch(isRunning, (running) => {
   if (!running) cancelImport.reset()
 })
-watch([() => latest.value?.name, () => latest.value?.status], () => (isStartingOver.value = false))
+watch([() => latest.value?.name, () => latest.value?.status], () => {
+  isStartingOver.value = false
+  isSigningIn.value = false
+})
 watch([isResuming, accountId, () => latest.value?.name], () => (source.password = ''))
 watch(accountId, () => {
-  for (const mutation of [startImport, resumeImport, cancelImport]) mutation.reset()
+  for (const mutation of [startImport, beginSignIn, resumeImport, cancelImport]) mutation.reset()
   refresh()
 })
 
 const isFile = computed(() => preset.value?.is_upload === true)
-const takesPassword = computed(() =>
-  isResuming.value && latest.value ? !latest.value.is_upload : !isFile.value,
+const signIns = computed(() => {
+  const named = preset.value?.providers.find((option) => option.provider === source.provider)
+  return named?.authentications ?? preset.value?.authentications ?? []
+})
+watch(
+  () => [source.source, source.provider, ...signIns.value].join(),
+  () => (source.authentication = signIns.value[0] ?? 'Password'),
+  { immediate: true },
 )
-const LOGOS: Partial<Record<Source['provider'], Component>> = {
+watch(
+  () => source.authentication,
+  () => {
+    source.password = ''
+    isSigningIn.value = false
+  },
+)
+const signInOptions = computed(() =>
+  signIns.value.map((value) => ({ label: signInLabel(value, source.provider), value })),
+)
+const signIn = computed(() => {
+  if (isResuming.value && latest.value)
+    return latest.value.is_upload ? undefined : latest.value.authentication
+  return isFile.value ? undefined : source.authentication
+})
+const takesPassword = computed(() => signIn.value === 'Password' || signIn.value === 'Access Token')
+const signsInThere = computed(() => source.authentication === 'OAuth' && !isOwnServer.value)
+const usesOwnClient = computed(() => source.authentication === 'OAuth' && isOwnServer.value)
+const canActAs = computed(() => source.authentication === 'Password' && needsHost.value)
+const LOGOS: Partial<Record<Provider, Component>> = {
   Gmail: GmailLogo,
+  Outlook: OutlookLogo,
   iCloud: ICloudLogo,
   Yahoo: YahooLogo,
 }
 const providerOptions = computed(() => {
-  const named = (preset.value?.providers ?? []).map((provider) => ({
+  const named = (preset.value?.providers ?? []).map(({ provider }) => ({
     label: provider,
     value: provider,
     icon: LOGOS[provider],
@@ -275,17 +397,24 @@ const providerOptions = computed(() => {
 const isOwnServer = computed(() => !isFile.value && source.provider === 'Other')
 const needsHost = computed(() => isOwnServer.value && preset.value?.default_port != null)
 const needsUrl = computed(() => isOwnServer.value && preset.value?.default_port == null)
-const googleHint = computed(() =>
-  source.source === 'CalDAV' || source.source === 'CardDAV'
-    ? __('To bring calendars and contacts from Google, import a Google Takeout archive.')
-    : undefined,
-)
+const googleHint = computed(() => {
+  const isDav = source.source === 'CalDAV' || source.source === 'CardDAV'
+  if (!isDav || preset.value?.providers.some((option) => option.provider === 'Gmail'))
+    return undefined
+  return source.source === 'CalDAV'
+    ? __('To bring calendars from Google, import a Google Takeout archive.')
+    : __('To bring contacts from Google, import a Google Takeout archive.')
+})
 const canStart = computed(() => {
   if (!imports.data) return false
   if (isFile.value) return Boolean(source.upload_id) && !uploading.value
   if (needsHost.value && !source.host) return false
   if (needsUrl.value && !source.url) return false
-  return Boolean(source.email_address && source.password)
+  if (signsInThere.value) return true
+  if (!source.email_address) return false
+  if (usesOwnClient.value)
+    return Boolean(client.authorization_url && client.token_url && client.client_id)
+  return Boolean(source.password)
 })
 const fileHelp = computed(() =>
   source.source === 'Maildir'
@@ -315,30 +444,19 @@ const failureAlert = computed(() =>
   latest.value && !isStartingOver.value ? describeFailure(latest.value) : '',
 )
 
-const PASSWORD_GUIDES: Partial<Record<Source['provider'], string>> = {
+const PASSWORD_GUIDES: Partial<Record<Provider, string>> = {
   Gmail: 'https://support.google.com/accounts/answer/185833',
   iCloud: 'https://support.apple.com/en-us/102654',
   Yahoo: 'https://help.yahoo.com/kb/SLN15241.html',
 }
-const passwordHelp = computed(() => {
+const secretHelp = computed(() => {
+  if (!signIn.value) return ''
   if (isResuming.value && needsPassword.value) return __('Enter it again, or a new one.')
   if (isResuming.value) return __('Only needed if it has changed.')
-  if (source.provider === 'Gmail')
-    return __(
-      'Not your Google password. Turn on 2-Step Verification, then create an app password in your Google Account under Security.',
-    )
-  if (source.provider === 'iCloud')
-    return __(
-      'Not your Apple Account password. Sign in at account.apple.com, open Sign-In and Security, then App-Specific Passwords.',
-    )
-  if (source.provider === 'Yahoo')
-    return __(
-      'Not your Yahoo password. Open Account Security in your Yahoo account, then Generate app password.',
-    )
-  return __('A password made for other apps, not the one you sign in with.')
+  return describeSecret(signIn.value, source.provider)
 })
 const passwordGuide = computed(() =>
-  isResuming.value || isFile.value ? undefined : PASSWORD_GUIDES[source.provider],
+  isResuming.value || signIn.value !== 'Password' ? undefined : PASSWORD_GUIDES[source.provider],
 )
 
 async function start() {
@@ -349,16 +467,51 @@ async function start() {
           account: accountId.value,
           source: source.source,
           provider: source.provider,
+          authentication: source.authentication,
           email_address: source.email_address,
+          act_as: canActAs.value && source.act_as ? source.act_as : null,
           password: source.password,
-          host: needsHost.value ? source.host : null,
-          port: needsHost.value ? Number(source.port) : null,
-          url: needsUrl.value ? source.url : null,
+          ...ownServer(),
         },
   )
   source.password = ''
   source.upload_id = ''
   starts.value += 1
+}
+
+function ownServer() {
+  return {
+    host: needsHost.value ? source.host : null,
+    port: needsHost.value ? Number(source.port) : null,
+    url: needsUrl.value ? source.url : null,
+  }
+}
+
+async function startSignIn() {
+  const opened = window.open('', '_blank')
+  try {
+    const asked = {
+      account: accountId.value,
+      source: source.source,
+      provider: source.provider,
+      email_address: signsInThere.value ? null : source.email_address,
+      ...ownServer(),
+    }
+    const { authorize_url: address } = await beginSignIn.run(
+      usesOwnClient.value ? { ...asked, ...client } : asked,
+    )
+    if (!opened) {
+      window.location.assign(address)
+      return
+    }
+    opened.opener = null
+    opened.location.replace(address)
+    isSigningIn.value = true
+    client.client_secret = ''
+  } catch (error) {
+    opened?.close()
+    throw error
+  }
 }
 
 async function resume() {

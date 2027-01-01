@@ -1,5 +1,6 @@
 """What an import holds while it may read its source again: its directory, with the archive and
-what was extracted from an upload, the upload itself, and the provider password."""
+what was extracted from an upload, the upload itself, and what it signs in with: the provider
+password, token, key or OAuth sign-in, and the secret of an OAuth client the person entered."""
 
 import contextlib
 import functools
@@ -8,7 +9,7 @@ import shutil
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils.password import remove_encrypted_password
+from frappe.utils.password import remove_encrypted_password, set_encrypted_password
 from redis.exceptions import RedisError
 
 from suite.mail.account_import import uploads
@@ -16,6 +17,7 @@ from suite.mail.account_import.records import DOCTYPE
 from suite.mail.account_import.sources import FILE_SOURCES
 
 DELETING = ".deleting-"
+SECRETS = ("password", "client_secret")
 DELETE_TIMEOUT = 60 * 60
 
 
@@ -30,15 +32,23 @@ def get_directory(name: str, *, create: bool = False) -> str:
 
 
 def has_source(row: Document | frappe._dict) -> bool:
-    """Whether the import still holds what it reads with: its upload, or the provider password,
+    """Whether the import still holds what it reads with: its upload, or what it signs in with,
     whose masked stand-in the row keeps for as long as Suite keeps it."""
 
     return bool(row.get("file") if row.get("source") in FILE_SOURCES else row.get("password"))
 
 
+def keep_secret(name: str, secret: str) -> None:
+    """Keeps what the import signs in with, encrypted, in place of what it kept before."""
+
+    set_encrypted_password(DOCTYPE, name, secret, "password")
+    frappe.db.set_value(DOCTYPE, name, "password", "*" * len(secret), update_modified=False)
+
+
 def forget_source(name: str) -> None:
     """Deletes what an import held: its archive, its upload with the files extracted from it, and
-    the provider password, with the row's masked stand-in for it, which is as long as it was.
+    what it signed in with, with the row's masked stand-in for each secret, which is as long as
+    it was. A service account's key written for a step goes with the directory.
 
     The import's directory is moved aside at once and deleted once the transaction ends, so no
     lock is held while a large tree is deleted: by a job of its own when a web request ends it, so
@@ -70,6 +80,7 @@ def forget_source(name: str) -> None:
         delete = functools.partial(shutil.rmtree, deleting, ignore_errors=True)
         frappe.db.after_commit.add(delete)
         frappe.db.after_rollback.add(delete)
-    remove_encrypted_password(DOCTYPE, name, "password")
-    frappe.db.set_value(DOCTYPE, name, "password", None, update_modified=False)
+    for secret in SECRETS:
+        remove_encrypted_password(DOCTYPE, name, secret)
+    frappe.db.set_value(DOCTYPE, name, dict.fromkeys(SECRETS), update_modified=False)
     uploads.forget(name)

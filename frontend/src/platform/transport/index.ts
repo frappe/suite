@@ -56,7 +56,6 @@ export interface Operation<Input = unknown, Output = unknown, ErrorType extends 
   nodeParams?: readonly string[]
   entity?: EntityDeclaration | null
   body?: string
-  errors?: readonly ErrorType[]
   validateInput?: (input: unknown) => asserts input is Input
   validateOutput?: (output: unknown) => asserts output is Output
   scope?(input: NoInfer<Input>): RequestScope<NoInfer<Output>>

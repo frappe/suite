@@ -49,7 +49,7 @@ class Verification(TypedDict):
     is_verified: bool
 
 
-class Address(TypedDict):
+class AccountAddress(TypedDict):
     email: str
     description: str | None
     is_primary: bool
@@ -82,7 +82,7 @@ class Member(TypedDict):
     enabled: bool
     is_admin: bool
     account: str | None
-    email_addresses: list[Address]
+    email_addresses: list[AccountAddress]
     groups: list[AddressRef]
     mailing_lists: list[AddressRef]
     quota: Quota
@@ -96,13 +96,13 @@ class GroupMember(AddressRef):
 
 
 class Group(GroupRow):
-    email_addresses: list[Address]
+    email_addresses: list[AccountAddress]
     members: list[GroupMember]
     quota: Quota
 
 
 class MailingList(MailingListRow):
-    email_addresses: list[Address]
+    email_addresses: list[AccountAddress]
     recipients: list[str]
     recipient_rows: list[RecipientRow]
     recipient_total: int

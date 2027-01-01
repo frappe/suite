@@ -1,24 +1,36 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import type { SharedStageState } from '../types'
-import { StageRanking } from './stageRanking'
+import { StageRanking, type StageStanding } from './stageRanking'
 
-it('swaps one slot for a sustained speaker and moves no one else', () => {
-  vi.useFakeTimers()
-  let state!: SharedStageState
-  const ranking = new StageRanking((next) => (state = next))
-  try {
-    ranking.inventory(
-      ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, video: id !== 'e' })),
-      {},
-    )
-    const everyone = state.presentationOrders![5]
-    ranking.activity(['e'])
-    vi.advanceTimersByTime(1000)
-    expect(state.presentationOrders![5]).toEqual(everyone)
-    expect(state.presentationOrders![4]).toEqual(['a', 'b', 'c', 'e'])
-  } finally {
-    ranking.close()
-    vi.useRealTimers()
-  }
+beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
+afterEach(() => vi.useRealTimers())
+
+function listen() {
+  let standings: StageStanding[] = []
+  const ranking = new StageRanking((next) => (standings = next))
+  ranking.inventory([{ id: 'a', video: true }], {})
+  return (sounds: string) =>
+    [...sounds]
+      .map((sound) => {
+        ranking.hear(sound === '#' ? ['a'] : [])
+        vi.advanceTimersByTime(250)
+        return standings[0].speaking ? 'S' : '.'
+      })
+      .join('')
+}
+
+it('counts speech across short pauses and keeps the speaker through them', () => {
+  const hear = listen()
+  expect(hear('##..#####')).toBe('........S')
+  expect(hear('....')).toBe('SSS.')
+})
+
+it('recognises someone whose sentences have long pauses', () => {
+  const hear = listen()
+  expect(hear('####....####')).toContain('S')
+})
+
+it('never takes repeated short noises for speech', () => {
+  const hear = listen()
+  expect(hear('##.....'.repeat(20))).not.toContain('S')
 })

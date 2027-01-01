@@ -399,16 +399,6 @@ def _grant_is_unlocked(row: Mapping, principals: Principals, ticket_results=None
     return ticket_results[key]
 
 
-def locked_link_in_play(node: Mapping, principals: Principals, need: int) -> bool:
-    """Return whether unlocking a current password link would satisfy this check."""
-    principals = reaching(node, principals)
-    links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
-        return False
-    _role, rows, depth, ticket_results = _point_state(node, principals)
-    return _locked_link_in_rows(rows, depth, principals, need, ticket_results)
-
-
 def _locked_link_in_rows(rows, depth, principals, need, ticket_results) -> bool:
     links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
     if not links or not public_links_allowed():
@@ -420,16 +410,6 @@ def _locked_link_in_rows(rows, depth, principals, need, ticket_results) -> bool:
         for row in rows
     )
     return locked and _resolve_rows(rows, depth, principals, unlock=True) >= need
-
-
-def expired_link_in_play(node: Mapping, principals: Principals, need: int) -> bool:
-    """Return whether a presented expired link would otherwise satisfy this check."""
-    principals = reaching(node, principals)
-    links = tuple(principal for principal in principals.open if principal.startswith("$LINK:"))
-    if not links:
-        return False
-    _role, current_rows, depth, ticket_results = _point_state(node, principals)
-    return _expired_link_in_rows(node, principals, need, current_rows, depth, ticket_results)
 
 
 def _expired_link_in_rows(node, principals, need, current_rows, depth, ticket_results) -> bool:

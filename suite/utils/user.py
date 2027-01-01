@@ -46,13 +46,6 @@ def is_suite_admin(user: str) -> bool:
     return has_role(user, "Suite Admin")
 
 
-@request_cache
-def is_suite_user(user: str) -> bool:
-    """Returns True if the user is a Suite User else False."""
-
-    return has_role(user, "Suite User")
-
-
 def is_suite_guest(user: str) -> bool:
     """Returns True if the user is a Suite Guest, a person from outside the company, else False.
 

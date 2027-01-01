@@ -300,9 +300,10 @@ function refresh() {
     (currentRemote && ids.includes(currentRemote) ? currentRemote : (remoteId ?? ids[0]))
   visibleRemoteId.value = documentMode ? (nextRemote ?? null) : null
   const shares = (documentMode && stage?.grid.displayScreenShares.value) || []
-  const pinnedShare = shares.find((share) =>
-    pins.some((pin) => pin.type === 'screenshare' && pin.id === share.participantId),
+  const newestPinnedShare = pins.findLast(
+    (pin) => pin.type === 'screenshare' && shares.some((share) => share.participantId === pin.id),
   )
+  const pinnedShare = shares.find((share) => share.participantId === newestPinnedShare?.id)
   let presentationTrack: MediaStreamTrack | undefined
   let presentationLabel = ''
   let localPresentation = false

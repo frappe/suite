@@ -11,6 +11,7 @@ import AccountImportSettings from './AccountImportSettings.vue'
 interface Listing {
   is_available: boolean
   sources: Record<string, unknown>[]
+  redirect_uri: string
   rows: Record<string, unknown>[]
 }
 interface Query {
@@ -33,6 +34,7 @@ const state = vi.hoisted(() => {
   const server: Server = { uploaded: [], error: null, accounts: [], accountId: '', options: {} }
   return {
     start: vi.fn(),
+    signIn: vi.fn(),
     resume: vi.fn(),
     cancel: vi.fn(),
     confirm: vi.fn(),
@@ -57,6 +59,7 @@ vi.mock('@/api', async () => {
   const { fakeMutation } = await import('@/platform/testing/mutations')
   const runs = new Map<unknown, (input: unknown) => unknown>([
     [api.accountImports.start, state.start],
+    [api.accountImports.signIn, state.signIn],
     [api.accountImports.resume, state.resume],
     [api.accountImports.cancel, state.cancel],
   ])
@@ -145,17 +148,39 @@ vi.mock('frappe-ui', async () => ({
   }),
 }))
 
+const OWN_SERVER = ['Password', 'OAuth', 'Access Token']
+const named = (...providers: string[]) =>
+  providers.map((provider) => ({ provider, authentications: ['Password'] }))
+const server = (source: string, providers: unknown[], default_port: number | null) => ({
+  source,
+  providers,
+  authentications: OWN_SERVER,
+  default_port,
+  is_upload: false,
+})
+const upload = (source: string) => ({
+  source,
+  providers: [],
+  authentications: [],
+  default_port: null,
+  is_upload: true,
+})
 const SOURCES = [
-  { source: 'IMAP', providers: ['Gmail', 'iCloud', 'Yahoo'], default_port: 993, is_upload: false },
-  { source: 'CalDAV', providers: ['iCloud', 'Yahoo'], default_port: null, is_upload: false },
-  { source: 'CardDAV', providers: ['iCloud', 'Yahoo'], default_port: null, is_upload: false },
-  { source: 'ManageSieve', providers: [], default_port: 4190, is_upload: false },
-  { source: 'Maildir', providers: [], default_port: null, is_upload: true },
-  { source: 'Takeout', providers: [], default_port: null, is_upload: true },
+  server('IMAP', named('Gmail', 'iCloud', 'Yahoo'), 993),
+  server('CalDAV', named('iCloud', 'Yahoo'), null),
+  server('CardDAV', named('iCloud', 'Yahoo'), null),
+  server('ManageSieve', [], 4190),
+  upload('Maildir'),
+  upload('Takeout'),
 ]
-const listing = (rows: Record<string, unknown>[] = []) => ({
+const REDIRECT_URI = 'https://suite.example.com/api/method/sign-in'
+const listing = (
+  rows: Record<string, unknown>[] = [],
+  sources: Record<string, unknown>[] = SOURCES,
+) => ({
   is_available: true,
-  sources: SOURCES,
+  sources,
+  redirect_uri: REDIRECT_URI,
   rows,
 })
 
@@ -168,6 +193,7 @@ const failed = {
   is_upload: false,
   source: 'IMAP',
   provider: 'Gmail',
+  authentication: 'Password',
   email_address: 'leo@gmail.com',
   stage: '',
   results: [{ type: 'Emails', copied: 0, skipped: 0, failed: 0 }],
@@ -232,7 +258,14 @@ beforeEach(() => {
   state.error = null
   state.accounts = [{ id: 'personal', _name: 'leo@example.com' }]
   state.accountId = 'personal'
-  for (const run of [state.start, state.resume, state.cancel, state.confirm, state.refetch])
+  for (const run of [
+    state.start,
+    state.signIn,
+    state.resume,
+    state.cancel,
+    state.confirm,
+    state.refetch,
+  ])
     run.mockReset()
   state.refetch.mockResolvedValue(undefined)
 })
@@ -284,7 +317,9 @@ it('starts an import from a named provider without sending a server of its own',
     account: 'personal',
     source: 'IMAP',
     provider: 'Gmail',
+    authentication: 'Password',
     email_address: 'leo@gmail.com',
+    act_as: null,
     password: 'abcd efgh ijkl mnop',
     host: null,
     port: null,
@@ -294,8 +329,7 @@ it('starts an import from a named provider without sending a server of its own',
 
 it('asks each kind of server for what it needs, and sends only that', async () => {
   const root = mount()
-  const takeoutHint =
-    'To bring calendars and contacts from Google, import a Google Takeout archive.'
+  const takeoutHint = 'To bring calendars from Google, import a Google Takeout archive.'
   const started = async () => {
     await type(root, 'App password', 'app password')
     button(root, 'Start import').click()
@@ -312,7 +346,9 @@ it('asks each kind of server for what it needs, and sends only that', async () =
     account: 'personal',
     source: 'CalDAV',
     provider: 'iCloud',
+    authentication: 'Password',
     email_address: 'leo@icloud.com',
+    act_as: null,
     password: 'app password',
     host: null,
     port: null,
@@ -320,11 +356,14 @@ it('asks each kind of server for what it needs, and sends only that', async () =
   })
 
   await type(root, 'What to import', 'CardDAV')
-  expect(root.textContent).toContain(takeoutHint)
+  expect(root.textContent).toContain(
+    'To bring contacts from Google, import a Google Takeout archive.',
+  )
   await type(root, 'Import from', 'Other')
   expect(labels(root)).toEqual([
     'What to import',
     'Import from',
+    'Sign in with',
     'Server address',
     'Email address or user name',
     'App password',
@@ -345,9 +384,11 @@ it('asks each kind of server for what it needs, and sends only that', async () =
   await type(root, 'What to import', 'ManageSieve')
   expect(labels(root)).toEqual([
     'What to import',
+    'Sign in with',
     'Filter server',
     'Port',
     'Email address or user name',
+    'Mailbox to import',
     'App password',
   ])
   await type(root, 'App password', 'app password')
@@ -365,10 +406,7 @@ it('asks each kind of server for what it needs, and sends only that', async () =
 it('offers the sources, providers and ports the server names', async () => {
   state.listing = {
     ...listing(),
-    sources: [
-      { source: 'IMAP', providers: ['iCloud'], default_port: 143, is_upload: false },
-      { source: 'Takeout', providers: [], default_port: null, is_upload: true },
-    ],
+    sources: [server('IMAP', named('iCloud'), 143), upload('Takeout')],
   }
   const root = mount()
 
@@ -386,6 +424,196 @@ it('offers the sources, providers and ports the server names', async () => {
   ).toBe('143')
   await type(root, 'What to import', 'Takeout')
   expect(root.querySelector('input[type="file"]')).not.toBeNull()
+})
+
+const SIGNED_IN_SOURCES = [
+  server(
+    'IMAP',
+    [
+      { provider: 'Gmail', authentications: ['OAuth', 'Password'] },
+      { provider: 'Outlook', authentications: ['OAuth'] },
+    ],
+    993,
+  ),
+  server('CalDAV', [{ provider: 'Gmail', authentications: ['OAuth'] }], null),
+]
+
+function openedWindow() {
+  const opened = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
+  vi.stubGlobal('open', vi.fn().mockReturnValue(opened))
+  return opened
+}
+
+it('signs in at a named provider in a window of its own, asking for nothing else', async () => {
+  state.listing = listing([], SIGNED_IN_SOURCES)
+  const root = mount()
+  const opened = openedWindow()
+  state.signIn.mockResolvedValue({ authorize_url: 'https://accounts.google.com/sign-in' })
+
+  expect(state.options['Sign in with']).toEqual([
+    { label: 'Sign in with Gmail', value: 'OAuth' },
+    { label: 'App password', value: 'Password' },
+  ])
+  expect(labels(root)).toEqual(['What to import', 'Import from', 'Sign in with'])
+  expect(buttons(root)).toEqual(['Sign in with Gmail'])
+  button(root, 'Sign in with Gmail').click()
+  await settle()
+
+  expect(state.signIn).toHaveBeenCalledWith({
+    account: 'personal',
+    source: 'IMAP',
+    provider: 'Gmail',
+    email_address: null,
+    host: null,
+    port: null,
+    url: null,
+  })
+  expect(window.open).toHaveBeenCalledWith('', '_blank')
+  expect(opened.opener).toBeNull()
+  expect(opened.location.replace).toHaveBeenCalledWith('https://accounts.google.com/sign-in')
+  expect(root.textContent).toContain('Finish signing in in the window that opened.')
+  expect(state.start).not.toHaveBeenCalled()
+
+  await type(root, 'Import from', 'Outlook')
+  expect(labels(root)).toEqual(['What to import', 'Import from'])
+  const refusal = new Error('This account already has an import under way.')
+  state.signIn.mockRejectedValue(refusal)
+  button(root, 'Sign in with Outlook').click()
+  await settle()
+
+  expect(opened.close).toHaveBeenCalledOnce()
+  expect(alert(root)).toBe('This account already has an import under way.')
+  expect(handled.splice(0)).toEqual([refusal])
+  await type(root, 'What to import', 'CalDAV')
+  expect(buttons(root)).toEqual(['Sign in with Gmail'])
+  expect(root.textContent).not.toContain('Google Takeout')
+})
+
+it('asks a server of one’s own for its OAuth client, and says where it must send people back', async () => {
+  const root = mount()
+  const opened = openedWindow()
+  state.signIn.mockResolvedValue({ authorize_url: 'https://id.example.com/authorize?state=s' })
+  await type(root, 'Import from', 'Other')
+  await type(root, 'Sign in with', 'OAuth')
+
+  expect(labels(root)).toEqual([
+    'What to import',
+    'Import from',
+    'Sign in with',
+    'IMAP server',
+    'Port',
+    'Email address or user name',
+    'Authorization URL',
+    'Token URL',
+    'Client ID',
+    'Client secret',
+    'Scopes',
+  ])
+  expect(root.textContent).toContain(REDIRECT_URI)
+  await type(root, 'IMAP server', 'mail.example.com')
+  await type(root, 'Email address or user name', 'leo')
+  await type(root, 'Authorization URL', 'https://id.example.com/authorize')
+  await type(root, 'Token URL', 'https://id.example.com/token')
+  expect(button(root, 'OAuth sign-in').disabled).toBe(true)
+  await type(root, 'Client ID', 'suite-import')
+  await type(root, 'Client secret', 'a secret')
+  button(root, 'OAuth sign-in').click()
+  await settle()
+
+  expect(state.signIn).toHaveBeenCalledWith({
+    account: 'personal',
+    source: 'IMAP',
+    provider: 'Other',
+    email_address: 'leo',
+    host: 'mail.example.com',
+    port: 993,
+    url: null,
+    authorization_url: 'https://id.example.com/authorize',
+    token_url: 'https://id.example.com/token',
+    client_id: 'suite-import',
+    client_secret: 'a secret',
+    scope: '',
+  })
+  expect(opened.location.replace).toHaveBeenCalledWith('https://id.example.com/authorize?state=s')
+  expect(
+    requireTestElement(root.querySelector('[aria-label="Client secret"]'), HTMLInputElement).value,
+  ).toBe('')
+})
+
+it('takes an access token or a master user’s password in place of an app password', async () => {
+  state.listing = listing([], SIGNED_IN_SOURCES)
+  const root = mount()
+  const started = async () => {
+    button(root, 'Start import').click()
+    await settle()
+    return state.start.mock.lastCall?.[0]
+  }
+
+  await type(root, 'Import from', 'Other')
+  await type(root, 'IMAP server', 'mail.example.com')
+  await type(root, 'Email address or user name', 'master')
+  await type(root, 'Mailbox to import', 'leo@example.com')
+  await type(root, 'App password', 'the master password')
+  expect(await started()).toMatchObject({
+    authentication: 'Password',
+    email_address: 'master',
+    act_as: 'leo@example.com',
+    password: 'the master password',
+  })
+
+  await type(root, 'Sign in with', 'Access Token')
+  expect(labels(root)).not.toContain('Mailbox to import')
+  expect(button(root, 'Start import').disabled).toBe(true)
+  await type(root, 'Access token', 'a token')
+  expect(await started()).toMatchObject({
+    authentication: 'Access Token',
+    act_as: null,
+    password: 'a token',
+  })
+})
+
+it('asks again for a refused token, and for a new import after an OAuth sign-in or a service account key', async () => {
+  state.listing = listing([{ ...failed, authentication: 'Access Token' }])
+  let root = mount()
+  expect(status(root)).toBe(
+    'Couldn’t sign in as leo@gmail.com. The access token may have run out: enter a new one.',
+  )
+  expect(button(root, 'Resume import').disabled).toBe(true)
+  await type(root, 'Access token', 'a new token')
+  button(root, 'Resume import').click()
+  await settle()
+  expect(state.resume).toHaveBeenCalledWith({ name: 'imp1', password: 'a new token' })
+  app.unmount()
+
+  state.listing = listing([{ ...failed, authentication: 'Service Account', can_resume: false }])
+  root = mount()
+  expect(status(root)).toBe(
+    'Couldn’t sign in as leo@gmail.com. Ask your administrator to check the service account key and import again.',
+  )
+  expect(root.querySelector('input[type="file"]')).toBeNull()
+  expect(buttons(root)).toEqual(['Start import'])
+  app.unmount()
+
+  const key = { ...failed, authentication: 'Service Account', failure: 'Unreachable' }
+  state.listing = listing([{ ...key, retries_left: 0 }])
+  root = mount()
+  expect(labels(root)).toEqual([])
+  expect(button(root, 'Resume import').disabled).toBe(false)
+  app.unmount()
+
+  state.listing = listing([{ ...failed, authentication: 'OAuth', can_resume: false }])
+  root = mount()
+  expect(status(root)).toBe(
+    'Couldn’t sign in as leo@gmail.com. Start a new import and sign in again.',
+  )
+  expect(buttons(root)).toEqual(['Start import'])
+  app.unmount()
+
+  const kept = { ...failed, authentication: 'OAuth', failure: 'Unreachable', retries_left: 0 }
+  state.listing = listing([kept])
+  root = mount()
+  expect(labels(root)).toEqual([])
+  expect(button(root, 'Resume import').disabled).toBe(false)
 })
 
 it('takes an uploaded archive in place of a sign-in', async () => {

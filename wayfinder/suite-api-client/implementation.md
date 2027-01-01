@@ -1,6 +1,6 @@
 # Suite API client implementation
 
-Status: complete. All stages in the [plan](suite-api-client-plan.md) are implemented against the [specification](suite-api-client-spec.md).
+Status: complete. All stages in the plan (in git history at `b1c0407c2`) are implemented against the [specification](suite-api-client-spec.md).
 
 The starting revision was `7a6b419a49b4b92cd489fd13636d430d3b45220b` on `forge/drive-layer`. Backend tests and browser checks used **drive-layer.localhost**. No tests used rehearsal.localhost.
 

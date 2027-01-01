@@ -80,7 +80,7 @@ Scope, decided 2026-09-11:
   never rebase. `forge/wayfinder-unified-frontend` is retired.
   Research branches: `forge/research-<name>`.
 - Vocabulary: [`frontend/CONTEXT.md`](../../frontend/CONTEXT.md).
-- Server-state client: [`references/server-state-client.md`](references/server-state-client.md)
+- Server-state client: `references/server-state-client.md` (in git history at `b1c0407c2`)
   is the guideline for the frontend data layer (decided 2026-09-12 and
   2026-09-13 under ticket 002). Frontend work starts on it. Ticket 002
   tightens it as pages land.
@@ -100,7 +100,7 @@ Scope, decided 2026-09-11:
 
 - Fold decisions into the spec and plan —
   The destination is reached. [`unified-frontend-spec.md`](unified-frontend-spec.md)
-  and [`unified-frontend-plan.md`](unified-frontend-plan.md) carry every
+  and `unified-frontend-plan.md` (in git history at `b1c0407c2`) carry every
   decision, audited twice. Faris approved `vue-tsc` and `hash-wasm`. The
   local Stalwart test accounts and two production prerequisites (Faris's)
   block later stages only. The critical decisions review of 2026-09-29

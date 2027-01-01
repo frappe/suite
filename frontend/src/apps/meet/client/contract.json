@@ -1,656 +1,366 @@
 {
   "owner": "meet",
   "prefix": "/api/suite/meet/",
+  "$defs": {
+    "Attendee": {
+      "properties": {"email": {"type": "string"}, "name": {"type": "string"}},
+      "required": ["email"],
+      "type": "object"
+    },
+    "Room": {
+      "properties": {"code": {"type": "string"}, "url": {"type": "string"}},
+      "required": ["code", "url"],
+      "type": "object"
+    },
+    "RecordingSummary": {
+      "properties": {
+        "name": {"type": "string"},
+        "meet_room": {"type": "string"},
+        "room_title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "started_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "artifact": {"type": "string"},
+        "artifact_duration": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "status": {"enum": ["Ready", "Partial"], "type": "string"}
+      },
+      "required": ["name", "meet_room", "room_title", "started_at", "artifact", "artifact_duration", "status"],
+      "type": "object"
+    },
+    "ContentShare": {
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "integer"},
+        "sharer": {"type": "string"},
+        "sharer_name": {"type": "string"},
+        "node": {"type": "string"},
+        "content_doctype": {"type": "string"},
+        "title": {"type": "string"},
+        "role": {"enum": ["view", "edit"], "type": "string"},
+        "granted": {"type": "boolean"},
+        "token": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "required": [
+        "name",
+        "version",
+        "sharer",
+        "sharer_name",
+        "node",
+        "content_doctype",
+        "title",
+        "role",
+        "granted"
+      ],
+      "type": "object"
+    },
+    "InviteRoom": {
+      "properties": {
+        "room": {"type": "string"},
+        "title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "meeting_url": {"type": "string"}
+      },
+      "required": ["room", "title", "meeting_url"],
+      "type": "object"
+    },
+    "MyRoom": {
+      "properties": {
+        "name": {"type": "string"},
+        "title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "meeting_type": {"enum": ["open", "restricted"], "type": "string"},
+        "owner": {"type": "string"},
+        "modified": {"type": "string"},
+        "url": {"type": "string"}
+      },
+      "required": ["name", "title", "meeting_type", "owner", "modified", "url"],
+      "type": "object"
+    },
+    "RoomSummary": {
+      "properties": {"name": {"type": "string"}, "title": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+      "required": ["name", "title"],
+      "type": "object"
+    },
+    "Message": {
+      "properties": {
+        "messageId": {"type": "string"},
+        "fromName": {"type": "string"},
+        "message": {"type": "string"},
+        "fromUser": {"type": "string"},
+        "timestamp": {"type": "string"},
+        "edited": {"type": "boolean"},
+        "replyTo": {"$ref": "#/$defs/Quote"},
+        "roomId": {"type": "string"},
+        "clientId": {"type": "string"}
+      },
+      "required": ["messageId", "fromName", "message", "fromUser", "timestamp"],
+      "type": "object"
+    },
+    "PinnedMessage": {
+      "properties": {
+        "messageId": {"type": "string"},
+        "fromName": {"type": "string"},
+        "message": {"type": "string"},
+        "fromUser": {"type": "string"},
+        "timestamp": {"type": "string"},
+        "edited": {"type": "boolean"},
+        "replyTo": {"$ref": "#/$defs/Quote"}
+      },
+      "required": ["messageId", "fromName", "message", "fromUser", "timestamp"],
+      "type": "object"
+    },
+    "PollOption": {
+      "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "votes": {"type": "integer"}},
+      "required": ["id", "text", "votes"],
+      "type": "object"
+    },
+    "PollSnapshot": {
+      "properties": {
+        "pollId": {"type": "string"},
+        "createdBy": {"type": "string"},
+        "createdByName": {"type": "string"},
+        "question": {"type": "string"},
+        "options": {"items": {"$ref": "#/$defs/PollOption"}, "type": "array"},
+        "isActive": {"type": "boolean"},
+        "createdAt": {"type": "string"},
+        "hasVoted": {"type": "boolean"}
+      },
+      "required": [
+        "pollId",
+        "createdBy",
+        "createdByName",
+        "question",
+        "options",
+        "isActive",
+        "createdAt",
+        "hasVoted"
+      ],
+      "type": "object"
+    },
+    "Quote": {
+      "properties": {
+        "messageId": {"type": "string"},
+        "fromName": {"type": "string"},
+        "message": {"type": "string"}
+      },
+      "required": ["messageId", "fromName", "message"],
+      "type": "object"
+    },
+    "Reaction": {
+      "properties": {"emoji": {"type": "string"}, "userIds": {"items": {"type": "string"}, "type": "array"}},
+      "required": ["emoji", "userIds"],
+      "type": "object"
+    },
+    "ReactionUpdate": {
+      "properties": {
+        "messageId": {"type": "string"},
+        "reactions": {"items": {"$ref": "#/$defs/Reaction"}, "type": "array"}
+      },
+      "required": ["messageId", "reactions"],
+      "type": "object"
+    },
+    "KeyEpoch": {
+      "properties": {
+        "epoch": {"type": "integer"},
+        "commit": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "joined": {"items": {"type": "integer"}, "type": "array"},
+        "welcome": {"type": "string"}
+      },
+      "required": ["epoch", "commit", "joined"],
+      "type": "object"
+    },
+    "KeyMember": {
+      "properties": {
+        "participant": {"type": "string"},
+        "sender_id": {"type": "integer"},
+        "key_package": {"type": "string"},
+        "keyed": {"type": "boolean"}
+      },
+      "required": ["participant", "sender_id", "key_package", "keyed"],
+      "type": "object"
+    },
+    "RoomUser": {"properties": {"user": {"type": "string"}}, "required": ["user"], "type": "object"},
+    "WaitingUser": {
+      "properties": {
+        "user_id": {"type": "string"},
+        "full_name": {"type": "string"},
+        "user_name": {"type": "string"},
+        "user_image": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "is_guest": {"type": "boolean"}
+      },
+      "required": ["user_id", "full_name", "user_name", "user_image", "is_guest"],
+      "type": "object"
+    }
+  },
   "operations": [
     {
       "id": "rooms_post",
       "kind": "mutation",
       "publicName": "rooms.create",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "rooms",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "type": {
-            "enum": [
-              "open",
-              "restricted"
-            ],
-            "title": "Type",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "link": {
-            "title": "Link",
-            "type": "string"
-          }
+          "type": {"enum": ["open", "restricted"], "type": "string"},
+          "title": {"type": "string"},
+          "link": {"type": "string"}
         },
-        "required": [
-          "type"
-        ],
-        "title": "CreateRoom",
+        "required": ["type"],
         "type": "object"
       },
       "output": {
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "url": {
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "url"
-        ],
-        "title": "Room",
+        "properties": {"code": {"type": "string"}, "url": {"type": "string"}},
+        "required": ["code", "url"],
         "type": "object"
       },
-      "errors": [
-        "BadRequest",
-        "LinkError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["BadRequest", "LinkError"]
     },
     {
       "id": "room_link_availability",
       "kind": "query",
       "publicName": "rooms.linkAvailability",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "rooms/link-availability",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "link": {
-            "title": "Link",
-            "type": "string"
-          }
-        },
-        "required": [
-          "link"
-        ],
-        "title": "LinkRef",
-        "type": "object"
-      },
-      "body": null,
+      "query": {"properties": {"link": {"type": "string"}}, "required": ["link"], "type": "object"},
       "output": {
-        "properties": {
-          "status": {
-            "enum": [
-              "available",
-              "invalid",
-              "reserved",
-              "taken"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "LinkAvailability",
+        "properties": {"status": {"enum": ["available", "invalid", "reserved", "taken"], "type": "string"}},
+        "required": ["status"],
         "type": "object"
       },
-      "errors": [
-        "RateLimitExceededError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["RateLimitExceededError"]
     },
     {
       "id": "scheduled_meetings_post",
       "kind": "mutation",
       "publicName": "meetings.schedule",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "scheduled-meetings",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "$defs": {
-          "Attendee": {
-            "properties": {
-              "email": {
-                "title": "Email",
-                "type": "string"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              }
-            },
-            "required": [
-              "email"
-            ],
-            "title": "Attendee",
-            "type": "object"
-          }
-        },
         "properties": {
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "string"
-          },
-          "end": {
-            "title": "End",
-            "type": "string"
-          },
-          "attendees": {
-            "items": {
-              "$ref": "#/$defs/Attendee"
-            },
-            "title": "Attendees",
-            "type": "array"
-          }
+          "title": {"type": "string"},
+          "start": {"type": "string"},
+          "end": {"type": "string"},
+          "attendees": {"items": {"$ref": "#/$defs/Attendee"}, "type": "array"}
         },
-        "required": [
-          "title",
-          "start",
-          "end",
-          "attendees"
-        ],
-        "title": "ScheduleMeeting",
+        "required": ["title", "start", "end", "attendees"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "Room": {
-            "properties": {
-              "code": {
-                "title": "Code",
-                "type": "string"
-              },
-              "url": {
-                "title": "Url",
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "url"
-            ],
-            "title": "Room",
-            "type": "object"
-          }
-        },
-        "properties": {
-          "meeting": {
-            "$ref": "#/$defs/Room"
-          },
-          "calendar_event_id": {
-            "title": "Calendar Event Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting",
-          "calendar_event_id"
-        ],
-        "title": "ScheduledMeeting",
+        "properties": {"meeting": {"$ref": "#/$defs/Room"}, "calendar_event_id": {"type": "string"}},
+        "required": ["meeting", "calendar_event_id"],
         "type": "object"
       },
-      "errors": [
-        "BadRequest"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["BadRequest"]
     },
     {
       "id": "room_preview",
       "kind": "query",
       "publicName": "rooms.preview",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "rooms/preview",
-      "pathParams": [],
       "query": {
-        "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting_id"
-        ],
-        "title": "RoomRef",
+        "properties": {"meeting_id": {"type": "string"}},
+        "required": ["meeting_id"],
         "type": "object"
       },
-      "body": null,
-      "output": {
-        "properties": {
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title"
-        ],
-        "title": "Preview",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"title": {"type": "string"}}, "required": ["title"], "type": "object"}
     },
     {
       "id": "calendar_meeting",
       "kind": "mutation",
       "publicName": "meetings.createCalendar",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "calendar-meetings",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "user": {
-            "title": "User",
-            "type": "string"
-          },
-          "organizer": {
-            "title": "Organizer",
-            "type": "string"
-          },
-          "calendar_ids": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Calendar Ids",
-            "type": "array"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          },
-          "draft": {
-            "title": "Draft",
-            "type": "boolean"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "start": {
-            "title": "Start",
-            "type": "string"
-          },
-          "duration": {
-            "title": "Duration",
-            "type": "string"
-          },
-          "time_zone": {
-            "title": "Time Zone",
-            "type": "string"
-          },
-          "recurrence_rule": {
-            "additionalProperties": true,
-            "title": "Recurrence Rule",
-            "type": "object"
-          },
-          "show_without_time": {
-            "title": "Show Without Time",
-            "type": "boolean"
-          },
-          "participants": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Participants",
-            "type": "array"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "locations": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Locations",
-            "type": "array"
-          },
-          "alerts": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Alerts",
-            "type": "array"
-          },
-          "free_busy_status": {
-            "title": "Free Busy Status",
-            "type": "string"
-          },
-          "privacy": {
-            "title": "Privacy",
-            "type": "string"
-          },
-          "use_default_alerts": {
-            "title": "Use Default Alerts",
-            "type": "boolean"
-          },
-          "send_scheduling_messages": {
-            "title": "Send Scheduling Messages",
-            "type": "boolean"
-          },
-          "meeting_type": {
-            "title": "Meeting Type",
-            "type": "string"
-          }
+          "account": {"type": "string"},
+          "user": {"type": "string"},
+          "organizer": {"type": "string"},
+          "calendar_ids": {"items": {"type": "string"}, "type": "array"},
+          "status": {"type": "string"},
+          "draft": {"type": "boolean"},
+          "title": {"type": "string"},
+          "start": {"type": "string"},
+          "duration": {"type": "string"},
+          "time_zone": {"type": "string"},
+          "recurrence_rule": {"additionalProperties": true, "type": "object"},
+          "show_without_time": {"type": "boolean"},
+          "participants": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "description": {"type": "string"},
+          "locations": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "alerts": {"items": {"additionalProperties": true, "type": "object"}, "type": "array"},
+          "free_busy_status": {"type": "string"},
+          "privacy": {"type": "string"},
+          "use_default_alerts": {"type": "boolean"},
+          "send_scheduling_messages": {"type": "boolean"},
+          "meeting_type": {"type": "string"}
         },
-        "required": [
-          "account"
-        ],
-        "title": "CalendarMeeting",
+        "required": ["account"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "meeting_url": {
-            "title": "Meeting Url",
-            "type": "string"
-          },
-          "event_id": {
-            "title": "Event Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "meeting_url": {"type": "string"},
+          "event_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "meeting_url",
-          "event_id"
-        ],
-        "title": "CalendarMeetingResult",
+        "required": ["meeting_id", "meeting_url", "event_id"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "room_link",
       "kind": "mutation",
       "publicName": "rooms.createLink",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "room-links",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "account": {
-            "title": "Account",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "meeting_type": {
-            "title": "Meeting Type",
-            "type": "string"
-          }
+          "account": {"type": "string"},
+          "title": {"type": "string"},
+          "meeting_type": {"type": "string"}
         },
-        "required": [
-          "account"
-        ],
-        "title": "RoomLink",
+        "required": ["account"],
         "type": "object"
       },
       "output": {
-        "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "meeting_url": {
-            "title": "Meeting Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting_id",
-          "meeting_url"
-        ],
-        "title": "RoomLinkResult",
+        "properties": {"meeting_id": {"type": "string"}, "meeting_url": {"type": "string"}},
+        "required": ["meeting_id", "meeting_url"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "recording_list",
       "kind": "query",
       "publicName": "recordings.list",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "recordings",
-      "pathParams": [],
-      "query": null,
-      "body": null,
-      "output": {
-        "$defs": {
-          "RecordingSummary": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "meet_room": {
-                "title": "Meet Room",
-                "type": "string"
-              },
-              "room_title": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Room Title"
-              },
-              "started_at": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Started At"
-              },
-              "artifact": {
-                "title": "Artifact",
-                "type": "string"
-              },
-              "artifact_duration": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Artifact Duration"
-              },
-              "status": {
-                "enum": [
-                  "Ready",
-                  "Partial"
-                ],
-                "title": "Status",
-                "type": "string"
-              }
-            },
-            "required": [
-              "name",
-              "meet_room",
-              "room_title",
-              "started_at",
-              "artifact",
-              "artifact_duration",
-              "status"
-            ],
-            "title": "RecordingSummary",
-            "type": "object"
-          }
-        },
-        "items": {
-          "$ref": "#/$defs/RecordingSummary"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"items": {"$ref": "#/$defs/RecordingSummary"}, "type": "array"}
     },
     {
       "id": "content_share_start",
       "kind": "mutation",
       "publicName": "contentShares.start",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "replace": {
-            "title": "Replace",
-            "type": "boolean"
-          }
+          "meeting_id": {"type": "string"},
+          "node": {"type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"},
+          "replace": {"type": "boolean"}
         },
-        "required": [
-          "meeting_id",
-          "node",
-          "role"
-        ],
-        "title": "ContentShareStart",
+        "required": ["meeting_id", "node", "role"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "sharer": {
-            "title": "Sharer",
-            "type": "string"
-          },
-          "sharer_name": {
-            "title": "Sharer Name",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "content_doctype": {
-            "title": "Content Doctype",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "granted": {
-            "title": "Granted",
-            "type": "boolean"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token"
-          }
+          "name": {"type": "string"},
+          "version": {"type": "integer"},
+          "sharer": {"type": "string"},
+          "sharer_name": {"type": "string"},
+          "node": {"type": "string"},
+          "content_doctype": {"type": "string"},
+          "title": {"type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"},
+          "granted": {"type": "boolean"},
+          "token": {"anyOf": [{"type": "string"}, {"type": "null"}]}
         },
         "required": [
           "name",
@@ -663,119 +373,38 @@
           "role",
           "granted"
         ],
-        "title": "ContentShare",
         "type": "object"
       },
-      "errors": [
-        "ContentShareActive",
-        "PermissionError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["ContentShareActive", "PermissionError", "DoesNotExistError"]
     },
     {
       "id": "content_share_start_new",
       "kind": "mutation",
       "publicName": "contentShares.startNew",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares/new",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "content_doctype": {
-            "enum": [
-              "Writer Document",
-              "Sheet",
-              "Presentation",
-              "Drawing"
-            ],
-            "title": "Content Doctype",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "replace": {
-            "title": "Replace",
-            "type": "boolean"
-          }
+          "meeting_id": {"type": "string"},
+          "content_doctype": {"enum": ["Writer Document", "Sheet", "Presentation", "Drawing"], "type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"},
+          "replace": {"type": "boolean"}
         },
-        "required": [
-          "meeting_id",
-          "content_doctype",
-          "role"
-        ],
-        "title": "ContentShareNew",
+        "required": ["meeting_id", "content_doctype", "role"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "sharer": {
-            "title": "Sharer",
-            "type": "string"
-          },
-          "sharer_name": {
-            "title": "Sharer Name",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "content_doctype": {
-            "title": "Content Doctype",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "granted": {
-            "title": "Granted",
-            "type": "boolean"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token"
-          }
+          "name": {"type": "string"},
+          "version": {"type": "integer"},
+          "sharer": {"type": "string"},
+          "sharer_name": {"type": "string"},
+          "node": {"type": "string"},
+          "content_doctype": {"type": "string"},
+          "title": {"type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"},
+          "granted": {"type": "boolean"},
+          "token": {"anyOf": [{"type": "string"}, {"type": "null"}]}
         },
         "required": [
           "name",
@@ -788,109 +417,37 @@
           "role",
           "granted"
         ],
-        "title": "ContentShare",
         "type": "object"
       },
-      "errors": [
-        "ContentShareActive",
-        "PermissionError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["ContentShareActive", "PermissionError", "DoesNotExistError"]
     },
     {
       "id": "content_share_role",
       "kind": "mutation",
       "publicName": "contentShares.setRole",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares/role",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "share": {
-            "title": "Share",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "share": {"type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "share",
-          "role"
-        ],
-        "title": "ContentShareRole",
+        "required": ["meeting_id", "share", "role"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          },
-          "sharer": {
-            "title": "Sharer",
-            "type": "string"
-          },
-          "sharer_name": {
-            "title": "Sharer Name",
-            "type": "string"
-          },
-          "node": {
-            "title": "Node",
-            "type": "string"
-          },
-          "content_doctype": {
-            "title": "Content Doctype",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "role": {
-            "enum": [
-              "view",
-              "edit"
-            ],
-            "title": "Role",
-            "type": "string"
-          },
-          "granted": {
-            "title": "Granted",
-            "type": "boolean"
-          },
-          "token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token"
-          }
+          "name": {"type": "string"},
+          "version": {"type": "integer"},
+          "sharer": {"type": "string"},
+          "sharer_name": {"type": "string"},
+          "node": {"type": "string"},
+          "content_doctype": {"type": "string"},
+          "title": {"type": "string"},
+          "role": {"enum": ["view", "edit"], "type": "string"},
+          "granted": {"type": "boolean"},
+          "token": {"anyOf": [{"type": "string"}, {"type": "null"}]}
         },
         "required": [
           "name",
@@ -903,1216 +460,259 @@
           "role",
           "granted"
         ],
-        "title": "ContentShare",
         "type": "object"
       },
-      "errors": [
-        "LinkStuck",
-        "PermissionError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "errors": ["LinkStuck", "PermissionError", "DoesNotExistError"]
     },
     {
       "id": "content_share_stop",
       "kind": "mutation",
       "publicName": "contentShares.stop",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares/stop",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "share": {
-            "title": "Share",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting_id",
-          "share"
-        ],
-        "title": "ContentShareRef",
+        "properties": {"meeting_id": {"type": "string"}, "share": {"type": "string"}},
+        "required": ["meeting_id", "share"],
         "type": "object"
       },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError",
-        "DoesNotExistError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"type": "null"},
+      "errors": ["PermissionError", "DoesNotExistError"]
     },
     {
       "id": "content_share_keep_alive",
       "kind": "mutation",
       "publicName": "contentShares.keepAlive",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares/keep-alive",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "share": {
-            "title": "Share",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting_id",
-          "share"
-        ],
-        "title": "ContentShareRef",
+        "properties": {"meeting_id": {"type": "string"}, "share": {"type": "string"}},
+        "required": ["meeting_id", "share"],
         "type": "object"
       },
-      "output": {
-        "type": "boolean"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"type": "boolean"}
     },
     {
       "id": "content_share_current",
       "kind": "mutation",
       "publicName": "contentShares.current",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "content-shares/current",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"}
         },
-        "required": [
-          "meeting_id"
-        ],
-        "title": "ContentShareCurrent",
+        "required": ["meeting_id"],
         "type": "object"
       },
-      "output": {
-        "$defs": {
-          "ContentShare": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "version": {
-                "title": "Version",
-                "type": "integer"
-              },
-              "sharer": {
-                "title": "Sharer",
-                "type": "string"
-              },
-              "sharer_name": {
-                "title": "Sharer Name",
-                "type": "string"
-              },
-              "node": {
-                "title": "Node",
-                "type": "string"
-              },
-              "content_doctype": {
-                "title": "Content Doctype",
-                "type": "string"
-              },
-              "title": {
-                "title": "Title",
-                "type": "string"
-              },
-              "role": {
-                "enum": [
-                  "view",
-                  "edit"
-                ],
-                "title": "Role",
-                "type": "string"
-              },
-              "granted": {
-                "title": "Granted",
-                "type": "boolean"
-              },
-              "token": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Token"
-              }
-            },
-            "required": [
-              "name",
-              "version",
-              "sharer",
-              "sharer_name",
-              "node",
-              "content_doctype",
-              "title",
-              "role",
-              "granted"
-            ],
-            "title": "ContentShare",
-            "type": "object"
-          }
-        },
-        "anyOf": [
-          {
-            "$ref": "#/$defs/ContentShare"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "errors": [
-        "PermissionError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"anyOf": [{"$ref": "#/$defs/ContentShare"}, {"type": "null"}]},
+      "errors": ["PermissionError"]
     },
     {
       "id": "default_invite_room",
       "kind": "query",
       "publicName": "rooms.defaultInvite",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "rooms/default-invite",
-      "pathParams": [],
-      "query": null,
-      "body": null,
       "output": {
-        "$defs": {
-          "InviteRoom": {
-            "properties": {
-              "room": {
-                "title": "Room",
-                "type": "string"
-              },
-              "title": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Title"
-              },
-              "meeting_url": {
-                "title": "Meeting Url",
-                "type": "string"
-              }
-            },
-            "required": [
-              "room",
-              "title",
-              "meeting_url"
-            ],
-            "title": "InviteRoom",
-            "type": "object"
-          }
-        },
         "properties": {
-          "room": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Room"
-          },
-          "meeting_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Meeting Url"
-          },
-          "rooms": {
-            "items": {
-              "$ref": "#/$defs/InviteRoom"
-            },
-            "title": "Rooms",
-            "type": "array"
-          }
+          "room": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "meeting_url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "rooms": {"items": {"$ref": "#/$defs/InviteRoom"}, "type": "array"}
         },
-        "required": [
-          "room",
-          "meeting_url",
-          "rooms"
-        ],
-        "title": "DefaultInviteRoom",
+        "required": ["room", "meeting_url", "rooms"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "set_default_invite_room",
       "kind": "mutation",
       "publicName": "rooms.setDefaultInvite",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "rooms/default-invite",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "properties": {
-          "room": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Room"
-          }
-        },
-        "required": [
-          "room"
-        ],
-        "title": "SetDefaultInviteRoom",
+        "properties": {"room": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
+        "required": ["room"],
         "type": "object"
       },
-      "output": {
-        "type": "null"
-      },
-      "errors": [
-        "PermissionError"
-      ],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"type": "null"},
+      "errors": ["PermissionError"]
     },
     {
       "id": "my_rooms",
       "kind": "query",
       "publicName": "rooms.mine",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "rooms/mine",
-      "pathParams": [],
-      "query": null,
-      "body": null,
-      "output": {
-        "$defs": {
-          "MyRoom": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Title"
-              },
-              "meeting_type": {
-                "enum": [
-                  "open",
-                  "restricted"
-                ],
-                "title": "Meeting Type",
-                "type": "string"
-              },
-              "owner": {
-                "title": "Owner",
-                "type": "string"
-              },
-              "modified": {
-                "title": "Modified",
-                "type": "string"
-              },
-              "url": {
-                "title": "Url",
-                "type": "string"
-              }
-            },
-            "required": [
-              "name",
-              "title",
-              "meeting_type",
-              "owner",
-              "modified",
-              "url"
-            ],
-            "title": "MyRoom",
-            "type": "object"
-          }
-        },
-        "items": {
-          "$ref": "#/$defs/MyRoom"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"items": {"$ref": "#/$defs/MyRoom"}, "type": "array"}
     },
     {
       "id": "room_search",
       "kind": "query",
       "publicName": "rooms.search",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "rooms/search",
-      "pathParams": [],
-      "query": {
-        "properties": {
-          "q": {
-            "title": "Q",
-            "type": "string"
-          }
-        },
-        "required": [
-          "q"
-        ],
-        "title": "RoomSearch",
-        "type": "object"
-      },
-      "body": null,
-      "output": {
-        "$defs": {
-          "RoomSummary": {
-            "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "title": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Title"
-              }
-            },
-            "required": [
-              "name",
-              "title"
-            ],
-            "title": "RoomSummary",
-            "type": "object"
-          }
-        },
-        "items": {
-          "$ref": "#/$defs/RoomSummary"
-        },
-        "type": "array"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "query": {"properties": {"q": {"type": "string"}}, "required": ["q"], "type": "object"},
+      "output": {"items": {"$ref": "#/$defs/RoomSummary"}, "type": "array"}
     },
     {
       "id": "media_route",
       "kind": "mutation",
       "publicName": "media.route",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.route",
-      "pathParams": [],
-      "query": null,
       "body": {
-        "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "meeting_id"
-        ],
-        "title": "RoomRef",
+        "properties": {"meeting_id": {"type": "string"}},
+        "required": ["meeting_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "media_enter",
       "kind": "mutation",
       "publicName": "media.enter",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.enter",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "call_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Call Id"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "guest_name": {
-            "title": "Guest Name",
-            "type": "string"
-          },
-          "switch_from": {
-            "title": "Switch From",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "call_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "guest_name": {"type": "string"},
+          "switch_from": {"type": "string"},
+          "action": {"type": "string"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "connection_id"
-        ],
-        "title": "MediaConnection",
+        "required": ["meeting_id", "connection_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "media_renew",
       "kind": "mutation",
       "publicName": "media.renew",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.renew",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "call_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Call Id"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "guest_name": {
-            "title": "Guest Name",
-            "type": "string"
-          },
-          "switch_from": {
-            "title": "Switch From",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "call_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "guest_name": {"type": "string"},
+          "switch_from": {"type": "string"},
+          "action": {"type": "string"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "connection_id"
-        ],
-        "title": "MediaConnection",
+        "required": ["meeting_id", "connection_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "media_status",
       "kind": "mutation",
       "publicName": "media.status",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.status",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "call_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Call Id"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "guest_name": {
-            "title": "Guest Name",
-            "type": "string"
-          },
-          "switch_from": {
-            "title": "Switch From",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "call_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "guest_name": {"type": "string"},
+          "switch_from": {"type": "string"},
+          "action": {"type": "string"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "connection_id"
-        ],
-        "title": "MediaConnection",
+        "required": ["meeting_id", "connection_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "media_leave",
       "kind": "mutation",
       "publicName": "media.leave",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.leave",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "call_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Call Id"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "guest_name": {
-            "title": "Guest Name",
-            "type": "string"
-          },
-          "switch_from": {
-            "title": "Switch From",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "call_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "guest_name": {"type": "string"},
+          "switch_from": {"type": "string"},
+          "action": {"type": "string"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "connection_id"
-        ],
-        "title": "MediaConnection",
+        "required": ["meeting_id", "connection_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "media_control",
       "kind": "mutation",
       "publicName": "media.control",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.media.control",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "call_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Call Id"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "guest_name": {
-            "title": "Guest Name",
-            "type": "string"
-          },
-          "switch_from": {
-            "title": "Switch From",
-            "type": "string"
-          },
-          "action": {
-            "title": "Action",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "call_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "guest_name": {"type": "string"},
+          "switch_from": {"type": "string"},
+          "action": {"type": "string"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "connection_id"
-        ],
-        "title": "MediaConnection",
+        "required": ["meeting_id", "connection_id"],
         "type": "object"
       },
-      "output": {
-        "additionalProperties": true,
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"additionalProperties": true, "type": "object"}
     },
     {
       "id": "chat_history",
       "kind": "mutation",
       "publicName": "chat.history",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.chat.history",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id"
-        ],
-        "title": "ChatConnection",
+        "required": ["meeting_id", "call_id", "connection_id"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "Message": {
-            "properties": {
-              "messageId": {
-                "title": "Messageid",
-                "type": "string"
-              },
-              "fromName": {
-                "title": "Fromname",
-                "type": "string"
-              },
-              "message": {
-                "title": "Message",
-                "type": "string"
-              },
-              "fromUser": {
-                "title": "Fromuser",
-                "type": "string"
-              },
-              "timestamp": {
-                "title": "Timestamp",
-                "type": "string"
-              },
-              "edited": {
-                "title": "Edited",
-                "type": "boolean"
-              },
-              "replyTo": {
-                "$ref": "#/$defs/Quote"
-              },
-              "roomId": {
-                "title": "Roomid",
-                "type": "string"
-              },
-              "clientId": {
-                "title": "Clientid",
-                "type": "string"
-              }
-            },
-            "required": [
-              "messageId",
-              "fromName",
-              "message",
-              "fromUser",
-              "timestamp"
-            ],
-            "title": "Message",
-            "type": "object"
-          },
-          "PinnedMessage": {
-            "properties": {
-              "messageId": {
-                "title": "Messageid",
-                "type": "string"
-              },
-              "fromName": {
-                "title": "Fromname",
-                "type": "string"
-              },
-              "message": {
-                "title": "Message",
-                "type": "string"
-              },
-              "fromUser": {
-                "title": "Fromuser",
-                "type": "string"
-              },
-              "timestamp": {
-                "title": "Timestamp",
-                "type": "string"
-              },
-              "edited": {
-                "title": "Edited",
-                "type": "boolean"
-              },
-              "replyTo": {
-                "$ref": "#/$defs/Quote"
-              }
-            },
-            "required": [
-              "messageId",
-              "fromName",
-              "message",
-              "fromUser",
-              "timestamp"
-            ],
-            "title": "PinnedMessage",
-            "type": "object"
-          },
-          "PollOption": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "text": {
-                "title": "Text",
-                "type": "string"
-              },
-              "votes": {
-                "title": "Votes",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "id",
-              "text",
-              "votes"
-            ],
-            "title": "PollOption",
-            "type": "object"
-          },
-          "PollSnapshot": {
-            "properties": {
-              "pollId": {
-                "title": "Pollid",
-                "type": "string"
-              },
-              "createdBy": {
-                "title": "Createdby",
-                "type": "string"
-              },
-              "createdByName": {
-                "title": "Createdbyname",
-                "type": "string"
-              },
-              "question": {
-                "title": "Question",
-                "type": "string"
-              },
-              "options": {
-                "items": {
-                  "$ref": "#/$defs/PollOption"
-                },
-                "title": "Options",
-                "type": "array"
-              },
-              "isActive": {
-                "title": "Isactive",
-                "type": "boolean"
-              },
-              "createdAt": {
-                "title": "Createdat",
-                "type": "string"
-              },
-              "hasVoted": {
-                "title": "Hasvoted",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "pollId",
-              "createdBy",
-              "createdByName",
-              "question",
-              "options",
-              "isActive",
-              "createdAt",
-              "hasVoted"
-            ],
-            "title": "PollSnapshot",
-            "type": "object"
-          },
-          "Quote": {
-            "properties": {
-              "messageId": {
-                "title": "Messageid",
-                "type": "string"
-              },
-              "fromName": {
-                "title": "Fromname",
-                "type": "string"
-              },
-              "message": {
-                "title": "Message",
-                "type": "string"
-              }
-            },
-            "required": [
-              "messageId",
-              "fromName",
-              "message"
-            ],
-            "title": "Quote",
-            "type": "object"
-          },
-          "Reaction": {
-            "properties": {
-              "emoji": {
-                "title": "Emoji",
-                "type": "string"
-              },
-              "userIds": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Userids",
-                "type": "array"
-              }
-            },
-            "required": [
-              "emoji",
-              "userIds"
-            ],
-            "title": "Reaction",
-            "type": "object"
-          },
-          "ReactionUpdate": {
-            "properties": {
-              "messageId": {
-                "title": "Messageid",
-                "type": "string"
-              },
-              "reactions": {
-                "items": {
-                  "$ref": "#/$defs/Reaction"
-                },
-                "title": "Reactions",
-                "type": "array"
-              }
-            },
-            "required": [
-              "messageId",
-              "reactions"
-            ],
-            "title": "ReactionUpdate",
-            "type": "object"
-          }
-        },
         "properties": {
-          "messages": {
-            "items": {
-              "$ref": "#/$defs/Message"
-            },
-            "title": "Messages",
-            "type": "array"
-          },
-          "reactions": {
-            "items": {
-              "$ref": "#/$defs/ReactionUpdate"
-            },
-            "title": "Reactions",
-            "type": "array"
-          },
-          "pinnedId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pinnedid"
-          },
-          "pinnedRetained": {
-            "title": "Pinnedretained",
-            "type": "boolean"
-          },
-          "hostOnlyChat": {
-            "title": "Hostonlychat",
-            "type": "boolean"
-          },
-          "pinned": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/PinnedMessage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "channel": {
-            "title": "Channel",
-            "type": "string"
-          },
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "hands": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Hands",
-            "type": "object"
-          },
-          "polls": {
-            "items": {
-              "$ref": "#/$defs/PollSnapshot"
-            },
-            "title": "Polls",
-            "type": "array"
-          }
+          "messages": {"items": {"$ref": "#/$defs/Message"}, "type": "array"},
+          "reactions": {"items": {"$ref": "#/$defs/ReactionUpdate"}, "type": "array"},
+          "pinnedId": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "pinnedRetained": {"type": "boolean"},
+          "hostOnlyChat": {"type": "boolean"},
+          "pinned": {"anyOf": [{"$ref": "#/$defs/PinnedMessage"}, {"type": "null"}]},
+          "channel": {"type": "string"},
+          "revision": {"type": "integer"},
+          "hands": {"additionalProperties": {"type": "string"}, "type": "object"},
+          "polls": {"items": {"$ref": "#/$defs/PollSnapshot"}, "type": "array"}
         },
         "required": [
           "messages",
@@ -2126,1065 +726,287 @@
           "hands",
           "polls"
         ],
-        "title": "Snapshot",
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "chat_send",
       "kind": "mutation",
       "publicName": "chat.send",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.chat.send",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "reply_to_id": {
-            "title": "Reply To Id",
-            "type": "string"
-          },
-          "client_id": {
-            "title": "Client Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "message": {"type": "string"},
+          "reply_to_id": {"type": "string"},
+          "client_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "message"
-        ],
-        "title": "ChatSend",
+        "required": ["meeting_id", "call_id", "connection_id", "message"],
         "type": "object"
       },
       "output": {
         "properties": {
-          "messageId": {
-            "title": "Messageid",
-            "type": "string"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          },
-          "success": {
-            "title": "Success",
-            "type": "boolean"
-          }
+          "messageId": {"type": "string"},
+          "timestamp": {"type": "string"},
+          "success": {"type": "boolean"}
         },
-        "required": [
-          "messageId",
-          "timestamp",
-          "success"
-        ],
-        "title": "SentMessage",
+        "required": ["messageId", "timestamp", "success"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "chat_edit",
       "kind": "mutation",
       "publicName": "chat.edit",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.chat.edit",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "message_id": {"type": "string"},
+          "message": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "message_id",
-          "message"
-        ],
-        "title": "ChatEdit",
+        "required": ["meeting_id", "call_id", "connection_id", "message_id", "message"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "chat_react",
       "kind": "mutation",
       "publicName": "chat.react",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.chat.react",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "emoji": {
-            "title": "Emoji",
-            "type": "string"
-          },
-          "active": {
-            "title": "Active",
-            "type": "boolean"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "message_id": {"type": "string"},
+          "emoji": {"type": "string"},
+          "active": {"type": "boolean"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "message_id",
-          "emoji",
-          "active"
-        ],
-        "title": "ChatReaction",
+        "required": ["meeting_id", "call_id", "connection_id", "message_id", "emoji", "active"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "chat_pin",
       "kind": "mutation",
       "publicName": "chat.pin",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.chat.pin",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "message_id": {
-            "title": "Message Id",
-            "type": "string"
-          },
-          "action": {
-            "enum": [
-              "pin",
-              "unpin"
-            ],
-            "title": "Action",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "message_id": {"type": "string"},
+          "action": {"enum": ["pin", "unpin"], "type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "message_id",
-          "action"
-        ],
-        "title": "ChatPin",
+        "required": ["meeting_id", "call_id", "connection_id", "message_id", "action"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "activity_react",
       "kind": "mutation",
       "publicName": "activity.react",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.activity.react",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "emoji": {
-            "title": "Emoji",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "emoji": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "emoji"
-        ],
-        "title": "ActivityReaction",
+        "required": ["meeting_id", "call_id", "connection_id", "emoji"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "activity_hand",
       "kind": "mutation",
       "publicName": "activity.hand",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.activity.hand",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "raised": {
-            "title": "Raised",
-            "type": "boolean"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "raised": {"type": "boolean"},
+          "target": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "raised"
-        ],
-        "title": "ActivityHand",
+        "required": ["meeting_id", "call_id", "connection_id", "raised"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "activity_create_poll",
       "kind": "mutation",
       "publicName": "activity.create_poll",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.activity.create_poll",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "question": {
-            "title": "Question",
-            "type": "string"
-          },
-          "options": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Options",
-            "type": "array"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "question": {"type": "string"},
+          "options": {"items": {"type": "string"}, "type": "array"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "question",
-          "options"
-        ],
-        "title": "PollCreate",
+        "required": ["meeting_id", "call_id", "connection_id", "question", "options"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "PollOption": {
-            "properties": {
-              "id": {
-                "title": "Id",
-                "type": "string"
-              },
-              "text": {
-                "title": "Text",
-                "type": "string"
-              },
-              "votes": {
-                "title": "Votes",
-                "type": "integer"
-              }
-            },
-            "required": [
-              "id",
-              "text",
-              "votes"
-            ],
-            "title": "PollOption",
-            "type": "object"
-          }
-        },
         "properties": {
-          "pollId": {
-            "title": "Pollid",
-            "type": "string"
-          },
-          "createdBy": {
-            "title": "Createdby",
-            "type": "string"
-          },
-          "createdByName": {
-            "title": "Createdbyname",
-            "type": "string"
-          },
-          "question": {
-            "title": "Question",
-            "type": "string"
-          },
-          "options": {
-            "items": {
-              "$ref": "#/$defs/PollOption"
-            },
-            "title": "Options",
-            "type": "array"
-          },
-          "isActive": {
-            "title": "Isactive",
-            "type": "boolean"
-          },
-          "createdAt": {
-            "title": "Createdat",
-            "type": "string"
-          }
+          "pollId": {"type": "string"},
+          "createdBy": {"type": "string"},
+          "createdByName": {"type": "string"},
+          "question": {"type": "string"},
+          "options": {"items": {"$ref": "#/$defs/PollOption"}, "type": "array"},
+          "isActive": {"type": "boolean"},
+          "createdAt": {"type": "string"}
         },
-        "required": [
-          "pollId",
-          "createdBy",
-          "createdByName",
-          "question",
-          "options",
-          "isActive",
-          "createdAt"
-        ],
-        "title": "Poll",
+        "required": ["pollId", "createdBy", "createdByName", "question", "options", "isActive", "createdAt"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "activity_vote",
       "kind": "mutation",
       "publicName": "activity.vote",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.activity.vote",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "poll_id": {
-            "title": "Poll Id",
-            "type": "string"
-          },
-          "option_id": {
-            "title": "Option Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "poll_id": {"type": "string"},
+          "option_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "poll_id",
-          "option_id"
-        ],
-        "title": "PollVote",
+        "required": ["meeting_id", "call_id", "connection_id", "poll_id", "option_id"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ChatResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "type": "object"}
     },
     {
       "id": "keys_offer",
       "kind": "mutation",
       "publicName": "keys.offer",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.keys.offer",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "sender_id": {
-            "title": "Sender Id",
-            "type": "integer"
-          },
-          "key_package": {
-            "title": "Key Package",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "sender_id": {"type": "integer"},
+          "key_package": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "sender_id",
-          "key_package"
-        ],
-        "title": "KeyOffer",
+        "required": ["meeting_id", "call_id", "connection_id", "sender_id", "key_package"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "accepted": {
-            "title": "Accepted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "accepted"
-        ],
-        "title": "KeyResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"], "type": "object"}
     },
     {
       "id": "keys_commit",
       "kind": "mutation",
       "publicName": "keys.commit",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.keys.commit",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "epoch": {
-            "title": "Epoch",
-            "type": "integer"
-          },
-          "joined": {
-            "items": {
-              "type": "integer"
-            },
-            "title": "Joined",
-            "type": "array"
-          },
-          "commit": {
-            "title": "Commit",
-            "type": "string"
-          },
-          "welcome": {
-            "title": "Welcome",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "epoch": {"type": "integer"},
+          "joined": {"items": {"type": "integer"}, "type": "array"},
+          "commit": {"type": "string"},
+          "welcome": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "epoch",
-          "joined"
-        ],
-        "title": "KeyCommit",
+        "required": ["meeting_id", "call_id", "connection_id", "epoch", "joined"],
         "type": "object"
       },
-      "output": {
-        "properties": {
-          "accepted": {
-            "title": "Accepted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "accepted"
-        ],
-        "title": "KeyResult",
-        "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"properties": {"accepted": {"type": "boolean"}}, "required": ["accepted"], "type": "object"}
     },
     {
       "id": "keys_changes",
       "kind": "mutation",
       "publicName": "keys.changes",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/method/suite.meet.api.keys.changes",
-      "pathParams": [],
-      "query": null,
       "body": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "call_id": {
-            "title": "Call Id",
-            "type": "string"
-          },
-          "connection_id": {
-            "title": "Connection Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "guest_session_token": {
-            "title": "Guest Session Token",
-            "type": "string"
-          },
-          "after": {
-            "title": "After",
-            "type": "integer"
-          }
+          "meeting_id": {"type": "string"},
+          "call_id": {"type": "string"},
+          "connection_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "guest_session_token": {"type": "string"},
+          "after": {"type": "integer"}
         },
-        "required": [
-          "meeting_id",
-          "call_id",
-          "connection_id",
-          "after"
-        ],
-        "title": "KeyChangesQuery",
+        "required": ["meeting_id", "call_id", "connection_id", "after"],
         "type": "object"
       },
       "output": {
-        "$defs": {
-          "KeyEpoch": {
-            "properties": {
-              "epoch": {
-                "title": "Epoch",
-                "type": "integer"
-              },
-              "commit": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Commit"
-              },
-              "joined": {
-                "items": {
-                  "type": "integer"
-                },
-                "title": "Joined",
-                "type": "array"
-              },
-              "welcome": {
-                "title": "Welcome",
-                "type": "string"
-              }
-            },
-            "required": [
-              "epoch",
-              "commit",
-              "joined"
-            ],
-            "title": "KeyEpoch",
-            "type": "object"
-          },
-          "KeyMember": {
-            "properties": {
-              "participant": {
-                "title": "Participant",
-                "type": "string"
-              },
-              "sender_id": {
-                "title": "Sender Id",
-                "type": "integer"
-              },
-              "key_package": {
-                "title": "Key Package",
-                "type": "string"
-              },
-              "keyed": {
-                "title": "Keyed",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "participant",
-              "sender_id",
-              "key_package",
-              "keyed"
-            ],
-            "title": "KeyMember",
-            "type": "object"
-          }
-        },
         "properties": {
-          "revision": {
-            "title": "Revision",
-            "type": "integer"
-          },
-          "epoch": {
-            "title": "Epoch",
-            "type": "integer"
-          },
-          "epochs": {
-            "items": {
-              "$ref": "#/$defs/KeyEpoch"
-            },
-            "title": "Epochs",
-            "type": "array"
-          },
-          "members": {
-            "items": {
-              "$ref": "#/$defs/KeyMember"
-            },
-            "title": "Members",
-            "type": "array"
-          }
+          "revision": {"type": "integer"},
+          "epoch": {"type": "integer"},
+          "epochs": {"items": {"$ref": "#/$defs/KeyEpoch"}, "type": "array"},
+          "members": {"items": {"$ref": "#/$defs/KeyMember"}, "type": "array"}
         },
-        "required": [
-          "revision",
-          "epoch",
-          "epochs",
-          "members"
-        ],
-        "title": "KeyChanges",
+        "required": ["revision", "epoch", "epochs", "members"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "room_document",
       "kind": "query",
       "publicName": "rooms.get",
-      "page": null,
-      "envelope": "data",
       "method": "GET",
       "path": "/api/v2/document/Meet Room/{name}",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": null,
       "output": {
-        "$defs": {
-          "RoomUser": {
-            "properties": {
-              "user": {
-                "title": "User",
-                "type": "string"
-              }
-            },
-            "required": [
-              "user"
-            ],
-            "title": "RoomUser",
-            "type": "object"
-          }
-        },
         "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "title": "Owner",
-            "type": "string"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "co_hosts": {
-            "items": {
-              "$ref": "#/$defs/RoomUser"
-            },
-            "title": "Co Hosts",
-            "type": "array"
-          },
-          "allow_guest": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Allow Guest"
-          },
-          "meeting_type": {
-            "enum": [
-              "open",
-              "restricted"
-            ],
-            "title": "Meeting Type",
-            "type": "string"
-          },
-          "host_only_chat": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Host Only Chat"
-          },
-          "e2ee_enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "E2Ee Enabled"
-          }
+          "name": {"type": "string"},
+          "owner": {"type": "string"},
+          "title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "co_hosts": {"items": {"$ref": "#/$defs/RoomUser"}, "type": "array"},
+          "allow_guest": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+          "meeting_type": {"enum": ["open", "restricted"], "type": "string"},
+          "host_only_chat": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+          "e2ee_enabled": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]}
         },
         "required": [
           "name",
@@ -3196,457 +1018,138 @@
           "host_only_chat",
           "e2ee_enabled"
         ],
-        "title": "RoomDocument",
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "approve_join_request",
       "kind": "mutation",
       "publicName": "rooms.approve",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/approve_join_request",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id"
-        ],
-        "title": "UserCommand",
-        "type": "object"
-      },
+      "body": {"properties": {"user_id": {"type": "string"}}, "required": ["user_id"], "type": "object"},
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "message": {"type": "string"},
+          "user_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "message"
-        ],
-        "title": "CommandResult",
+        "required": ["meeting_id", "message"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "approve_all_join_requests",
       "kind": "mutation",
       "publicName": "rooms.approveAll",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/approve_all_join_requests",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": null,
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "message": {"type": "string"},
+          "user_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "message"
-        ],
-        "title": "CommandResult",
+        "required": ["meeting_id", "message"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "reject_join_request",
       "kind": "mutation",
       "publicName": "rooms.reject",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/reject_join_request",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id"
-        ],
-        "title": "UserCommand",
-        "type": "object"
-      },
+      "body": {"properties": {"user_id": {"type": "string"}}, "required": ["user_id"], "type": "object"},
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "message": {"type": "string"},
+          "user_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "message"
-        ],
-        "title": "CommandResult",
+        "required": ["meeting_id", "message"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "get_waiting_room_details",
       "kind": "query",
       "publicName": "rooms.waiting",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/get_waiting_room_details",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": null,
       "output": {
-        "$defs": {
-          "WaitingUser": {
-            "properties": {
-              "user_id": {
-                "title": "User Id",
-                "type": "string"
-              },
-              "full_name": {
-                "title": "Full Name",
-                "type": "string"
-              },
-              "user_name": {
-                "title": "User Name",
-                "type": "string"
-              },
-              "user_image": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "User Image"
-              },
-              "is_guest": {
-                "title": "Is Guest",
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "user_id",
-              "full_name",
-              "user_name",
-              "user_image",
-              "is_guest"
-            ],
-            "title": "WaitingUser",
-            "type": "object"
-          }
-        },
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "waiting_users": {
-            "items": {
-              "$ref": "#/$defs/WaitingUser"
-            },
-            "title": "Waiting Users",
-            "type": "array"
-          }
+          "meeting_id": {"type": "string"},
+          "waiting_users": {"items": {"$ref": "#/$defs/WaitingUser"}, "type": "array"}
         },
-        "required": [
-          "meeting_id",
-          "waiting_users"
-        ],
-        "title": "WaitingRoom",
+        "required": ["meeting_id", "waiting_users"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "ban_guest",
       "kind": "mutation",
       "publicName": "rooms.banGuest",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/ban_guest",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "guest_id"
-        ],
-        "title": "GuestCommand",
-        "type": "object"
-      },
+      "body": {"properties": {"guest_id": {"type": "string"}}, "required": ["guest_id"], "type": "object"},
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "guest_id": {
-            "title": "Guest Id",
-            "type": "string"
-          },
-          "status": {
-            "const": "banned",
-            "title": "Status",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "guest_id": {"type": "string"},
+          "status": {"const": "banned", "type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "guest_id",
-          "status"
-        ],
-        "title": "BanResult",
+        "required": ["meeting_id", "guest_id", "status"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "promote_to_cohost",
       "kind": "mutation",
       "publicName": "rooms.promote",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/promote_to_cohost",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": {
-        "properties": {
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "user_id"
-        ],
-        "title": "UserCommand",
-        "type": "object"
-      },
+      "body": {"properties": {"user_id": {"type": "string"}}, "required": ["user_id"], "type": "object"},
       "output": {
         "properties": {
-          "meeting_id": {
-            "title": "Meeting Id",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          }
+          "meeting_id": {"type": "string"},
+          "message": {"type": "string"},
+          "user_id": {"type": "string"}
         },
-        "required": [
-          "meeting_id",
-          "message"
-        ],
-        "title": "CommandResult",
+        "required": ["meeting_id", "message"],
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     },
     {
       "id": "enable_e2ee",
       "kind": "mutation",
       "publicName": "rooms.enableEncryption",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/enable_e2ee",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
-      "body": null,
-      "output": {
-        "type": "boolean"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      "output": {"type": "boolean"}
     },
     {
       "id": "update_settings",
       "kind": "mutation",
       "publicName": "rooms.updateSettings",
-      "page": null,
-      "envelope": "data",
       "method": "POST",
       "path": "/api/v2/document/Meet Room/{name}/method/update_settings",
-      "pathParams": [
-        "name"
-      ],
-      "query": null,
       "body": {
         "properties": {
-          "allow_guest": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Allow Guest"
-          },
-          "meeting_type": {
-            "enum": [
-              "open",
-              "restricted"
-            ],
-            "title": "Meeting Type",
-            "type": "string"
-          },
-          "host_only_chat": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "enum": [
-                  0,
-                  1
-                ],
-                "type": "integer"
-              }
-            ],
-            "title": "Host Only Chat"
-          }
+          "allow_guest": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]},
+          "meeting_type": {"enum": ["open", "restricted"], "type": "string"},
+          "host_only_chat": {"anyOf": [{"type": "boolean"}, {"enum": [0, 1], "type": "integer"}]}
         },
-        "title": "SettingsCommand",
         "type": "object"
       },
       "output": {
         "properties": {
-          "allow_guest": {
-            "title": "Allow Guest",
-            "type": "boolean"
-          },
-          "meeting_type": {
-            "enum": [
-              "open",
-              "restricted"
-            ],
-            "title": "Meeting Type",
-            "type": "string"
-          },
-          "host_only_chat": {
-            "title": "Host Only Chat",
-            "type": "boolean"
-          }
+          "allow_guest": {"type": "boolean"},
+          "meeting_type": {"enum": ["open", "restricted"], "type": "string"},
+          "host_only_chat": {"type": "boolean"}
         },
-        "title": "SettingsResult",
         "type": "object"
-      },
-      "errors": [],
-      "entity": null,
-      "nodeParams": [],
-      "stream": false,
-      "bytes": false
+      }
     }
   ]
 }

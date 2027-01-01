@@ -278,22 +278,6 @@ class SlidePreimageJournal:
             total += status.changed_elements
         return total
 
-    def plan_slide_rollback(
-        self, presentation: str, slide: str, current: SlideBody
-    ) -> tuple[RollbackStep, ...]:
-        """Plan exact reverse writes back to one Slide's earliest preimage."""
-        status = self.status(presentation, slide, current)
-        return tuple(
-            RollbackStep(
-                presentation=presentation,
-                slide=slide,
-                transition_hash=transition.transition_hash,
-                expected=transition.after,
-                restore=transition.before,
-            )
-            for transition in reversed(status.applied)
-        )
-
     def plan_rollback(
         self, presentation: str, current_bodies: Mapping[str, SlideBody]
     ) -> tuple[RollbackStep, ...]:

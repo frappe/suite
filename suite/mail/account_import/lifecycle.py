@@ -1,5 +1,6 @@
 """How an import is started, resumed, cancelled, tried again, and cleared away once it ends."""
 
+import json
 import os
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
@@ -10,17 +11,24 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import Max
 from frappe.utils import add_days, add_to_date, get_datetime, now_datetime
-from frappe.utils.password import set_encrypted_password
 from redis.exceptions import RedisError
 
-from suite.mail.account_import import holdings, states, transfer, uploads, vandelay
+from suite.mail.account_import import holdings, oauth, states, transfer, uploads, vandelay
 from suite.mail.account_import.records import ACTIVE, DOCTYPE, NOT_RESUMED, NOT_RETRIED
-from suite.mail.account_import.sources import FILE_SOURCES, PRESETS, get_source
+from suite.mail.account_import.sources import (
+    DESK_AUTHENTICATIONS,
+    FILE_SOURCES,
+    PRESETS,
+    Authentication,
+    get_source,
+)
 
 ARCHIVE_KEPT_DAYS = 7
 ROOM_WAIT = 60 * 60
 KEPT_FIELDS = ("name", "account", "creation", "status", "failure", "modified", "retries", "max_retries")
 TITLE_LENGTH = 140
+CLIENT_FIELDS = ("authorization_url", "token_url", "client_id", "scope")
+SERVICE_ACCOUNT_KEY = ("client_email", "private_key")
 
 
 def queue(doc: Document, *, acting_user: str) -> None:
@@ -30,20 +38,15 @@ def queue(doc: Document, *, acting_user: str) -> None:
     ``acting_user`` is who asks: the importer, or a System Manager inserting the row for them.
     An upload may be either's. Refuses an account that is not the importer's, a machine with no
     Vandelay build, an account with an import under way, an upload Suite cannot use, and a
-    server with no app password.
+    server with nothing to sign in with.
     """
 
-    from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
-
-    if not is_jmap_account_belongs_to_user(doc.account, doc.user):
-        frappe.throw(_("You can import only into your own accounts."), frappe.PermissionError)
-    require_available()
-    require_idle(doc.account)
+    require_free(doc.user, doc.account)
     upload = None
     if doc.source in FILE_SOURCES:
         upload = uploads.find(doc.file, {doc.user, acting_user})
-    elif not doc.password:
-        frappe.throw(_("Enter the app password of the account you are importing."))
+    else:
+        require_usable_secret(doc.authentication, doc.password)
     doc.update({"status": "Queued", "stage": "", "failure": "", "retries": 0, "progress": 0})
     doc.name = str(uuid7())
     doc.flags.name_set = doc.flags.queued = True
@@ -52,16 +55,44 @@ def queue(doc: Document, *, acting_user: str) -> None:
     transfer.enqueue(doc.name)
 
 
+def require_free(user: str, account: str) -> None:
+    """Refuses an import into ``account`` unless it is ``user``'s own, this machine can run one,
+    and no other import of the account is under way."""
+
+    from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
+
+    if not is_jmap_account_belongs_to_user(account, user):
+        frappe.throw(_("You can import only into your own accounts."), frappe.PermissionError)
+    require_available()
+    require_idle(account)
+
+
 def fill_source(doc: Document) -> None:
-    """Checks the source ``doc`` names and writes it back as the import will read it, with a title
-    that names it in the desk: an upload has no sign-in name to go by, and a long one is cut to
-    fit."""
+    """Checks the source ``doc`` names and how it signs in there, and writes both back as the
+    import will read them, with a title that names it in the desk: an upload has no sign-in name
+    to go by, and a long one is cut to fit. Only an OAuth import at a server of one's own keeps
+    an OAuth client."""
 
     if doc.source not in PRESETS:
         doc.provider = "Other"
-    source = get_source(doc.source, doc.provider, doc.email_address, doc.host, doc.port, doc.url)
+    source = get_source(
+        doc.source,
+        doc.provider,
+        doc.email_address,
+        doc.host,
+        doc.port,
+        doc.url,
+        doc.authentication or "Password",
+        doc.act_as,
+    )
     doc.update({"email_address": source.login, "host": source.host, "port": source.port})
     doc.update({"url": source.url, "file": doc.file if source.is_file else None})
+    doc.update({"authentication": source.authentication, "act_as": source.act_as or None})
+    client = oauth.get_client(doc) if source.authentication == "OAuth" else None
+    if client and doc.provider == "Other":
+        doc.update({field: getattr(client, field) or None for field in CLIENT_FIELDS})
+    else:
+        doc.update(dict.fromkeys((*CLIENT_FIELDS, "client_secret")))
     kind = f" ({doc.source})"
     room = TITLE_LENGTH - len(kind)
     login = source.login if len(source.login) <= room else f"{source.login[: room - 1]}…"
@@ -77,11 +108,12 @@ def get_requeue_values(*, retries: int) -> dict[str, object]:
 
 
 def resume(doc: Document, *, password: str | None) -> None:
-    """Queues a failed import again, with a new provider password when one is given.
+    """Queues a failed import again, with a new provider password or token when one is given.
 
-    A password is required once the kept one is gone. An import whose server address was refused
-    is refused, as resuming would read the same address, and so is one from an upload once its
-    upload is gone: the person starts a new one.
+    One is required once the kept one is gone. An import whose server address was refused is
+    refused, as resuming would read the same address, and so is one from an upload once its
+    upload is gone, or that signed in with OAuth or a service account's key once Suite no
+    longer holds that: a new one is started.
     """
 
     if doc.status != "Failed":
@@ -92,19 +124,55 @@ def resume(doc: Document, *, password: str | None) -> None:
         )
     require_available()
     require_idle(doc.account)
-    replaces_password = bool(password) and doc.source not in FILE_SOURCES
-    if not replaces_password and not holdings.has_source(doc):
-        frappe.throw(
-            _("Suite no longer has the file. Start a new import and upload it again.")
-            if doc.source in FILE_SOURCES
-            else _("Enter the app password again: Suite no longer has it.")
-        )
+    replaces_secret = bool(password) and is_secret_entered(doc)
+    if not replaces_secret and not holdings.has_source(doc):
+        frappe.throw(describe_lost_source(doc))
     if transfer.has_job(doc.name) or not states.move(doc.name, ("Failed",), **get_requeue_values(retries=0)):
         frappe.throw(_("This import is being tried again already."))
-    if replaces_password:
-        set_encrypted_password(DOCTYPE, doc.name, password, "password")
-        frappe.db.set_value(DOCTYPE, doc.name, "password", "*" * len(password), update_modified=False)
+    if replaces_secret:
+        holdings.keep_secret(doc.name, password)
     transfer.enqueue(doc.name)
+
+
+def is_secret_entered(row: Document | frappe._dict) -> bool:
+    """Whether the import signs in with something a person can enter again: a password or a
+    token. An upload, an OAuth sign-in and a key only the desk takes are made anew with a new
+    import."""
+
+    return row.source not in FILE_SOURCES and row.authentication not in ("OAuth", *DESK_AUTHENTICATIONS)
+
+
+def describe_lost_source(doc: Document) -> str:
+    if doc.source in FILE_SOURCES:
+        return _("Suite no longer has the file. Start a new import and upload it again.")
+    if doc.authentication == "OAuth":
+        return _("Suite is no longer signed in there. Start a new import and sign in again.")
+    if doc.authentication == "Access Token":
+        return _("Enter an access token again: Suite no longer has it.")
+    if doc.authentication == "Service Account":
+        return _("Suite no longer has the service account key. Ask your administrator to import again.")
+    return _("Enter the app password again: Suite no longer has it.")
+
+
+def require_usable_secret(authentication: Authentication, secret: str | None) -> None:
+    """Refuses a server import with nothing to sign in with, and a service account key that is
+    not one: Vandelay would only say so once the import had started."""
+
+    if authentication == "Service Account":
+        try:
+            key = json.loads(secret or "")
+        except ValueError:
+            key = None
+        is_key = isinstance(key, dict) and key.get("type") == "service_account"
+        if not (is_key and all(isinstance(key.get(part), str) for part in SERVICE_ACCOUNT_KEY)):
+            frappe.throw(_("Enter the JSON key of a Google service account."))
+    elif not secret:
+        frappe.throw(
+            {
+                "OAuth": _("Sign in to the account you are importing."),
+                "Access Token": _("Enter an access token for the account you are importing."),
+            }.get(authentication, _("Enter the app password of the account you are importing."))
+        )
 
 
 def cancel(doc: Document) -> None:
@@ -207,12 +275,13 @@ def get_retries_left(row: frappe._dict | Document, newest: Mapping[str, datetime
 
 def can_resume(row: frappe._dict | Document) -> bool:
     """Whether ``resume`` takes a failed import: not one whose server address was refused, and one
-    from an upload only while its upload is kept, as a provider password can be entered again."""
+    from an upload, an OAuth sign-in or a service account's key only while that is kept, as a
+    password or token can be entered again."""
 
     return (
         row.status == "Failed"
         and row.failure not in NOT_RESUMED
-        and (row.source not in FILE_SOURCES or holdings.has_source(row))
+        and (is_secret_entered(row) or holdings.has_source(row))
     )
 
 
@@ -253,7 +322,7 @@ def get_leftovers() -> set[str]:
     held = frappe.get_all(
         DOCTYPE,
         filters={"status": ["not in", ACTIVE]},
-        or_filters={"password": ["is", "set"], "file": ["is", "set"]},
+        or_filters={"password": ["is", "set"], "client_secret": ["is", "set"], "file": ["is", "set"]},
         fields=KEPT_FIELDS,
     )
     root = frappe.get_site_path("private", "account_imports")

@@ -1,8 +1,6 @@
 import { onMounted, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-export const ADD_QUERY = { add: '1' }
-
 export function useAddOnArrival(show: Ref<boolean>, enabled: () => boolean = () => true) {
   const route = useRoute()
   const router = useRouter()
