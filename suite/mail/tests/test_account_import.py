@@ -64,6 +64,7 @@ CLIENT_ROW = "Account Import OAuth Client"
 SERVICE_ACCOUNT_KEY = json.dumps(
     {"type": "service_account", "client_email": "importer@example.iam.test", "private_key": "a key"}
 )
+GOOGLE_KEY_LENGTH = 2409
 OWN_CLIENT = {
     "authorization_url": "https://id.example.com/authorize",
     "token_url": "https://id.example.com/token",
@@ -536,6 +537,11 @@ class TestAccountImport(IntegrationTestCase):
         on_desk.update({"email_address": "me@gmail.com", **key})
         with self.assertRaisesRegex(frappe.PermissionError, "from the desk"):
             self.start(**key)
+        self.assertGreater(
+            frappe.get_meta(DOCTYPE).get_field("password").length,
+            GOOGLE_KEY_LENGTH,
+            "the desk clips a pasted key at the field's length",
+        )
         manager = "account-import-manager@example.test"
         ensure_user(manager)
         frappe.get_doc("User", manager).add_roles("System Manager")
