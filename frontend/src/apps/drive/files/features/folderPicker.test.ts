@@ -12,7 +12,6 @@ import {
   hasFolderToPick,
   itemsRoot,
   previewMoveAccess,
-  type MoveAccessRow,
   type PickedItem,
   type PickerMode,
 } from './folderPicker'
@@ -41,6 +40,7 @@ const movePreview = vi.hoisted(
       mover: { role_before: 50, role_after: 50, gains: false, loses: false },
       new_owner: null,
       changes_closed_items: false,
+      can_move_back: true,
       ...answer,
     }),
 )
@@ -690,7 +690,7 @@ describe('Moving into a folder that widens access', () => {
     net.refusals.clear()
   })
 
-  it('says a move cannot be undone when the mover loses access or the item gets a new owner', async () => {
+  it('offers no undo when the server says the item could not move back', async () => {
     const lost = { role_before: 50, role_after: 40, gains: false, loses: true }
     const owner = {
       id: 'theo@example.com',
@@ -701,8 +701,8 @@ describe('Moving into a folder that widens access', () => {
     }
     const kept = net.previews.get('projects')!
     for (const [answer, shown] of [
-      [{ mover: lost }, 'YouCan edit'],
-      [{ new_owner: owner }, 'Theo ParkOwner'],
+      [{ mover: lost, can_move_back: false }, 'YouCan edit'],
+      [{ new_owner: owner, can_move_back: false }, 'Theo ParkOwner'],
     ] as const) {
       net.previews.set('projects', movePreview(answer))
       const chosen = vi.fn()
@@ -719,21 +719,26 @@ describe('Moving into a folder that widens access', () => {
     net.previews.set('projects', kept)
   })
 
-  it('lists people who lose access, and says when it differs between the moved items', async () => {
+  it('shows what one item ends with when a principal both gains and loses on it', async () => {
     const kept = net.previews.get('projects')!
     const cat = { principal: '$GROUP:Cat', role_before: 10, role_after: 0 }
     const bob = { principal: '$GROUP:Bob', role_before: 20, role_after: 40 }
+    const opened = { principal: '$LINK', role_before: 0, role_after: 10 }
+    const closed = { principal: '$LINK', role_before: 10, role_after: 0 }
     net.previews.set(
       'projects',
-      movePreview({ gains: [bob], losses: [cat, { ...bob, role_before: 50 }] }),
+      movePreview({ gains: [bob, opened], losses: [cat, { ...bob, role_before: 50 }, closed] }),
     )
     moveInto(vi.fn())
     await pressMoveHere('Projects')
     await vi.waitFor(() => confirmation())
+    pressInConfirmation('See 1 more')
+    await nextTick()
     const rows = [...confirmation().querySelectorAll('li')].map((row) => row.textContent)
-    expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatch(/People in Bob.*Varies by item/s)
-    expect(rows[1]).toMatch(/People in Cat.*No access/s)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatch(/People in Bob.*Can edit/s)
+    expect(rows[1]).toMatch(/Anyone with a share link.*Varies by link/s)
+    expect(rows[2]).toMatch(/People in Cat.*No access/s)
     net.previews.set('projects', kept)
   })
 
@@ -777,12 +782,12 @@ describe('move access change', () => {
     is_guest: false,
   }
 
-  function moveAccessChange(answers: NodeMovePreviewOutput[], workspace: string) {
+  async function moveAccessChange(answers: NodeMovePreviewOutput[], workspace: string) {
     const items = answers.map((answer, index) => {
       net.previews.set(`item-${index}>target`, answer)
       return { name: `item-${index}` }
     })
-    return previewMoveAccess(items, 'target', workspace)
+    return (await previewMoveAccess(items, 'target', workspace)).change
   }
 
   it('lists each principal once with the most it gains or loses, and never shows a link token', async () => {
@@ -802,14 +807,33 @@ describe('move access change', () => {
       ],
       '',
     )
-    const shown = (rows: MoveAccessRow[] = []) =>
-      rows.map(({ label, role, sameRole }) => [label, role, sameRole])
-    expect(shown(change?.gains)).toEqual([
-      ['Anyone with a share link', 40, false],
-      ['Theo Park', 20, true],
+    expect(change?.rows.map(({ label, access }) => [label, access])).toEqual([
+      ['Anyone with a share link', { kind: 'role', role: 40, lasts: null }],
+      ['Theo Park', { kind: 'role', role: 20, lasts: 'longer' }],
+      ['People in Design', { kind: 'role', role: 0, lasts: null }],
     ])
-    expect(shown(change?.losses)).toEqual([['People in Design', 0, false]])
     expect(change?.own).toBeNull()
+  })
+
+  it('says access varies by item only when people end up with different access', async () => {
+    const gained = { principal: '$GROUP:Design', role_before: 20, role_after: 40 }
+    const lost = { ...gained, role_before: 50 }
+    const shut = { ...gained, role_before: 50, role_after: 0 }
+    const access = async (...answers: Partial<NodeMovePreviewOutput>[]) =>
+      (await moveAccessChange(answers.map(movePreview), ''))?.rows[0]?.access
+    const edit = { kind: 'role', role: 40, lasts: null }
+    expect(await access({ gains: [gained] }, { losses: [shut] })).toEqual({
+      kind: 'varies',
+      by: 'item',
+    })
+    expect(await access({ gains: [gained] }, { losses: [lost] })).toEqual(edit)
+    const newLink = { principal: '$LINK', role_before: 0, role_after: 40 }
+    const oldLink = { principal: '$LINK', role_before: 40, role_after: 0 }
+    expect(await access({ gains: [newLink], losses: [oldLink] }, { gains: [newLink] })).toEqual({
+      kind: 'varies',
+      by: 'link',
+    })
+    expect(await access({ gains: [gained], losses: [lost] })).toEqual(edit)
   })
 
   it('names org and public access as the share dialog does', async () => {
@@ -818,12 +842,12 @@ describe('move access change', () => {
       { principal: '$GENERAL', role_before: 0, role_after: 20 },
     ]
     const unnamed = await moveAccessChange([movePreview({ gains })], '')
-    expect(unnamed?.gains.map(({ label }) => label)).toEqual([
+    expect(unnamed?.rows.map(({ label }) => label)).toEqual([
       'Everyone in your organization',
       'Public on the web',
     ])
     const named = await moveAccessChange([movePreview({ gains })], 'Northwind')
-    expect(named?.gains.map(({ label }) => label)).toEqual([
+    expect(named?.rows.map(({ label }) => label)).toEqual([
       'Everyone at Northwind',
       'Public on the web',
     ])
@@ -840,9 +864,9 @@ describe('move access change', () => {
         },
       })
     const dropped = await moveAccessChange([mover(20, 50), mover(50, 40), mover(50, 20)], '')
-    expect(dropped?.own).toEqual({ role: 20, sameRole: false, loses: true })
+    expect(dropped?.own).toEqual({ kind: 'role', role: 20, lasts: null })
     const raised = await moveAccessChange([mover(20, 40), mover(50, 50)], '')
-    expect(raised?.own).toEqual({ role: 40, sameRole: false, loses: false })
+    expect(raised?.own).toEqual({ kind: 'role', role: 40, lasts: null })
   })
 
   it('is null only when the move changes nothing', async () => {
@@ -867,8 +891,8 @@ describe('previewing several items', () => {
 
   it('leaves out a refused item, so the move can go on with the rest and report it', async () => {
     net.refusals.add('theirs')
-    const change = await preview('theirs', 'mine')
-    expect(change?.gains.map(({ label }) => label)).toContain('People in Design')
+    const { change } = await preview('theirs', 'mine')
+    expect(change?.rows.map(({ label }) => label)).toContain('People in Design')
   })
 
   it('fails when every item is refused, or when a check fails for another reason', async () => {

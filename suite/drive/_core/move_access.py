@@ -3,9 +3,10 @@
 import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from copy import copy
 from datetime import datetime
 from functools import cached_property
-from typing import cast
+from typing import NamedTuple, cast
 
 import frappe
 from frappe import _
@@ -14,8 +15,8 @@ from frappe.utils import now_datetime
 from suite.drive._core.access import (
     EXPLAIN_SQL,
     Acc,
+    admitted_by,
     chain_ids,
-    effective_role,
     holds_without_grant,
     subtree_values,
 )
@@ -42,8 +43,25 @@ WHERE n.root = %(root)s AND n.path LIKE %(prefix)s AND n.owner <> %(user)s
 LIMIT 1
 """
 
-Level = frozenset[tuple[str, int, datetime | None]]
+
+class Held(NamedTuple):
+    """One grant on a path. A `locked` one still waits for a password the mover has not entered."""
+
+    principal: str
+    role: int
+    expires_on: datetime | None
+    locked: bool = False
+
+
+Level = frozenset[Held]
 Levels = tuple[Level, ...]
+
+
+class Arrival(NamedTuple):
+    """The grants on the path of an item once it has moved, and whether it needs an Edit grant for the mover."""
+
+    path: Levels
+    adds_mover_edit: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -68,8 +86,9 @@ class MoveAccess:
     `levels` are the grants on each node of a path, the root first. A node with
     no grants of its own has the access of the nearest one above it that has
     some, so only the moved node and what holds grants inside it are compared.
-    A share link counts whether or not public links are on. `destination_link`
-    is the link that let the mover into the destination, if one did.
+    A share link counts whether or not it lets anyone in now, except in what
+    the preview tells the mover of themselves: there, `mover` has no link while
+    public links are off, and a `locked` grant still waits for its password.
     """
 
     def __init__(
@@ -77,17 +96,15 @@ class MoveAccess:
         node: Mapping,
         destination: Mapping,
         principals: Principals,
-        *,
-        destination_link: str | None = None,
     ) -> None:
         self.node = node
         self.destination = destination
         self.principals = principals
-        self.destination_link = destination_link
         self.source_root = chain_ids(node)[0]
         self.destination_root = chain_ids(destination)[0]
         self._read_grants(node, destination)
         self._read_roots()
+        self.arrivals = self._arrivals()
 
     def _read_grants(self, node: Mapping, destination: Mapping) -> None:
         self.now = now_datetime()
@@ -97,8 +114,11 @@ class MoveAccess:
         )
         inside = frappe.db.sql(GRANTS_INSIDE_SQL, {**subtree_values(node), "now": self.now}, as_dict=True)
         grants = defaultdict(set)
+        self.mover, locked_rows = admitted_by(rows, self.principals)
+        locked = {(row["node"], row["principal"]) for row in locked_rows}
         for row in (*rows, *inside):
-            grants[row.node].add((row.principal, row.role, row.expires_on))
+            is_locked = (row.node, row.principal) in locked
+            grants[row.node].add(Held(row.principal, row.role, row.expires_on, is_locked))
 
         def levels(chain: Iterable[str]) -> Levels:
             return tuple(frozenset(grants[node_id]) for node_id in chain if node_id in grants)
@@ -106,8 +126,12 @@ class MoveAccess:
         self.above_source = levels(above)
         self.above_destination = levels(below)
         self.moved = levels([node["name"]])
-        self.inside = {levels(chain_ids(row)[len(above) :]) for row in inside} - {self.moved}
-        self.named = {principal for held in grants.values() for principal, _role, _expiry in held}
+        self.levels_of = {
+            node["name"]: self.moved,
+            **{row.node: levels(chain_ids(row)[len(above) :]) for row in inside},
+        }
+        self.inside = set(self.levels_of.values()) - {self.moved}
+        self.named = {grant.principal for held in grants.values() for grant in held}
 
     def _read_roots(self) -> None:
         self.roots = {
@@ -239,13 +263,13 @@ class MoveAccess:
         if not _is_closed(self.above_source):
             return False
         without_denies = tuple(
-            frozenset(grant for grant in level if grant[1] != NONE) for level in self.above_source
+            frozenset(grant for grant in level if grant.role != NONE) for level in self.above_source
         )
         for standing in (self.principals, *self._others(levels)):
             for subject in self._with_links(standing):
                 for moment in self._moments(levels):
                     now = self._role(subject, self.source_root, (*self.above_source, *levels), moment)
-                    after = self._role(subject, self.destination_root, self._after(levels), moment)
+                    after = self._role(subject, self.destination_root, self.arrivals[levels].path, moment)
                     if after <= now:
                         continue
                     if now == NONE and self._is_denied_above(subject, moment):
@@ -257,44 +281,93 @@ class MoveAccess:
     def _is_denied_above(self, subject: Principals, moment: datetime) -> bool:
         held = subject.all()
         return any(
-            role == NONE and principal in held and (expires_on is None or expires_on > moment)
+            grant.role == NONE and grant.principal in held and _is_live(grant, moment)
             for level in self.above_source
-            for principal, role, expires_on in level
+            for grant in level
         )
 
-    @cached_property
-    def mover_keeps_edit(self) -> bool:
-        """Whether the mover gets Edit on the item, as they would by uploading it to the Shared drive.
+    @property
+    def mover_edit_nodes(self) -> list[str]:
+        """The nodes that need an Edit grant for the mover to keep Edit on everything they move.
 
-        Only for the owner of the Personal drive it leaves, when the destination gives
-        them less and no link let them in. An equal or higher grant they have on the item stays.
+        Only for the owner of the Personal drive it leaves, as they would get by
+        uploading it to the Shared drive, when they can upload there without a link.
         """
-        if not self.principals.owns(self.source_root) or self.destination_link:
-            return False
-        if self.roots[self.destination_root].kind != SHARED:
-            return False
-        if any(
-            principal == self.principals.user and (role > EDIT or (role == EDIT and expires_on is None))
-            for level in self.moved
-            for principal, role, expires_on in level
-        ):
-            return False
-        return effective_role(self.destination, self.principals) < EDIT
+        return [
+            node_id for node_id, levels in self.levels_of.items() if self.arrivals[levels].adds_mover_edit
+        ]
 
-    def _after(self, levels: Levels) -> Levels:
-        """Answer the grants on an item's path once it has moved."""
-        if not self.mover_keeps_edit:
-            return (*self.above_destination, *levels)
+    def _arrivals(self) -> dict[Levels, Arrival]:
+        return {levels: self._arrival(levels) for levels in (self.moved, *self.inside)}
+
+    def _arrival(self, levels: Levels) -> Arrival:
+        if not self._owner_enters_shared_drive():
+            return Arrival((*self.above_destination, *levels), adds_mover_edit=False)
+        path = self.above_destination
+        item = self.moved or (frozenset(),)
+        for level in (*item, *levels[len(self.moved) :]):
+            kept = self._with_mover_edit(path, level)
+            path = (*path, kept) if kept else path
+        return Arrival(path, adds_mover_edit=kept != level)
+
+    def _owner_enters_shared_drive(self) -> bool:
+        own = self.principals.without_open()
+        return (
+            self.principals.owns(self.source_root)
+            and self.roots[self.destination_root].kind == SHARED
+            and self._role(own, self.destination_root, self.above_destination, self.now) >= UPLOAD
+        )
+
+    def _with_mover_edit(self, above: Levels, level: Level) -> Level:
+        """Answer the grants on one item, with lasting Edit for the mover when they would not have it there.
+
+        Access through a link or the public does not count, nor does any grant that expires.
+        """
         user = self.principals.user
-        others = (grant for level in self.moved for grant in level if grant[0] != user)
-        return (*self.above_destination, frozenset({*others, (user, EDIT, None)}), *levels[len(self.moved) :])
+        lasting = tuple(
+            frozenset(grant for grant in held if grant.role == NONE or grant.expires_on is None)
+            for held in (*above, level)
+        )
+        own = self.principals.without_open()
+        if self._role(own, self.destination_root, lasting, self.now) >= EDIT:
+            return level
+        return frozenset({*(grant for grant in level if grant.principal != user), Held(user, EDIT, None)})
+
+    def _may_move_back(self) -> bool:
+        """Whether the mover's access would let them undo this move straight after making it."""
+        if self.node["state"] != ACTIVE:
+            return False
+        if self.principals.is_system:
+            return True
+        back = self._reversed()
+        item = self._unlocked((*back.above_source, *back.moved))
+        if self._role(self.mover, back.source_root, item, self.now) < EDIT:
+            return False
+        origin = self._unlocked(back.above_destination)
+        if self._role(self.mover, back.destination_root, origin, self.now) < UPLOAD:
+            return False
+        try:
+            back.require_allowed()
+        except DriveForbidden:
+            return False
+        return True
+
+    def _reversed(self) -> MoveAccess:
+        back = copy(self)
+        back.source_root, back.destination_root = self.destination_root, self.source_root
+        back.above_source, back.above_destination = self.above_destination, self.above_source
+        arrived = len(self.above_destination)
+        back.moved = self.arrivals[self.moved].path[arrived:]
+        back.inside = {self.arrivals[levels].path[arrived:] for levels in self.inside} - {back.moved}
+        back.arrivals = back._arrivals()
+        return back
 
     def _others(self, levels: Levels) -> list[Principals]:
         """Answer everyone but the mover, one for each set of principals that `levels` tells apart."""
         on_path = {
-            principal
+            grant.principal
             for level in (*self.above_source, *self.above_destination, *levels)
-            for principal, _role, _expiry in level
+            for grant in level
         }
         alike: dict[tuple[tuple[str, ...], bool, str | None], Principals] = {}
         for person in self.people.values():
@@ -309,7 +382,24 @@ class MoveAccess:
         return subject, dataclasses.replace(subject, open=opened)
 
     def _change(self, subject: Principals, levels: Levels) -> Change:
-        before, after, moments = (*self.above_source, *levels), self._after(levels), self._moments(levels)
+        before, after = (*self.above_source, *levels), self.arrivals[levels].path
+        return self._compare(subject, before, after, self._moments(levels))
+
+    def _own_change(self) -> Change:
+        """Answer what the move changes for the mover, by the access that lets them in now."""
+        if self.principals.is_system:
+            return Change((MANAGE,), (MANAGE,))
+        before = self._unlocked((*self.above_source, *self.moved))
+        after = self._unlocked(self.arrivals[self.moved].path)
+        return self._compare(self.mover, before, after, self._moments(self.moved))
+
+    @staticmethod
+    def _unlocked(levels: Levels) -> Levels:
+        return tuple(frozenset(grant for grant in level if not grant.locked) for level in levels)
+
+    def _compare(
+        self, subject: Principals, before: Levels, after: Levels, moments: tuple[datetime, ...]
+    ) -> Change:
         return Change(
             tuple(self._role(subject, self.source_root, before, moment) for moment in moments),
             tuple(self._role(subject, self.destination_root, after, moment) for moment in moments),
@@ -318,22 +408,20 @@ class MoveAccess:
     def _moments(self, levels: Levels) -> tuple[datetime, ...]:
         """Answer now and each time a grant on either path expires."""
         paths = (*self.above_source, *self.above_destination, *levels)
-        expiries = {expires_on for level in paths for _principal, _role, expires_on in level if expires_on}
+        expiries = {grant.expires_on for level in paths for grant in level if grant.expires_on}
         return (self.now, *sorted(expiries))
 
     def _role(self, subject: Principals, root: str, levels: Levels, moment: datetime) -> int:
         acc = Acc(root=root, owner=subject.user if subject.owns(root) else None)
         for depth, level in enumerate(levels):
-            for principal, role, expires_on in level:
-                if expires_on is None or expires_on > moment:
-                    acc.offer(principal, role, depth, subject)
+            for grant in level:
+                if _is_live(grant, moment):
+                    acc.offer(grant.principal, grant.role, depth, subject)
         return acc.answer()
 
     def preview(self) -> dict:
         """Answer what the move changes, for a mover it is allowed to."""
-        mover = self._change(self.principals, self.moved)
-        if self.principals.is_system:
-            mover = Change((MANAGE,), (MANAGE,))
+        mover = self._own_change()
         new_owner = self._new_owner()
         changes = self._named_changes(skip=new_owner)
         return {
@@ -347,6 +435,7 @@ class MoveAccess:
             },
             "new_owner": new_owner,
             "changes_closed_items": any(self._opens_or_shuts(levels) for levels in self.inside),
+            "can_move_back": self._may_move_back(),
         }
 
     def _new_owner(self) -> str | None:
@@ -399,7 +488,11 @@ class MoveAccess:
 
 
 def _is_closed(levels: Levels) -> bool:
-    return any(role == NONE for level in levels for _principal, role, _expiry in level)
+    return any(grant.role == NONE for level in levels for grant in level)
+
+
+def _is_live(grant: Held, moment: datetime) -> bool:
+    return grant.expires_on is None or grant.expires_on > moment
 
 
 def _holding(*own: str) -> Principals:

@@ -87,13 +87,13 @@ import { nodeIcon, nodeIconTint } from '../internal/icons'
 import { refusal } from './batches'
 import DriveBrowser, { type BrowserLocation } from './DriveBrowser.vue'
 import {
-  canMoveBack,
   canOpenFolder,
   destination,
   itemsRoot,
   previewMoveAccess,
   startingFolder,
   type MoveAccessChange,
+  type MovePreview,
   type PickedItem,
   type PickerMode,
 } from './folderPicker'
@@ -139,22 +139,28 @@ let confirmMove = () => {}
 async function choose() {
   if (!current.value || target.value.status !== 'allowed' || props.busy || checking.value) return
   const { node, label } = current.value
+  if (props.mode === 'copy') {
+    emit('choose', node, label, true)
+    return
+  }
+  let preview: MovePreview
   try {
-    accessChange.value = props.mode === 'copy' ? null : await previewAccessChange(node)
+    preview = await previewMove(node)
   } catch (cause) {
     toast.error(refusal(node, cause).message)
     return
   }
-  if (!accessChange.value) {
-    emit('choose', node, label, true)
+  const { change, undoable } = preview
+  if (!change) {
+    emit('choose', node, label, undoable)
     return
   }
-  const undoable = canMoveBack(accessChange.value)
   confirmMove = () => emit('choose', node, label, undoable)
+  accessChange.value = change
   reviewedFolder.value = label
   reviewingAccess.value = true
 }
-async function previewAccessChange(folder: string): Promise<MoveAccessChange | null> {
+async function previewMove(folder: string): Promise<MovePreview> {
   checking.value = true
   try {
     return await previewMoveAccess(props.items, folder, workspace.value)

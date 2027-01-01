@@ -29,7 +29,7 @@ import {
   type DragState,
   type DropTarget,
 } from './dragMove'
-import { canMoveBack, previewMoveAccess, type MoveAccessChange } from './folderPicker'
+import { previewMoveAccess, type MoveAccessChange, type MovePreview } from './folderPicker'
 import type { Point } from './marquee'
 import { scrollNearEdge, scrollParent, swallowNextClick } from './useMarquee'
 
@@ -191,15 +191,16 @@ export function useDragMove(options: {
   }
 
   async function dropInto(dragged: DraggedItems, target: DropTarget & { kind: 'folder' }) {
-    let change: MoveAccessChange | null
+    let preview: MovePreview
     try {
-      change = await previewMoveAccess(dragged.items, target.node, workspace.value)
+      preview = await previewMoveAccess(dragged.items, target.node, workspace.value)
     } catch (cause) {
       toast.error(refusal(target.node, cause).message)
       return
     }
+    const { change, undoable } = preview
     if (change && !(await confirmAccess(change, target.title))) return
-    await options.move(dragged, { node: target.node, title: target.title }, canMoveBack(change))
+    await options.move(dragged, { node: target.node, title: target.title }, undoable)
   }
 
   function confirmAccess(change: MoveAccessChange, destination: string): Promise<boolean> {

@@ -68,93 +68,117 @@ export function destination(
 
 type AccessChange = NodeMovePreviewOutput['gains'][number]
 
+export interface RoleAfterMove {
+  kind: 'role'
+  role: number
+  lasts: 'longer' | 'shorter' | null
+}
+
 export interface MoveAccessRow {
   principal: string
   label: string
-  role: number
-  sameRole: boolean
+  access: RoleAfterMove | { kind: 'varies'; by: 'item' | 'link' }
   person?: AccessChange['person']
 }
 
 export interface MoveAccessChange {
-  gains: MoveAccessRow[]
-  losses: MoveAccessRow[]
-  own: { role: number; sameRole: boolean; loses: boolean } | null
+  rows: MoveAccessRow[]
+  own: RoleAfterMove | null
   newOwner: NodeMovePreviewOutput['new_owner']
   changesClosedItems: boolean
+}
+
+export interface MovePreview {
+  change: MoveAccessChange | null
+  undoable: boolean
 }
 
 function moveAccessChange(
   previews: readonly NodeMovePreviewOutput[],
   workspace: string,
 ): MoveAccessChange | null {
-  const gains = accessRows(
-    previews.flatMap((preview) => preview.gains),
-    workspace,
-    (role, known) => role > known,
-  )
-  const losses = accessRows(
-    previews.flatMap((preview) => preview.losses),
-    workspace,
-    (role, known) => role < known,
-  )
+  const rows = accessRows(previews, workspace)
   const own = ownChange(previews.map((preview) => preview.mover))
   const newOwner = previews.find((preview) => preview.new_owner)?.new_owner ?? null
   const changesClosedItems = previews.some((preview) => preview.changes_closed_items)
-  if (!gains.length && !losses.length && !own && !newOwner && !changesClosedItems) return null
-  return { gains, losses, own, newOwner, changesClosedItems }
+  if (!rows.length && !own && !newOwner && !changesClosedItems) return null
+  return { rows, own, newOwner, changesClosedItems }
 }
 
 function accessRows(
-  changes: readonly AccessChange[],
+  previews: readonly NodeMovePreviewOutput[],
   workspace: string,
-  outranks: (role: number, known: number) => boolean,
 ): MoveAccessRow[] {
-  const rows = new Map<string, MoveAccessRow>()
-  for (const { principal, role_before, role_after, person } of changes) {
-    const known = rows.get(principal)
-    if (known && !outranks(role_after, known.role)) continue
-    rows.set(principal, {
-      principal,
-      role: role_after,
-      sameRole: role_after === role_before,
-      person,
-      label: person?.full_name ?? principalName(principal, workspace),
-    })
+  const gains = mostChanged(
+    previews.flatMap((preview) => preview.gains),
+    (role, known) => role > known,
+  )
+  const losses = mostChanged(
+    previews.flatMap((preview) => preview.losses),
+    (role, known) => role < known,
+  )
+  const onlyLosses = [...losses.values()].filter(({ principal }) => !gains.has(principal))
+  return [...gains.values(), ...onlyLosses].map((change) => ({
+    principal: change.principal,
+    label: change.person?.full_name ?? principalName(change.principal, workspace),
+    access:
+      gains.has(change.principal) && losses.has(change.principal)
+        ? mixedAccess(change.principal, previews)
+        : roleAfterMove(change, losses.has(change.principal)),
+    person: change.person,
+  }))
+}
+
+function mostChanged(
+  changes: readonly AccessChange[],
+  outranks: (role: number, known: number) => boolean,
+): Map<string, AccessChange> {
+  const most = new Map<string, AccessChange>()
+  for (const change of changes) {
+    const known = most.get(change.principal)
+    if (!known || outranks(change.role_after, known.role_after)) most.set(change.principal, change)
   }
-  return [...rows.values()].sort((a, b) => b.role - a.role)
+  return new Map([...most].sort(([, a], [, b]) => b.role_after - a.role_after))
+}
+
+function mixedAccess(
+  principal: string,
+  previews: readonly NodeMovePreviewOutput[],
+): MoveAccessRow['access'] {
+  const roles = new Set(
+    previews
+      .flatMap(({ gains, losses }) => [...gains, ...losses])
+      .flatMap((change) => (change.principal === principal ? [change.role_after] : [])),
+  )
+  if (roles.size === 1) return { kind: 'role', role: Math.max(...roles), lasts: null }
+  return { kind: 'varies', by: principalKind(principal) === 'link' ? 'link' : 'item' }
+}
+
+function roleAfterMove(
+  { role_before, role_after }: Pick<AccessChange, 'role_before' | 'role_after'>,
+  loses: boolean,
+): RoleAfterMove {
+  const lasts = role_after !== role_before ? null : loses ? 'shorter' : 'longer'
+  return { kind: 'role', role: role_after, lasts }
 }
 
 function ownChange(movers: readonly NodeMovePreviewOutput['mover'][]): MoveAccessChange['own'] {
   const lost = movers.filter((mover) => mover.loses).sort((a, b) => a.role_after - b.role_after)
   const gained = movers.filter((mover) => mover.gains).sort((a, b) => b.role_after - a.role_after)
   const shown = lost[0] ?? gained[0]
-  if (!shown) return null
-  return {
-    role: shown.role_after,
-    sameRole: shown.role_after === shown.role_before,
-    loses: shown.loses,
-  }
-}
-
-/**
- * Whether the mover keeps the access that moving the items back takes.
- * @param change what the move changes, or null when it changes nothing
- */
-export function canMoveBack(change: MoveAccessChange | null): boolean {
-  return !change?.own?.loses && !change?.newOwner
+  return shown ? roleAfterMove(shown, shown.loses) : null
 }
 
 /**
  * Refused items are left out, because the move itself reports them.
- * @returns What the move changes, or null when it changes nothing.
+ * @returns What the move changes, and whether it can be undone.
  * @throws When every item is refused, or a check fails for another reason.
  */
 export async function previewMoveAccess(
   items: readonly Pick<DriveNode, 'name'>[],
   folder: string,
   workspace: string,
-): Promise<MoveAccessChange | null> {
+): Promise<MovePreview> {
   const checks = await Promise.allSettled(
     items.map((item) =>
       client.query(api.drive.nodes.previewMove, { node: item.name, parent_node: folder }),
@@ -164,7 +188,10 @@ export async function previewMoveAccess(
   const failures = checks.flatMap((check) => (check.status === 'rejected' ? [check.reason] : []))
   const failure = previews.length ? failures.find((cause) => !isRefusal(cause)) : failures[0]
   if (failure) throw failure
-  return moveAccessChange(previews, workspace)
+  return {
+    change: moveAccessChange(previews, workspace),
+    undoable: previews.every((preview) => preview.can_move_back),
+  }
 }
 
 function principalName(principal: string, workspace: string): string {

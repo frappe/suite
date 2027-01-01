@@ -290,6 +290,14 @@ def _allow_open(rows: Iterable[Mapping], principals: Principals) -> Principals:
     return principals if public_links_allowed() else principals.without_open()
 
 
+def admitted_by(rows: Iterable[Mapping], principals: Principals) -> tuple[Principals, list[Mapping]]:
+    """Answer the principals that count on `rows` now, and the rows whose password is still missing."""
+    rows = list(rows)
+    admitted = _allow_open(rows, principals)
+    ticket_results: dict = {}
+    return admitted, [row for row in rows if not _grant_is_unlocked(row, admitted, ticket_results)]
+
+
 def reaching(node: Mapping, principals: Principals) -> Principals:
     """Answer the caller's principals that count on `node`.
 

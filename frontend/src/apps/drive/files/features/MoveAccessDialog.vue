@@ -60,7 +60,7 @@ import { principalKind } from '@/apps/drive/client/grants'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-import type { MoveAccessChange } from './folderPicker'
+import type { MoveAccessChange, MoveAccessRow, RoleAfterMove } from './folderPicker'
 import { abilityLabel } from './share/shareModel'
 
 const SHOWN_AT_FIRST = 2
@@ -91,25 +91,20 @@ const title = computed(() =>
 )
 const rows = computed(() => {
   if (!props.change) return []
-  const { gains, losses, own, newOwner } = props.change
-  const gaining = new Set(gains.map((row) => row.principal))
-  const losing = new Set(losses.map((row) => row.principal))
-  const others = [...gains, ...losses.filter((row) => !gaining.has(row.principal))].map((row) => ({
+  const { own, newOwner } = props.change
+  const others = props.change.rows.map((row) => ({
     key: row.principal,
     label: row.label,
     image: row.person?.user_image,
     icon: PRINCIPAL_ICONS[principalKind(row.principal)],
-    access:
-      gaining.has(row.principal) && losing.has(row.principal)
-        ? __('Varies by item')
-        : accessLabel(row.role, row.sameRole, losing.has(row.principal)),
+    access: accessLabel(row.access),
   }))
   const you = own && {
     key: 'you',
     label: __('You'),
     image: me.value?.avatar,
     icon: PRINCIPAL_ICONS.user,
-    access: accessLabel(own.role, own.sameRole, own.loses),
+    access: roleLabel(own),
   }
   const owner = newOwner && {
     key: 'owner',
@@ -132,10 +127,15 @@ const notes = computed(() => {
   ].filter((note): note is string => !!note)
 })
 
-function accessLabel(role: number, sameRole: boolean, loses: boolean): string {
+function accessLabel(access: MoveAccessRow['access']): string {
+  if (access.kind === 'role') return roleLabel(access)
+  return access.by === 'item' ? __('Varies by item') : __('Varies by link')
+}
+
+function roleLabel({ role, lasts }: RoleAfterMove): string {
   if (!role) return __('No access')
-  if (!sameRole) return abilityLabel(role)
-  return loses
+  if (!lasts) return abilityLabel(role)
+  return lasts === 'shorter'
     ? __('{0} for less time', [abilityLabel(role)])
     : __('{0} for longer', [abilityLabel(role)])
 }
