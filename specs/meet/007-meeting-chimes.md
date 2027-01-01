@@ -16,7 +16,6 @@ own rules.
   stopping. Routine limits do not hold them back.
 - Chat and polls chime once per conversation, and again only after 60 seconds
   without a message. If a limit drops the chime, a later message can still play it.
-  They chime only while chat is closed.
 - Raised hands chime only for hosts, co-hosts and people who are presenting, and
   never for your own hand.
 - Joining chimes only when you were alone. Nobody leaving chimes.

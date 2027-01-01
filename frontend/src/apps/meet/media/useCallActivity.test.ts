@@ -184,6 +184,15 @@ describe('call activity', () => {
     expect(call.onOthersHandRaised).toHaveBeenCalledOnce()
   })
 
+  it('reports a new poll without marking chat unread while it is open', async () => {
+    const call = setup()
+    call.chat.isChatOpen = true
+    await Promise.resolve()
+    call.live('poll:new', remotePoll)
+    await vi.waitFor(() => expect(call.notify).toHaveBeenCalledOnce())
+    expect(call.chat.hasUnreadMessages).toBe(false)
+  })
+
   it('notifies on a new remote poll and silently restores a prior vote', async () => {
     const call = setup()
     await Promise.resolve()

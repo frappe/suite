@@ -21,7 +21,7 @@
       </SettingsRow>
       <SettingsRow
         :title="__('Chat and polls')"
-        :description="__('When a new conversation or poll starts while chat is closed')"
+        :description="__('When a new conversation or poll starts')"
       >
         <Switch v-model="chatChimeEnabled" :disabled="!notificationChimesEnabled" />
       </SettingsRow>

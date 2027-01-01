@@ -165,8 +165,8 @@ export function useChat(deps: {
 
     function addLiveMessage(message: ChatMessage, own: boolean) {
       chatStore.addMessage(message)
-      if (!own && !chatStore.isChatOpen) {
-        chatStore.hasUnreadMessages = true
+      if (!own) {
+        if (!chatStore.isChatOpen) chatStore.hasUnreadMessages = true
         notify?.({
           message: message.message,
           fromUser: message.user_id,

@@ -46,8 +46,8 @@ export function useCallActivity(
     transport.on('poll:new', (value) => {
       if (!isPollPayload(value)) return
       polls.updatePoll(value)
-      if (value.createdBy !== currentUser.currentUser.value.user_id && !chat.isChatOpen) {
-        chat.hasUnreadMessages = true
+      if (value.createdBy !== currentUser.currentUser.value.user_id) {
+        if (!chat.isChatOpen) chat.hasUnreadMessages = true
         notify({
           message: value.question,
           fromUser: value.createdBy,
