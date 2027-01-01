@@ -320,7 +320,7 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
 describe('share writes (spec §7.4, §7.7, §7.9)', () => {
   const link = grant('$LINK:abcdefghijklmnopqrstuv', 20, {
     has_password: true,
-    expires_on: endOfDay(2026, 12, 31),
+    expires_on: endOfDay(2099, 12, 31),
     url: '/l/abcdefghijklmnopqrstuv',
   })
 
@@ -383,7 +383,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
     await share.load()
     const row = share.sections.value!.links![0]!
 
-    await share.setExpiry(row, '2027-01-15')
+    await share.setExpiry(row, '2099-01-15')
     await share.setRole(row, 40)
     await share.remove(row)
 
@@ -393,11 +393,11 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
     expect(writes).toEqual([
       [
         'grant_patch',
-        { node: 'doc', grant: link.name, role: 20, expires_on: endOfDay(2027, 1, 15) },
+        { node: 'doc', grant: link.name, role: 20, expires_on: endOfDay(2099, 1, 15) },
       ],
       [
         'grant_patch',
-        { node: 'doc', grant: link.name, role: 40, expires_on: endOfDay(2026, 12, 31) },
+        { node: 'doc', grant: link.name, role: 40, expires_on: endOfDay(2099, 12, 31) },
       ],
       ['grant_delete', { node: 'doc', grant: link.name }],
     ])
@@ -845,7 +845,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
   })
 
   it('keeps the org-wide expiry on a role change, and counts only the items inside', async () => {
-    const general = grant('$GENERAL', 10, { expires_on: endOfDay(2027, 3, 1) })
+    const general = grant('$GENERAL', 10, { expires_on: endOfDay(2099, 3, 1) })
     const { share, writes } = setup([general, grant('bo@example.com', 20)], [row('doc', 2, ME, 50)])
     share.rememberName('bo@example.com', 'Bo')
     await share.load()
@@ -857,7 +857,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
       node: 'doc',
       principal: '$GENERAL',
       role: 20,
-      expires_on: endOfDay(2027, 3, 1),
+      expires_on: endOfDay(2099, 3, 1),
     })
     expect(share.notice.value).toMatch(/^Removed from 2 items inside\./)
   })
