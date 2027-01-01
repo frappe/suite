@@ -1535,7 +1535,7 @@ def _move(
         _validate_stored_position(current, for_update=True)
         destination_link = require(destination, UPLOAD, principals)
         _validate_generic_destination(current, destination, operation="move")
-        access = MoveAccess(current, destination, principals, destination_link=destination_link)
+        access = MoveAccess(current, destination, principals)
         access.require_allowed()
         mover_edit_nodes = access.mover_edit_nodes
         _validate_subtree(current, subtree)
@@ -1640,8 +1640,8 @@ def preview_move(principals: Principals, node_id: str, destination_id: str) -> d
         require(current, EDIT, principals)
     reject_illegal_root_operation(current, "move")
     destination = _node(destination_id)
-    destination_link = require(destination, UPLOAD, principals)
-    access = MoveAccess(current, destination, principals, destination_link=destination_link)
+    require(destination, UPLOAD, principals)
+    access = MoveAccess(current, destination, principals)
     access.require_allowed()
     return access.preview()
 

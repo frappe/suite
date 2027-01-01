@@ -89,14 +89,18 @@ class MoveAccessTestCase(IntegrationTestCase):
     def role(self, node: str, principals: Principals) -> int:
         return effective_role(frappe.db.get_value("Drive Node", node, "*", as_dict=True), principals)
 
-    def recorded_shares(self, node: str, principal: str) -> list[tuple[int | None, int]]:
-        """Answer the role before and after of each grant change recorded on `node` for `principal`."""
-        details = frappe.get_all(
-            "Drive Activity", filters={"node": node, "action": ("like", "share_%")}, pluck="detail"
+    def recorded_shares(self, node: str, principal: str) -> list[tuple[str, int | None, int]]:
+        """Answer the action, and the role before and after, of each grant change `node` has for `principal`."""
+        rows = frappe.get_all(
+            "Drive Activity",
+            filters={"node": node, "action": ("like", "share_%")},
+            fields=["action", "detail"],
+            order_by="creation asc",
         )
+        changes = [(row.action, frappe.parse_json(row.detail)) for row in rows]
         return [
-            (detail["old_role"], detail["new_role"])
-            for detail in map(frappe.parse_json, details)
+            (action, detail["old_role"], detail["new_role"])
+            for action, detail in changes
             if detail["principal"] == principal
         ]
 
@@ -327,7 +331,8 @@ class TestMovingInsideADrive(MoveAccessTestCase):
             with self.assertRaisesRegex(DriveForbidden, CHANGES_ACCESS):
                 ask()
 
-        self.assertEqual(preview_move(self.bob, self.contracts, plain)["gains"], [])
+        preview = preview_move(self.bob, self.contracts, plain)
+        self.assertEqual((preview["gains"], preview["can_move_back"]), ([], False))
         update(self.bob, self.contracts, parent_node=plain, state="Active")
         self.assertEqual(self.role(self.contracts, self.bob), EDIT)
 
@@ -360,7 +365,7 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
     def test_an_owner_has_edit_on_what_they_move_where_they_can_upload(self):
         named = create_folder(self.bob, self.bob_drive, "Named")
         self.share(named, BOB, READ, days=1)
-        for item in (self.item, named):
+        for item, recorded in ((self.item, ("share_add", None, EDIT)), (named, ("share_edit", READ, EDIT))):
             with self.subTest(item=item):
                 preview = preview_move(self.bob, item, self.space)
                 update(self.bob, item, parent_node=self.space)
@@ -370,6 +375,7 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
                 )
                 self.assertEqual(self.role(item, self.bob), EDIT)
                 self.assertEqual(self.held(item), (EDIT, None))
+                self.assertEqual(self.recorded_shares(item, BOB)[-1], recorded)
                 self.assertEqual(self.role(self.space, self.bob), UPLOAD)
 
     def test_an_owner_keeps_edit_on_what_a_deny_closes_to_everyone(self):
@@ -394,7 +400,7 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
                     self.assertEqual(preview["mover"]["role_after"], EDIT)
                     for node in (item, inside, deep):
                         self.assertEqual(self.role(node, bob), EDIT)
-                        self.assertEqual(self.recorded_shares(node, BOB), [(None, EDIT)])
+                        self.assertEqual(self.recorded_shares(node, BOB), [("share_add", None, EDIT)])
                         self.assertEqual(
                             self.role(node, self.carol), NONE if closed_to == "$GENERAL" else EDIT
                         )
@@ -416,6 +422,15 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
         update(mover, self.item, parent_node=self.space)
         self.assertEqual(self.held(self.item, CAROL), granted)
         self.assertIsNone(self.held(self.item))
+
+    def test_an_owner_who_can_upload_keeps_edit_when_they_also_opened_a_link(self):
+        inbox = create_folder(self.admin, self.space, "Inbox")
+        self.share(self.item, "$GENERAL", NONE)
+        mover = presenting(self.bob, self.share(inbox, "$LINK", EDIT))
+
+        update(mover, self.item, parent_node=inbox)
+
+        self.assertEqual(self.role(self.item, self.bob), EDIT)
 
     def test_a_destination_reached_by_link_gives_no_grant(self):
         self.share(self.space, "$GENERAL", NONE)

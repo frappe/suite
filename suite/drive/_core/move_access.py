@@ -88,8 +88,7 @@ class MoveAccess:
     some, so only the moved node and what holds grants inside it are compared.
     A share link counts whether or not it lets anyone in now, except in what
     the preview tells the mover of themselves: there, `mover` has no link while
-    public links are off, and a `locked` grant still waits for its password. `destination_link` is
-    the link that let the mover into the destination, if one did.
+    public links are off, and a `locked` grant still waits for its password.
     """
 
     def __init__(
@@ -97,13 +96,10 @@ class MoveAccess:
         node: Mapping,
         destination: Mapping,
         principals: Principals,
-        *,
-        destination_link: str | None = None,
     ) -> None:
         self.node = node
         self.destination = destination
         self.principals = principals
-        self.destination_link = destination_link
         self.source_root = chain_ids(node)[0]
         self.destination_root = chain_ids(destination)[0]
         self._read_grants(node, destination)
@@ -295,7 +291,7 @@ class MoveAccess:
         """The nodes that need an Edit grant for the mover to keep Edit on everything they move.
 
         Only for the owner of the Personal drive it leaves, as they would get by
-        uploading it to the Shared drive, when no link let them in.
+        uploading it to the Shared drive, when they can upload there without a link.
         """
         return [
             node_id for node_id, levels in self.levels_of.items() if self.arrivals[levels].adds_mover_edit
@@ -315,10 +311,11 @@ class MoveAccess:
         return Arrival(path, adds_mover_edit=kept != level)
 
     def _owner_enters_shared_drive(self) -> bool:
+        own = self.principals.without_open()
         return (
             self.principals.owns(self.source_root)
-            and not self.destination_link
             and self.roots[self.destination_root].kind == SHARED
+            and self._role(own, self.destination_root, self.above_destination, self.now) >= UPLOAD
         )
 
     def _with_mover_edit(self, above: Levels, level: Level) -> Level:
@@ -360,7 +357,6 @@ class MoveAccess:
         back = copy(self)
         back.source_root, back.destination_root = self.destination_root, self.source_root
         back.above_source, back.above_destination = self.above_destination, self.above_source
-        back.destination_link = None
         arrived = len(self.above_destination)
         back.moved = self.arrivals[self.moved].path[arrived:]
         back.inside = {self.arrivals[levels].path[arrived:] for levels in self.inside} - {back.moved}
