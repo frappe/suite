@@ -62,7 +62,7 @@ const machine = setupFlow<Event>().createMachine({
 			on: { OPEN_UNKNOWN_SENDER: "screenerThread" },
 		},
 		screenerThread: {
-			meta: { description: "Dana's mail open: a bar above the body asks “Do you want mail from dana@brightline-partners.example?” with No, and Yes with a menu of more ways to say yes." },
+			meta: { description: "Dana's mail open: a bar above the body asks “Do you want mail from dana@brightline-partners.example?” and says you haven’t heard from them before, with No and Yes." },
 		},
 		searching: {
 			meta: { description: "A search while its request is out: the search field and “Searching…” in the toolbar, a spinner where the results go." },

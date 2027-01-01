@@ -86,6 +86,7 @@ from suite.mail.doctype.user_account.user_account import (
 )
 from suite.mail.email_suggestions import EmailSuggestions
 from suite.mail.filing import Filed, file_messages
+from suite.mail.first_time_senders import first_time_ids
 from suite.mail.http.message_shapes import ThreadRef
 from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
@@ -1392,6 +1393,14 @@ def relevant_in_view(
     return [m for m in messages if not is_in(m, trash) and not m.get("junk")]
 
 
+def _waiting_first_time_ids(account: str, index: list[dict]) -> list[str]:
+    """Which messages of an opened conversation wait in the Screener and are from a first-time sender,
+    so that the Screener's question is whole from the start. Any other conversation costs no request."""
+
+    waiting = [entry["id"] for entry in index if entry["unscreened"]]
+    return first_time_ids(account, waiting[-conversations.READ_LIMIT :]) if waiting else []
+
+
 def index_entry(message: dict, inbox: str | None = None) -> dict:
     """A message of a conversation as the view's index lists it, every copy of it beside it."""
 
@@ -1482,6 +1491,7 @@ def open_conversation(
         "subject": written_messages(skeletons)[0]["subject"],
         "acting": conversation_actions.acting(account, [thread_id]).get(thread_id),
         "index": index,
+        "first_time": _waiting_first_time_ids(account, index),
         "messages": read_contents(account, conversations.open_ids(index, match))
         if cint(contents) or str(contents).lower() == "true"
         else [],
@@ -2577,6 +2587,13 @@ def get_unsubscribe_options(account: str, ids: list[str]) -> dict:
     """How each of the given messages can be unsubscribed from (see suite.mail.unsubscribe)."""
 
     return unsubscribe.options(account, ids)
+
+
+@frappe.whitelist()
+def get_first_time_sender_mail(account: str, ids: list[str]) -> list[str]:
+    """Which of the given messages come from a first-time sender (see suite.mail.first_time_senders)."""
+
+    return first_time_ids(account, ids)
 
 
 @frappe.whitelist(methods=["POST"])

@@ -1,9 +1,11 @@
 <template>
   <div role="region" :aria-label="__('Unknown sender')">
-    <div class="bg-surface-gray-1 flex items-center gap-3 rounded-6 px-3 py-2">
+    <div
+      class="border-outline-amber-3 flex items-center gap-3 rounded-6 border px-3 py-2 max-sm:flex-col max-sm:items-stretch max-sm:pb-3"
+    >
       <div class="flex min-w-0 flex-1 items-start gap-3">
         <span
-          class="lucide-user-round-search text-ink-gray-5 mt-0.5 size-4 shrink-0"
+          class="lucide-shield-alert text-ink-amber-6 mt-0.5 size-4 shrink-0"
           aria-hidden="true"
         />
         <div
@@ -25,23 +27,31 @@
             <span class="!font-medium">{{ nameOf(senders[0]) }}</span>
             {{ __('and {0} others', [String(senders.length - 1)]) }}?
           </template>
+          <div v-if="firstTime" class="text-ink-gray-6">
+            {{ __('You haven’t heard from them before.') }}
+          </div>
         </div>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <Button variant="outline" :label="__('No')" @click="emit('deny')" />
-        <div class="flex items-center">
+      <div
+        class="-mr-1 flex shrink-0 items-center gap-0.5 max-sm:mr-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2"
+      >
+        <Button
+          variant="ghost"
+          class="!text-sm max-sm:flex-1 max-sm:bg-surface-gray-2 max-sm:active:bg-surface-gray-4"
+          :class="PHONE_ACTION"
+          :label="__('No')"
+          @click="emit('deny')"
+        />
+        <div class="flex items-center max-sm:min-w-0 max-sm:flex-1">
           <Button
-            variant="solid"
-            :class="{ '!rounded-r-none': moreAnswers.length }"
+            variant="ghost"
+            class="!text-sm max-sm:flex-1 max-sm:bg-surface-gray-2 max-sm:active:bg-surface-gray-4"
+            :class="PHONE_ACTION"
             :label="__('Yes')"
             @click="emit('allow')"
           />
           <Dropdown v-if="moreAnswers.length" :options="moreAnswers" align="end">
-            <Button
-              variant="solid"
-              class="!rounded-l-none border-l border-white/20 !px-1.5 dark:border-black/20"
-              :aria-label="__('More ways to say yes')"
-            >
+            <Button variant="ghost" class="!px-1.5" :aria-label="__('More ways to say yes')">
               <template #icon
                 ><span class="lucide-chevron-down size-4" aria-hidden="true"
               /></template>
@@ -57,13 +67,14 @@
 import { Button, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
 
+import { PHONE_ACTION } from '@/platform/phone-width'
+
 type Sender = { email: string; name?: string }
 
-const { senders, domains = [] } = defineProps<{ senders: Sender[]; domains?: string[] }>()
+const { senders, firstTime = false } = defineProps<{ senders: Sender[]; firstTime?: boolean }>()
 const emit = defineEmits<{
   allow: []
   allowOne: [email: string]
-  allowDomain: [domain: string]
   deny: []
 }>()
 
@@ -71,17 +82,11 @@ const nameOf = (sender: Sender) => sender.name || sender.email
 const emails = computed(() => senders.map((sender) => sender.email).join(', '))
 
 const moreAnswers = computed(() =>
-  [
-    senders.length > 1
-      ? senders.map((sender) => ({
-          label: __('Yes to {0} only', [nameOf(sender)]),
-          onClick: () => emit('allowOne', sender.email),
-        }))
-      : [],
-    domains.map((domain) => ({
-      label: __('Mark {0} as trusted', [domain.slice(1)]),
-      onClick: () => emit('allowDomain', domain),
-    })),
-  ].flatMap((options) => (options.length ? [{ group: '', options: options }] : [])),
+  senders.length > 1
+    ? senders.map((sender) => ({
+        label: __('Yes to {0} only', [nameOf(sender)]),
+        onClick: () => emit('allowOne', sender.email),
+      }))
+    : [],
 )
 </script>

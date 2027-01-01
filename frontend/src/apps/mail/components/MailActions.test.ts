@@ -46,7 +46,7 @@ vi.mock('frappe-ui', async () => {
 vi.mock('@/apps/mail/utils/unifiedFolders', () => ({}))
 vi.mock('vue-router', () => ({ useRoute: () => ({}), useRouter: () => ({}) }))
 vi.mock('@/api', () => ({ api: {}, client: {} }))
-vi.mock('@/apps/mail/composables/useScreener', () => ({ useScreener: () => ({}) }))
+vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => ({}) }))
 vi.mock('@/apps/mail/utils', () => ({ matchesScreenedValue: () => false }))
 vi.mock('@/apps/mail/utils/accountScope', () => ({
   injectAccountScope: () => ({
@@ -83,6 +83,7 @@ afterEach(() => {
 
 const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = mail) => {
   const onToggleAsSent = vi.fn()
+  const onTrustDomain = vi.fn()
   const root = document.createElement('div')
   app = createApp({
     render: () =>
@@ -95,11 +96,10 @@ const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = m
         reply: () => {},
         replyAll: () => {},
         forward: () => {},
-        reloadMails: () => {},
-        dropMail: () => () => {},
         thread,
         bodyView,
         onToggleAsSent,
+        onTrustDomain,
       }),
   })
   app.provide('$user', { data: {} })
@@ -107,7 +107,7 @@ const menuFor = (bodyView?: BodyView, thread: Mail[] = [mail], current: Mail = m
   const item = (label: string) =>
     [...root.querySelectorAll('button')].find((button) => button.textContent === label)
   const beside = (label: string) => root.querySelector(`button[aria-label="${label}"]`)
-  return { item, beside, onToggleAsSent }
+  return { item, beside, onToggleAsSent, onTrustDomain }
 }
 
 describe("a message's More menu in the dark theme", () => {
@@ -133,6 +133,16 @@ describe("a message's More menu in the dark theme", () => {
 })
 
 describe("a message's menu", () => {
+  it("trusts the sender's domain, unless anyone can have an address there", () => {
+    const { item, onTrustDomain } = menuFor()
+    item('Mark domain as trusted')!.click()
+    expect(onTrustDomain).toHaveBeenCalledExactlyOnceWith('@example.com')
+
+    app?.unmount()
+    const shared = fromPartial<Mail>({ ...mail, from_email: 'bob@gmail.com' })
+    expect(menuFor(undefined, [shared], shared).item('Mark domain as trusted')).toBeUndefined()
+  })
+
   it('offers no event: an event is made from a date in the message instead', () => {
     const { item } = menuFor(undefined)
     expect(item('Download message')).toBeDefined()

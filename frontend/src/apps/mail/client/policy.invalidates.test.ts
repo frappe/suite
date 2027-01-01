@@ -215,3 +215,9 @@ it('saving an address reads the signatures again, which list the addresses linke
     invalidates: expect.arrayContaining(['mail.signatures', 'mail.get_identities']),
   })
 })
+
+it('writing to someone asks again whether they are a first-time sender', () => {
+  expect(readAgainAfter('create_mail', 'messages.create')).toContain(
+    'mail.get_first_time_sender_mail',
+  )
+})

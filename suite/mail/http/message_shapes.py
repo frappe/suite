@@ -147,6 +147,7 @@ class OpenedConversation(TypedDict):
     subject: str | None
     acting: NotRequired[Acting | None]
     index: list[IndexEntry]
+    first_time: NotRequired[list[str]]
     messages: list[MessageContent]
 
 

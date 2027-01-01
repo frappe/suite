@@ -5723,6 +5723,7 @@
           "subject": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "acting": {"anyOf": [{"$ref": "#/$defs/Acting"}, {"type": "null"}]},
           "index": {"items": {"$ref": "#/$defs/IndexEntry"}, "type": "array"},
+          "first_time": {"items": {"type": "string"}, "type": "array"},
           "messages": {"items": {"$ref": "#/$defs/MessageContent"}, "type": "array"}
         },
         "required": ["thread_id", "subject", "index", "messages"],
@@ -5842,6 +5843,21 @@
         "type": "object"
       },
       "output": {"additionalProperties": {"$ref": "#/$defs/UnsubscribeOption"}, "type": "object"},
+      "errors": ["PermissionError", "ValidationError"]
+    },
+    {
+      "id": "get_first_time_sender_mail",
+      "kind": "query",
+      "publicName": "messages.fromFirstTimeSenders",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.get_first_time_sender_mail",
+      "envelope": "message",
+      "body": {
+        "properties": {"account": {"type": "string"}, "ids": {"items": {"type": "string"}, "type": "array"}},
+        "required": ["account", "ids"],
+        "type": "object"
+      },
+      "output": {"items": {"type": "string"}, "type": "array"},
       "errors": ["PermissionError", "ValidationError"]
     },
     {

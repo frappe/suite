@@ -2502,6 +2502,7 @@ export type OpenConversationOutput = {
   subject: string | null
   acting?: Acting | null
   index: Array<IndexEntry>
+  first_time?: Array<string>
   messages: Array<MessageContent>
 }
 
@@ -2547,6 +2548,10 @@ export type GetMimeMessageOutput = {
 export type GetUnsubscribeOptionsInput = { account: string; ids: Array<string> }
 
 export type GetUnsubscribeOptionsOutput = { [key: string]: UnsubscribeOption }
+
+export type GetFirstTimeSenderMailInput = { account: string; ids: Array<string> }
+
+export type GetFirstTimeSenderMailOutput = Array<string>
 
 export type UnsubscribeMailInput = { account: string; id: string }
 
@@ -4672,6 +4677,17 @@ export const api = {
       'messages.unsubscribeOptions',
       'POST',
       '/api/method/suite.mail.api.mail.get_unsubscribe_options',
+      { envelope: 'message' },
+    ),
+    fromFirstTimeSenders: query<
+      GetFirstTimeSenderMailInput,
+      GetFirstTimeSenderMailOutput,
+      'PermissionError' | 'ValidationError'
+    >(
+      'get_first_time_sender_mail',
+      'messages.fromFirstTimeSenders',
+      'POST',
+      '/api/method/suite.mail.api.mail.get_first_time_sender_mail',
       { envelope: 'message' },
     ),
     unsubscribe: mutation<

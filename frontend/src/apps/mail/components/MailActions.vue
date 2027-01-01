@@ -61,7 +61,7 @@ import { inject, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, type InputOf } from '@/api'
-import { useScreener } from '@/apps/mail/composables/useScreener'
+import { trustableDomains } from '@/apps/mail/composables/useScreener'
 import type { BodyView, ComposeMailData, Identity, Mail, ScreenedAddress } from '@/apps/mail/types'
 import {
   afterLanding,
@@ -90,8 +90,6 @@ const {
   reply,
   replyAll,
   forward,
-  reloadMails,
-  dropMail,
   thread,
   hideStar = false,
   bodyView,
@@ -105,8 +103,6 @@ const {
   reply: (mail: Mail) => void
   replyAll: (mail: Mail) => void
   forward: (mail: Mail) => void
-  reloadMails: (isUndo?: boolean) => void
-  dropMail: (mailId: string) => () => void
   thread: Mail[]
   hideStar?: boolean
   bodyView?: BodyView
@@ -119,6 +115,8 @@ const emit = defineEmits([
   'deleteMail',
   'print',
   'toggleAsSent',
+  'trustDomain',
+  'blockSender',
 ])
 const { isMobile } = useScreenSize()
 const route = useRoute()
@@ -130,7 +128,6 @@ const {
   screenedAddresses,
 } = injectAccountScope()
 const { setUndoAction, undo } = useUndo()
-const screener = useScreener()
 const { filterBySender } = useFilterBySender()
 const user = inject('$user')
 
@@ -261,7 +258,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       },
       {
         label: __('Block sender'),
-        onClick: () => handleBlockAddress(true),
+        onClick: () => emit('blockSender'),
         icon: 'lucide-ban',
         condition: () =>
           !(identities.value.data ?? []).some((i: Identity) => i.email === mail.from_email) &&
@@ -269,15 +266,15 @@ const moreActions = (mail: Mail): GroupedAction[] => [
       },
       {
         label: __('Unblock sender'),
-        onClick: () => handleBlockAddress(false),
+        onClick: () => unblockSender(),
         icon: 'lucide-lock-open',
         condition: () => isSenderBlocked(mail.from_email),
       },
       {
         label: __('Mark domain as trusted'),
-        onClick: () => trustDomain(),
+        onClick: () => emit('trustDomain', trustableDomain()),
         icon: 'lucide-shield-check',
-        condition: () => !mail.draft && !!mail.from_email && !isDomainTrusted(mail.from_email),
+        condition: () => !mail.draft && !!trustableDomain() && !isDomainTrusted(mail.from_email),
       },
     ],
   },
@@ -370,7 +367,7 @@ const handleMarkUnreadFromHere = () => {
     })
 }
 
-const senderDomain = (email: string) => `@${(email ?? '').trim().toLowerCase().split('@').pop()}`
+const trustableDomain = () => trustableDomains([mail.from_email?.trim() ?? ''])[0]
 const isDomainTrusted = (email: string) =>
   !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) =>
@@ -378,21 +375,6 @@ const isDomainTrusted = (email: string) =>
       a.email.trim().startsWith('@') &&
       matchesScreenedValue(email, a.email),
   )
-const trustDomain = () => {
-  const shown = raiseToast(__('Domain marked as trusted'))
-  client
-    .mutation(api.mail.screening.set, {
-      account: scopeAccountId.value,
-      emails: [senderDomain(mail.from_email)],
-      action: 'Accepted',
-    })
-    .catch((error) => {
-      toast.dismiss(shown)
-      raiseError(error)
-    })
-}
-const handleBlockAddress = (block: boolean) => (block ? blockSender() : unblockSender())
-
 const unblockSender = (isUndo = false) => {
   const forward = client.mutation(
     api.mail.screening.remove,
@@ -411,36 +393,5 @@ const unblockSender = (isUndo = false) => {
     }),
   )
   raiseOptimisticToast(forward, { onClick: __('Sender unblocked') }, undo)
-}
-
-const blockSender = () => {
-  const account = scopeAccountId.value
-  const from_emails = [mail.from_email]
-  const ids = mailCopyIds(mail)
-  const putBack = dropMail(mail.id)
-  const landed = client
-    .mutation(api.mail.screening.block, { account, from_emails, ids })
-    .then((blocked) => blocked.inbox)
-  void landed.catch((error) => {
-    putBack()
-    raiseError(error)
-  })
-  screener.raiseBlocked(
-    from_emails,
-    () => {
-      putBack()
-      const back = Promise.all([
-        client.mutation(
-          api.mail.screening.remove,
-          { account, emails: from_emails },
-          { silent: true },
-        ),
-        client.mutation(api.mail.messages.spam, { account, ids, spam: false }, { silent: true }),
-      ]).then(() => reloadMails(true))
-      raiseOptimisticToast(back, { onClick: __('Sender unblocked') })
-    },
-    landed,
-    account,
-  )
 }
 </script>

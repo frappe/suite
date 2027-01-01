@@ -17,17 +17,22 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function focusedOnOpen(options: Parameters<typeof confirm>[0]): Promise<string> {
+async function opened(options: Parameters<typeof confirm>[0]) {
   const host = document.createElement('div')
   document.body.append(host)
   const app = createApp({ render: () => h(FeedbackProvider) })
   app.mount(host)
   unmount = () => app.unmount()
-  void confirm(options)
+  const answer = confirm(options)
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
   await vi.waitFor(() =>
     expect(document.querySelector('[role="dialog"]')?.contains(document.activeElement)).toBe(true),
   )
+  return { answer }
+}
+
+async function focusedOnOpen(options: Parameters<typeof confirm>[0]): Promise<string> {
+  await opened(options)
   const focused = document.activeElement
   const label = focused?.textContent?.trim() ?? ''
   if (focused instanceof HTMLElement) focused.click()
@@ -48,5 +53,33 @@ describe('a confirm dialog', () => {
         destructive: true,
       }),
     ).toBe('Cancel')
+  })
+
+  it('opens with focus on Cancel when the action is risky', async () => {
+    expect(
+      await focusedOnOpen({ title: 'Open this site?', confirmLabel: 'Open anyway', caution: true }),
+    ).toBe('Cancel')
+  })
+
+  it("runs the choice in Cancel's place only when that is pressed, not when the dialog is closed", async () => {
+    const block = vi.fn()
+    const options = {
+      title: 'Open this site?',
+      insteadOfCancel: { label: 'Block sender', onClick: block },
+      caution: true,
+    }
+    const closed = await opened(options)
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    expect(await closed.answer).toBe(false)
+    expect(block).not.toHaveBeenCalled()
+    unmount?.()
+
+    const pressed = await opened(options)
+    expect(document.activeElement?.textContent?.trim()).toBe('Block sender')
+    if (document.activeElement instanceof HTMLElement) document.activeElement.click()
+    expect(await pressed.answer).toBe(false)
+    expect(block).toHaveBeenCalledOnce()
   })
 })
