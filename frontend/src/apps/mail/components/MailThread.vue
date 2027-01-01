@@ -340,7 +340,7 @@
                             v-if="
                               isMobile && !isCollapsed(mail) && mail.from_name && showsAddress(mail)
                             "
-                            class="text-ink-gray-5 leading-5"
+                            class="text-ink-gray-7 leading-5"
                             :email="mail.from_email"
                           />
                           <div
@@ -1626,7 +1626,9 @@ const trustHere = (email: string) =>
 const isTrustedHere = (email: string) =>
   [...trustedHere.value].some((value) => matchesScreenedValue(email, value))
 const isAccepted = (mail: Mail) => isTrustedHere(mail.from_email) || isScreenedIn(mail.from_email)
-const showsAddress = (mail: Mail) => !isAccepted(mail)
+const isNamedInBanner = (mail: Mail) =>
+  mail.name === screenerMail.value && screenedSenders.value.length === 1 && isWaiting(mail)
+const showsAddress = (mail: Mail) => !isAccepted(mail) && !isNamedInBanner(mail)
 const isBlocked = (mail: Mail) =>
   !imagesShownIn.value.has(mail.name) && !isTrustedHere(mail.from_email) && shouldBlockImages(mail)
 const hiddenImagesByMail = computed(() => {
