@@ -8,7 +8,7 @@ test.describe("Chat", () => {
 	}) => {
 		const meetingId = await createMeeting();
 		const guest = await createParticipant();
-		const message = `hello-${test.info().parallelIndex}`;
+		const messages = ["hello", "again"].map((text) => `${text}-${test.info().parallelIndex}`);
 
 		await joinHostAndGuest(
 			hostPage,
@@ -21,13 +21,18 @@ test.describe("Chat", () => {
 		const hostChatInput = hostPage.getByPlaceholder("Type a message");
 		await hostChatInput.click();
 		await expect(hostChatInput).toBeFocused();
-		await hostChatInput.fill(message);
-		await hostPage.getByRole("button", { name: "Send message" }).click();
+		for (const message of messages) {
+			await hostChatInput.fill(message);
+			await hostPage.getByRole("button", { name: "Send message" }).click();
+			await expect(hostChatInput).toHaveValue("");
+		}
 
 		await guest.page.getByRole("button", { name: "Show chat" }).click();
-		await expect(
-			guest.page.getByTestId("chat-panel").getByText(message, { exact: true }),
-		).toBeVisible();
+		for (const message of messages) {
+			await expect(
+				guest.page.getByTestId("chat-panel").getByText(message, { exact: true }),
+			).toBeVisible();
+		}
 	});
 
 	test("unread badge appears when chat is closed and clears when opened", async ({

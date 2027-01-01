@@ -216,6 +216,18 @@ describe('useChat', () => {
     expect(chatStore.chatMessages).toEqual([])
   })
 
+  it('sends each message under its own ID, so the server does not take it for a repeat', async () => {
+    const { chat, send } = setup(useChatStore(createPinia()))
+    send.mockResolvedValue({ success: true, timestamp: '2026-07-28T12:02:00.000Z' })
+
+    await chat.onSendChat('One')
+    await chat.onSendChat('Two')
+
+    const ids = send.mock.calls.map(([input]) => input.client_id)
+    expect(ids).toEqual([expect.any(String), expect.any(String)])
+    expect(new Set(ids).size).toBe(2)
+  })
+
   it('uses the server timestamp for locally sent messages', async () => {
     const chatStore = useChatStore(createPinia())
     const timestamp = '2026-07-28T12:02:00.000Z'
