@@ -399,6 +399,7 @@ def _reauthorize_original_destination(principals: Principals, binding: dict) -> 
         open=("$PUBLIC",),
         is_admin=principals.is_admin,
         is_system=principals.is_system,
+        home=principals.home,
     )
     require(parent, UPLOAD, own)
 

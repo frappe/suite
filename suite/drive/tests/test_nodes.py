@@ -36,8 +36,9 @@ from suite.drive._core.nodes import (
     update,
 )
 from suite.drive._core.principals import Principals
-from suite.drive._core.roles import COMMENT, EDIT, MANAGE, READ, UPLOAD
+from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 from suite.drive._core.roots import create_root
+from suite.drive.framework import principals_for
 from suite.drive.jobs import purge_trashed_nodes
 from suite.drive.tests.fixtures import ensure_rootless_user, skip_if_shared_root_exists
 from suite.drive.tests.test_content import registered as registered_content
@@ -342,52 +343,56 @@ class TestNodeLifecycle(IntegrationTestCase):
             frappe.db.get_value("Drive Grant", {"node": source, "principal": USER}, "role"), EDIT
         )
 
-    def test_a_mover_keeps_manage_on_their_own_file_where_they_can_only_upload(self):
+    def test_moving_into_another_drive_leaves_the_mover_the_access_that_drive_gives(self):
         source = create_folder(self.admin, self.root.name, "Source")
         destination = create_folder(self.admin, self.other_root.name, "Destination")
-        frappe.get_doc(
-            {"doctype": "Drive Grant", "node": self.other_root.name, "principal": USER, "role": UPLOAD}
-        ).insert(ignore_permissions=True)
-        user = Principals(USER, (USER,), ("$PUBLIC",))
+        grant(self.other_root.name, USER, UPLOAD, self.admin)
+        user = principals_for(USER)
 
         update(user, source, parent_node=destination)
 
-        self.assertEqual(
-            effective_role(frappe.db.get_value("Drive Node", source, "*", as_dict=True), user), MANAGE
-        )
+        moved = frappe.db.get_value("Drive Node", source, "*", as_dict=True)
+        self.assertEqual(effective_role(moved, user), UPLOAD)
+        self.assertEqual(effective_role(moved, principals_for(OTHER)), MANAGE)
+        self.assertFalse(frappe.db.exists("Drive Grant", {"node": source}))
 
-    def test_a_move_preview_names_who_gains_access_and_the_movers_role_after(self):
+    def test_a_move_preview_names_whose_access_changes(self):
         from suite.drive.http import routes
 
-        document = create_folder(self.admin, self.root.name, "Roadmap")
+        plans = create_folder(self.admin, self.root.name, "Plans")
+        document = create_folder(self.admin, plans, "Roadmap")
         team = create_folder(self.admin, self.other_root.name, "Team")
         for node, principal, role in (
+            (document, OTHER, READ),
+            (plans, "$PUBLIC", READ),
             (self.other_root.name, USER, UPLOAD),
             (self.other_root.name, "$GENERAL", COMMENT),
-            (team, LINK_A, READ),
+            (team, "$LINK", COMMENT),
         ):
-            frappe.get_doc(
-                {"doctype": "Drive Grant", "node": node, "principal": principal, "role": role}
-            ).insert(ignore_permissions=True)
+            grant(node, principal, role, self.admin)
 
         frappe.set_user(USER)
         preview = routes.node_move_preview(node=document, parent_node=team)
-        nowhere_new = routes.node_move_preview(node=document, parent_node=self.root.name)
+        nowhere_new = routes.node_move_preview(
+            node=document, parent_node=create_folder(self.admin, plans, "Next")
+        )
 
         self.assertEqual(
-            [(gain["principal"], gain["role"]) for gain in preview["gains"]],
-            [("$GENERAL", COMMENT), ("$LINK", READ), (OTHER, MANAGE)],
+            preview["gains"],
+            [
+                {"principal": "$GENERAL", "role_before": READ, "role_after": COMMENT},
+                {"principal": "$LINK", "role_before": READ, "role_after": COMMENT},
+            ],
         )
-        self.assertEqual(preview["gains"][2]["person"]["id"], OTHER)
-        self.assertEqual((preview["role_now"], preview["role_after"]), (MANAGE, MANAGE))
-        self.assertEqual(nowhere_new["gains"], [])
-
-        frappe.set_user("Administrator")
-        user = Principals(USER, (USER,), ("$PUBLIC",))
-        update(user, document, parent_node=team)
-        moved = frappe.db.get_value("Drive Node", document, "*", as_dict=True)
-        self.assertEqual(effective_role(moved, user), preview["role_after"])
-        self.assertEqual(effective_role(moved, Principals(OTHER, (OTHER,), ("$PUBLIC",))), MANAGE)
+        self.assertEqual(
+            preview["losses"], [{"principal": "$PUBLIC", "role_before": READ, "role_after": NONE}]
+        )
+        self.assertEqual(preview["new_owner"]["id"], OTHER)
+        self.assertEqual(
+            preview["mover"], {"role_before": MANAGE, "role_after": UPLOAD, "gains": False, "loses": True}
+        )
+        self.assertEqual((nowhere_new["gains"], nowhere_new["losses"]), ([], []))
+        self.assertIsNone(nowhere_new["new_owner"])
 
     def test_a_move_preview_is_refused_to_a_caller_who_cannot_upload_there(self):
         from suite.drive.http import routes

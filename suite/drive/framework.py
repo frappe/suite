@@ -27,6 +27,7 @@ from suite.drive._core.access import SITE_TIER, check, own_tier
 from suite.drive._core.errors import DriveConflict, DriveForbidden, DriveNotFound
 from suite.drive._core.principals import Agent, Principals, parse_link_header
 from suite.drive._core.roles import DEFAULT_PTYPE_ROLE, EDIT, PTYPE_ROLE, READ
+from suite.drive._core.roots import personal_root_for
 from suite.suite_core.utils import public_links_allowed
 from suite.utils.user import is_suite_guest
 
@@ -187,6 +188,7 @@ def principals_for(user: str | None = None) -> Principals:
         )
 
     groups = tuple(f"$GROUP:{group}" for group in _user_groups(user))
+    home = personal_root_for(user)
     if is_suite_guest(user):
         return Principals(
             user=user,
@@ -194,9 +196,7 @@ def principals_for(user: str | None = None) -> Principals:
             open=open_principals,
             link_tickets=tickets,
             is_guest=True,
-            home=frappe.db.get_value(
-                "Drive Root", {"kind": "Personal", "user": user, "state": "Active"}, "node"
-            ),
+            home=home,
         )
     return Principals(
         user=user,
@@ -205,6 +205,7 @@ def principals_for(user: str | None = None) -> Principals:
         is_admin=is_drive_admin(user),
         link_tickets=tickets,
         is_system=user == "Administrator",
+        home=home,
     )
 
 
@@ -657,7 +658,8 @@ def _list_predicate(node_column: str, user: str | None) -> str:
     """Return the §5 Read predicate for one node column.
 
     Drive's own account holds every right, so the filter disappears. Anyone
-    else, a Suite Admin included, reads what their grants give. Every grant
+    else, a Suite Admin included, reads everything in their own Personal root
+    and what their grants give elsewhere. Every grant
     gives at least Read, so this asks only whether a deny leaves one standing
     (`Acc`): the deepest own grant answers that, a deny there wins unless
     only `$GENERAL` denies and an open grant is nearer, and an open grant can
@@ -679,12 +681,17 @@ def _list_predicate(node_column: str, user: str | None) -> str:
     named = named_role(principals)
     own_depth = _nearest_depth("drive_own", principals.own, skip_locked=False)
     other_depth = _nearest_depth("drive_open", open_principals, skip_locked=True)
+    granted = (
+        f"(COALESCE({own}, -1) <> 0 OR (COALESCE({named}, -1) <> 0 AND {other_depth} > {own_depth})) "
+        f"AND ({own} >= {READ} OR {other} >= {READ})"
+    )
+    if principals.home:
+        granted = f"(`drive_node`.`root` = {frappe.db.escape(principals.home)} OR ({granted}))"
     return (
         "EXISTS (SELECT 1 FROM `tabDrive Node` `drive_node` "
         f"WHERE `drive_node`.`name` = {node_column} "
         "AND `drive_node`.`kind` = 'document' AND `drive_node`.`state` = 'Active' "
-        f"AND (COALESCE({own}, -1) <> 0 OR (COALESCE({named}, -1) <> 0 AND {other_depth} > {own_depth})) "
-        f"AND ({own} >= {READ} OR {other} >= {READ}))"
+        f"AND {granted})"
     )
 
 

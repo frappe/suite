@@ -181,12 +181,12 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         pair names which of their own folders were taken away from them.
         """
         read_only = folder_node(OWNER, self.base, "ReadOnly")
-        restrict_owner(read_only, READ)
+        restrict_owner(self, read_only, READ)
         with self.assertRaises(DriveForbidden):
             self._mkcol(f"/dav/{self.base_name}/ReadOnly/Intruder")
 
         hidden = folder_node(OWNER, self.base, "Hidden")
-        restrict_owner(hidden, NONE)
+        restrict_owner(self, hidden, NONE)
         with self.assertRaises(Conflict) as unreadable:
             self._mkcol(f"/dav/{self.base_name}/Hidden/Intruder")
         with self.assertRaises(Conflict) as absent:
@@ -210,7 +210,7 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         root. Below READ the answer is 404 (§12.1), taken or not.
         """
         hidden = folder_node(OWNER, self.base, "Concealed")
-        restrict_owner(hidden, NONE)
+        restrict_owner(self, hidden, NONE)
 
         with self.assertRaises(DriveNotFound):
             self._mkcol(f"/dav/{self.base_name}/Concealed")
@@ -289,7 +289,7 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
     def test_delete_requires_edit_on_the_node(self):
         """§12.1: DELETE takes EDIT, so READ alone is 403 and the node stays."""
         protected = file_node(OWNER, self.base, "keep.txt", b"safe")
-        restrict_owner(protected.name, READ)
+        restrict_owner(self, protected.name, READ)
 
         with self.assertRaises(DriveForbidden):
             self._delete(f"/dav/{self.base_name}/keep.txt")
@@ -303,7 +303,7 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         own not-found, which `errors.map_exception` turns into 404.
         """
         secret = file_node(OWNER, self.base, "hidden.txt", b"nope")
-        restrict_owner(secret.name, NONE)
+        restrict_owner(self, secret.name, NONE)
 
         path = f"/dav/{self.base_name}/hidden.txt"
         with self.assertRaises(DriveNotFound):

@@ -52,6 +52,7 @@ export function useTrashActions(root: () => string | null) {
         () => import('./RestoreDestinationDialog.vue'),
         {
           root: rootId,
+          nodes: homeless.map((failure) => failure.node),
           titles: items.flatMap((item) =>
             homeless.some((failure) => failure.node === item.node) ? [item.title] : [],
           ),

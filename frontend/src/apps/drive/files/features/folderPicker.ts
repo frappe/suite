@@ -3,6 +3,7 @@ import type { NodeMovePreviewOutput } from '@/apps/drive/client/generated'
 import { groupName, principalKind } from '@/apps/drive/client/grants'
 import { DRIVE_ROLES, type DriveNode, type DriveRoots } from '@/apps/drive/client/types'
 import { translate as __ } from '@/platform/translation'
+import { isRefusal } from '@/platform/transport'
 
 import { organizationLabel } from './share/shareModel'
 
@@ -65,55 +66,108 @@ export function destination(
   return { status: 'allowed' }
 }
 
-export interface MoveAccessGain {
+type AccessChange = NodeMovePreviewOutput['gains'][number]
+
+export interface MoveAccessRow {
   principal: string
   label: string
   role: number
-  person?: NodeMovePreviewOutput['gains'][number]['person']
+  sameRole: boolean
+  person?: AccessChange['person']
 }
 
 export interface MoveAccessChange {
-  gains: MoveAccessGain[]
-  ownRoleAfter: number | null
+  gains: MoveAccessRow[]
+  losses: MoveAccessRow[]
+  own: { role: number; sameRole: boolean; loses: boolean } | null
+  newOwner: NodeMovePreviewOutput['new_owner']
+  changesClosedItems: boolean
 }
 
 function moveAccessChange(
   previews: readonly NodeMovePreviewOutput[],
   workspace: string,
 ): MoveAccessChange | null {
-  const gains = new Map<string, MoveAccessGain>()
-  for (const { principal, role, person } of previews.flatMap((preview) => preview.gains)) {
-    const known = gains.get(principal)
-    if (known && known.role >= role) continue
-    gains.set(principal, {
-      principal,
-      role,
-      person,
-      label: person?.full_name ?? gainLabel(principal, workspace),
-    })
-  }
-  const dropped = previews.filter((preview) => preview.role_after < preview.role_now)
-  const ownRoleAfter = dropped.length
-    ? Math.min(...dropped.map((preview) => preview.role_after))
-    : null
-  if (!gains.size && ownRoleAfter === null) return null
-  return { gains: [...gains.values()].sort((a, b) => b.role - a.role), ownRoleAfter }
+  const gains = accessRows(
+    previews.flatMap((preview) => preview.gains),
+    workspace,
+    (role, known) => role > known,
+  )
+  const losses = accessRows(
+    previews.flatMap((preview) => preview.losses),
+    workspace,
+    (role, known) => role < known,
+  )
+  const own = ownChange(previews.map((preview) => preview.mover))
+  const newOwner = previews.find((preview) => preview.new_owner)?.new_owner ?? null
+  const changesClosedItems = previews.some((preview) => preview.changes_closed_items)
+  if (!gains.length && !losses.length && !own && !newOwner && !changesClosedItems) return null
+  return { gains, losses, own, newOwner, changesClosedItems }
 }
 
+function accessRows(
+  changes: readonly AccessChange[],
+  workspace: string,
+  outranks: (role: number, known: number) => boolean,
+): MoveAccessRow[] {
+  const rows = new Map<string, MoveAccessRow>()
+  for (const { principal, role_before, role_after, person } of changes) {
+    const known = rows.get(principal)
+    if (known && !outranks(role_after, known.role)) continue
+    rows.set(principal, {
+      principal,
+      role: role_after,
+      sameRole: role_after === role_before,
+      person,
+      label: person?.full_name ?? principalName(principal, workspace),
+    })
+  }
+  return [...rows.values()].sort((a, b) => b.role - a.role)
+}
+
+function ownChange(movers: readonly NodeMovePreviewOutput['mover'][]): MoveAccessChange['own'] {
+  const lost = movers.filter((mover) => mover.loses).sort((a, b) => a.role_after - b.role_after)
+  const gained = movers.filter((mover) => mover.gains).sort((a, b) => b.role_after - a.role_after)
+  const shown = lost[0] ?? gained[0]
+  if (!shown) return null
+  return {
+    role: shown.role_after,
+    sameRole: shown.role_after === shown.role_before,
+    loses: shown.loses,
+  }
+}
+
+/**
+ * Whether the mover keeps the access that moving the items back takes.
+ * @param change what the move changes, or null when it changes nothing
+ */
+export function canMoveBack(change: MoveAccessChange | null): boolean {
+  return !change?.own?.loses && !change?.newOwner
+}
+
+/**
+ * Refused items are left out, because the move itself reports them.
+ * @returns What the move changes, or null when it changes nothing.
+ * @throws When every item is refused, or a check fails for another reason.
+ */
 export async function previewMoveAccess(
   items: readonly Pick<DriveNode, 'name'>[],
   folder: string,
   workspace: string,
 ): Promise<MoveAccessChange | null> {
-  const previews = await Promise.all(
+  const checks = await Promise.allSettled(
     items.map((item) =>
       client.query(api.drive.nodes.previewMove, { node: item.name, parent_node: folder }),
     ),
   )
+  const previews = checks.flatMap((check) => (check.status === 'fulfilled' ? [check.value] : []))
+  const failures = checks.flatMap((check) => (check.status === 'rejected' ? [check.reason] : []))
+  const failure = previews.length ? failures.find((cause) => !isRefusal(cause)) : failures[0]
+  if (failure) throw failure
   return moveAccessChange(previews, workspace)
 }
 
-function gainLabel(principal: string, workspace: string): string {
+function principalName(principal: string, workspace: string): string {
   switch (principalKind(principal)) {
     case 'group':
       return __('People in {0}', [groupName(principal)])

@@ -62,13 +62,24 @@
       "required": ["node", "type", "message"],
       "type": "object"
     },
-    "AccessGainShape": {
+    "AccessChangeShape": {
       "properties": {
         "principal": {"type": "string"},
-        "role": {"type": "integer"},
+        "role_before": {"type": "integer"},
+        "role_after": {"type": "integer"},
         "person": {"$ref": "#/$defs/Person"}
       },
-      "required": ["principal", "role"],
+      "required": ["principal", "role_before", "role_after"],
+      "type": "object"
+    },
+    "MoverAccessShape": {
+      "properties": {
+        "role_before": {"type": "integer"},
+        "role_after": {"type": "integer"},
+        "gains": {"type": "boolean"},
+        "loses": {"type": "boolean"}
+      },
+      "required": ["role_before", "role_after", "gains", "loses"],
       "type": "object"
     },
     "NodeShape": {
@@ -1242,11 +1253,13 @@
       },
       "output": {
         "properties": {
-          "gains": {"items": {"$ref": "#/$defs/AccessGainShape"}, "type": "array"},
-          "role_now": {"type": "integer"},
-          "role_after": {"type": "integer"}
+          "gains": {"items": {"$ref": "#/$defs/AccessChangeShape"}, "type": "array"},
+          "losses": {"items": {"$ref": "#/$defs/AccessChangeShape"}, "type": "array"},
+          "mover": {"$ref": "#/$defs/MoverAccessShape"},
+          "new_owner": {"anyOf": [{"$ref": "#/$defs/Person"}, {"type": "null"}]},
+          "changes_closed_items": {"type": "boolean"}
         },
-        "required": ["gains", "role_now", "role_after"],
+        "required": ["gains", "losses", "mover", "new_owner", "changes_closed_items"],
         "type": "object"
       },
       "errors": ["DriveNotFound", "DriveLocked", "DriveLinkExpired", "DriveForbidden"]

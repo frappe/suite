@@ -2,6 +2,7 @@
   <FolderPicker
     v-model:open="open"
     mode="restore"
+    :items="items"
     :root="root"
     :description="description"
     @choose="choose"
@@ -15,9 +16,12 @@ import { translate as __ } from '@/platform/translation'
 
 import FolderPicker from '../FolderPicker.vue'
 
-const props = defineProps<{ root: string; titles: readonly string[] }>()
+const props = defineProps<{ root: string; nodes: readonly string[]; titles: readonly string[] }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ choose: [parent: string] }>()
+const items = computed(() =>
+  props.nodes.map((name) => ({ name, parent_node: null, root: props.root })),
+)
 const description = computed(() => {
   const [only] = props.titles
   return props.titles.length === 1 && only

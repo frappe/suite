@@ -12,12 +12,15 @@ import {
   hasFolderToPick,
   itemsRoot,
   previewMoveAccess,
+  type MoveAccessRow,
   type PickedItem,
   type PickerMode,
 } from './folderPicker'
 import FolderPicker from './FolderPicker.vue'
 
+const toasts = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('frappe-ui', async () => ({
+  toast: toasts,
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Avatar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Breadcrumbs')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
@@ -29,6 +32,18 @@ vi.mock('frappe-ui', async () => ({
 }))
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
+
+const movePreview = vi.hoisted(
+  () =>
+    (answer: Partial<NodeMovePreviewOutput>): NodeMovePreviewOutput => ({
+      gains: [],
+      losses: [],
+      mover: { role_before: 50, role_after: 50, gains: false, loses: false },
+      new_owner: null,
+      changes_closed_items: false,
+      ...answer,
+    }),
+)
 
 const net = vi.hoisted(() => {
   const folder = (
@@ -169,14 +184,11 @@ const net = vi.hoisted(() => {
   const previews = new Map<string, NodeMovePreviewOutput>([
     [
       'archive',
-      {
-        gains: [{ principal: '$GROUP:Design', role: 50 }],
-        role_now: 50,
-        role_after: 50,
-      },
+      movePreview({ gains: [{ principal: '$GROUP:Design', role_before: 0, role_after: 50 }] }),
     ],
-    ['projects', { gains: [], role_now: 50, role_after: 50 }],
+    ['projects', movePreview({})],
   ])
+  const refusals = new Set<string>()
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(status === 200 ? { data } : data), { status })
   const created: Array<{ kind: string; parent_node: string; title: string }> = []
@@ -197,7 +209,7 @@ const net = vi.hoisted(() => {
         { name: parent.name, title: parent.title, kind: 'folder', role: 50 },
       ]
       nodes.set(name, folder(name, input.title, parent.name, crumbs))
-      previews.set(name, { gains: [], role_now: 50, role_after: 50 })
+      previews.set(name, movePreview({}))
       return json(nodes.get(name))
     }
     if (path === 'roots') return json(roots.current)
@@ -205,6 +217,12 @@ const net = vi.hoisted(() => {
     const moving = path.match(/^nodes\/([^/]+)\/move-preview$/)?.[1]
     const preview =
       moving && into ? (previews.get(`${moving}>${into}`) ?? previews.get(into)) : undefined
+    if (moving === 'offline') return json({ errors: [{ type: 'ServerError', message: '' }] }, 500)
+    if (moving && into && (refusals.has(into) || refusals.has(moving)))
+      return json(
+        { errors: [{ type: 'DriveForbidden', message: 'This move would change who has access' }] },
+        403,
+      )
     if (preview) return json(preview)
     if (path === 'views/recents') return json({ rows: recentRows, next_cursor: null })
     if (path === 'views/search') {
@@ -234,7 +252,7 @@ const net = vi.hoisted(() => {
       })
     return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
   }
-  return { nodes, previews, created, paging, searches, roots }
+  return { nodes, previews, refusals, created, paging, searches, roots }
 })
 
 const report = { name: 'report', parent_node: 'root', root: 'root' }
@@ -573,12 +591,12 @@ describe('Moving into a folder that widens access', () => {
     cleanup?.()
   })
 
-  function moveInto(onChoose: (node: string) => void) {
+  function moveInto(onChoose: (node: string) => void, mode: PickerMode = 'move') {
     const root = document.createElement('div')
     document.body.appendChild(root)
     const report: PickedItem = { name: 'report', parent_node: 'mine', root: 'mine' }
     const app = createApp({
-      setup: () => () => h(FolderPicker, { open: true, mode: 'move', items: [report], onChoose }),
+      setup: () => () => h(FolderPicker, { open: true, mode, items: [report], onChoose }),
     })
     app.mount(root)
     cleanup = () => {
@@ -587,7 +605,9 @@ describe('Moving into a folder that widens access', () => {
     }
   }
 
-  async function pressMoveHere(folder: string) {
+  const pressMoveHere = (folder: string) => pressChoose(folder, 'Move here')
+
+  async function pressChoose(folder: string, action: string) {
     const row = await vi.waitFor(() => {
       const found = [...document.querySelectorAll('li button')].find(
         (candidate) => candidate.textContent?.trim() === folder,
@@ -598,9 +618,9 @@ describe('Moving into a folder that widens access', () => {
     row.click()
     const button = await vi.waitFor(() => {
       const found = [...document.querySelectorAll('button')].find(
-        (candidate) => candidate.textContent?.trim() === 'Move here' && !candidate.disabled,
+        (candidate) => candidate.textContent?.trim() === action && !candidate.disabled,
       )
-      if (!found) throw new Error('Move here is not ready')
+      if (!found) throw new Error(`${action} is not ready`)
       return found
     })
     button.click()
@@ -616,7 +636,7 @@ describe('Moving into a folder that widens access', () => {
 
   function confirmation() {
     const found = [...document.querySelectorAll('[role="dialog"]')].find((dialog) =>
-      dialog.textContent?.includes('More people will get access'),
+      /(Move|Restore) to “/.test(dialog.textContent ?? ''),
     )
     if (!found) throw new Error('The confirmation is not open')
     return found
@@ -634,6 +654,7 @@ describe('Moving into a folder that widens access', () => {
     })
     expect(row.textContent).toContain('People in Design')
     expect(row.textContent).toContain('Can manage')
+    expect(confirmation().textContent).toContain('Move to “Archive”?')
     pressInConfirmation('Cancel')
     await Promise.resolve()
     expect(chosen).not.toHaveBeenCalled()
@@ -646,7 +667,95 @@ describe('Moving into a folder that widens access', () => {
 
     await vi.waitFor(() => confirmation())
     pressInConfirmation('Move')
-    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('archive', 'Archive'))
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('archive', 'Archive', true))
+  })
+
+  it('asks before restoring too, and shows why a folder is refused', async () => {
+    const chosen = vi.fn()
+    moveInto(chosen, 'restore')
+    await pressChoose('Archive', 'Restore here')
+    await vi.waitFor(() => confirmation())
+    pressInConfirmation('Restore')
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('archive', 'Archive', true))
+    cleanup?.()
+
+    net.refusals.add('projects')
+    const refused = vi.fn()
+    moveInto(refused)
+    await pressMoveHere('Projects')
+    await vi.waitFor(() =>
+      expect(toasts.error).toHaveBeenCalledWith('This move would change who has access'),
+    )
+    expect(refused).not.toHaveBeenCalled()
+    net.refusals.clear()
+  })
+
+  it('says a move cannot be undone when the mover loses access or the item gets a new owner', async () => {
+    const lost = { role_before: 50, role_after: 40, gains: false, loses: true }
+    const owner = {
+      id: 'theo@example.com',
+      full_name: 'Theo Park',
+      user_image: null,
+      email: null,
+      is_guest: false,
+    }
+    const kept = net.previews.get('projects')!
+    for (const [answer, shown] of [
+      [{ mover: lost }, 'YouCan edit'],
+      [{ new_owner: owner }, 'Theo ParkOwner'],
+    ] as const) {
+      net.previews.set('projects', movePreview(answer))
+      const chosen = vi.fn()
+      moveInto(chosen)
+      await pressMoveHere('Projects')
+      await vi.waitFor(() => confirmation())
+      expect(confirmation().querySelector('ul')?.textContent?.replace(/\s+/g, '')).toContain(
+        shown.replace(/\s+/g, ''),
+      )
+      pressInConfirmation('Move')
+      await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('projects', 'Projects', false))
+      cleanup?.()
+    }
+    net.previews.set('projects', kept)
+  })
+
+  it('lists people who lose access, and says when it differs between the moved items', async () => {
+    const kept = net.previews.get('projects')!
+    const cat = { principal: '$GROUP:Cat', role_before: 10, role_after: 0 }
+    const bob = { principal: '$GROUP:Bob', role_before: 20, role_after: 40 }
+    net.previews.set(
+      'projects',
+      movePreview({ gains: [bob], losses: [cat, { ...bob, role_before: 50 }] }),
+    )
+    moveInto(vi.fn())
+    await pressMoveHere('Projects')
+    await vi.waitFor(() => confirmation())
+    const rows = [...confirmation().querySelectorAll('li')].map((row) => row.textContent)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatch(/People in Bob.*Varies by item/s)
+    expect(rows[1]).toMatch(/People in Cat.*No access/s)
+    net.previews.set('projects', kept)
+  })
+
+  it('shows two rows, groups first, and the rest on request', async () => {
+    const kept = net.previews.get('projects')!
+    const gains = ['bob', 'dan', 'eve', '$GROUP:Design'].map((principal) => ({
+      principal,
+      role_before: 0,
+      role_after: 40,
+    }))
+    const losses = [{ principal: 'cat', role_before: 10, role_after: 0 }]
+    net.previews.set('projects', movePreview({ gains, losses }))
+    moveInto(vi.fn())
+    await pressMoveHere('Projects')
+    await vi.waitFor(() => confirmation())
+    const names = () =>
+      [...confirmation().querySelectorAll('li span[title]')].map((name) => name.textContent?.trim())
+    expect(names()).toEqual(['People in Design', 'bob'])
+    pressInConfirmation('See 3 more')
+    await nextTick()
+    expect(names()).toEqual(['People in Design', 'bob', 'dan', 'eve', 'cat'])
+    net.previews.set('projects', kept)
   })
 
   it('moves without asking when nobody gains access', async () => {
@@ -654,8 +763,8 @@ describe('Moving into a folder that widens access', () => {
     moveInto(chosen)
     await pressMoveHere('Projects')
 
-    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('projects', 'Projects'))
-    expect(document.body.textContent).not.toContain('More people will get access')
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('projects', 'Projects', true))
+    expect(document.body.textContent).not.toContain('Access after moving')
   })
 })
 
@@ -676,70 +785,96 @@ describe('move access change', () => {
     return previewMoveAccess(items, 'target', workspace)
   }
 
-  it('lists each principal once with the most it gains, strongest first, and never shows a link token', async () => {
+  it('lists each principal once with the most it gains or loses, and never shows a link token', async () => {
     const change = await moveAccessChange(
       [
-        { gains: [{ principal: '$LINK', role: 10 }], role_now: 50, role_after: 50 },
-        {
+        movePreview({
+          gains: [{ principal: '$LINK', role_before: 0, role_after: 10 }],
+          losses: [{ principal: '$GROUP:Design', role_before: 40, role_after: 20 }],
+        }),
+        movePreview({
           gains: [
-            { principal: person.id, role: 20, person },
-            { principal: '$LINK', role: 40 },
+            { principal: person.id, role_before: 20, role_after: 20, person },
+            { principal: '$LINK', role_before: 0, role_after: 40 },
           ],
-          role_now: 50,
-          role_after: 50,
-        },
+          losses: [{ principal: '$GROUP:Design', role_before: 40, role_after: 0 }],
+        }),
       ],
       '',
     )
-    expect(change?.gains.map(({ label, role }) => [label, role])).toEqual([
-      ['Anyone with a share link', 40],
-      ['Theo Park', 20],
+    const shown = (rows: MoveAccessRow[] = []) =>
+      rows.map(({ label, role, sameRole }) => [label, role, sameRole])
+    expect(shown(change?.gains)).toEqual([
+      ['Anyone with a share link', 40, false],
+      ['Theo Park', 20, true],
     ])
-    expect(change?.ownRoleAfter).toBeNull()
+    expect(shown(change?.losses)).toEqual([['People in Design', 0, false]])
+    expect(change?.own).toBeNull()
   })
 
   it('names org and public access as the share dialog does', async () => {
-    const change = await moveAccessChange(
-      [
-        {
-          gains: [
-            { principal: '$PUBLIC', role: 10 },
-            { principal: '$GENERAL', role: 20 },
-          ],
-          role_now: 50,
-          role_after: 50,
-        },
-      ],
-      '',
-    )
-    expect(change?.gains.map(({ label }) => label)).toEqual([
+    const gains = [
+      { principal: '$PUBLIC', role_before: 0, role_after: 10 },
+      { principal: '$GENERAL', role_before: 0, role_after: 20 },
+    ]
+    const unnamed = await moveAccessChange([movePreview({ gains })], '')
+    expect(unnamed?.gains.map(({ label }) => label)).toEqual([
       'Everyone in your organization',
+      'Public on the web',
+    ])
+    const named = await moveAccessChange([movePreview({ gains })], 'Northwind')
+    expect(named?.gains.map(({ label }) => label)).toEqual([
+      'Everyone at Northwind',
       'Public on the web',
     ])
   })
 
-  it('names org access after the workspace it is given', async () => {
-    const change = await moveAccessChange(
-      [{ gains: [{ principal: '$GENERAL', role: 20 }], role_now: 50, role_after: 50 }],
-      'Northwind',
+  it("reports the mover's own change, the lowest role first", async () => {
+    const mover = (role_before: number, role_after: number) =>
+      movePreview({
+        mover: {
+          role_before,
+          role_after,
+          gains: role_after > role_before,
+          loses: role_after < role_before,
+        },
+      })
+    const dropped = await moveAccessChange([mover(20, 50), mover(50, 40), mover(50, 20)], '')
+    expect(dropped?.own).toEqual({ role: 20, sameRole: false, loses: true })
+    const raised = await moveAccessChange([mover(20, 40), mover(50, 50)], '')
+    expect(raised?.own).toEqual({ role: 40, sameRole: false, loses: false })
+  })
+
+  it('is null only when the move changes nothing', async () => {
+    expect(await moveAccessChange([movePreview({})], '')).toBeNull()
+    expect(await moveAccessChange([movePreview({ new_owner: person })], '')).toMatchObject({
+      newOwner: person,
+    })
+    expect(await moveAccessChange([movePreview({ changes_closed_items: true })], '')).toMatchObject(
+      { changesClosedItems: true },
     )
-    expect(change?.gains.map(({ label }) => label)).toEqual(['Everyone at Northwind'])
+  })
+})
+
+describe('previewing several items', () => {
+  const preview = (...names: string[]) =>
+    previewMoveAccess(
+      names.map((name) => ({ name })),
+      'archive',
+      '',
+    )
+  afterEach(() => net.refusals.clear())
+
+  it('leaves out a refused item, so the move can go on with the rest and report it', async () => {
+    net.refusals.add('theirs')
+    const change = await preview('theirs', 'mine')
+    expect(change?.gains.map(({ label }) => label)).toContain('People in Design')
   })
 
-  it("reports the mover's lowest role when it drops, even when nobody gains", async () => {
-    expect(
-      await moveAccessChange(
-        [
-          { gains: [], role_now: 50, role_after: 40 },
-          { gains: [], role_now: 50, role_after: 20 },
-        ],
-        '',
-      ),
-    ).toEqual({ gains: [], ownRoleAfter: 20 })
-  })
-
-  it("is null when the move changes nobody's access", async () => {
-    expect(await moveAccessChange([{ gains: [], role_now: 40, role_after: 40 }], '')).toBeNull()
+  it('fails when every item is refused, or when a check fails for another reason', async () => {
+    net.refusals.add('theirs')
+    await expect(preview('theirs')).rejects.toThrow('This move would change who has access')
+    await expect(preview('mine', 'offline')).rejects.toThrow()
   })
 })
 
@@ -791,6 +926,6 @@ describe('New folder in the picker', () => {
     expect(net.created).toEqual([{ kind: 'folder', parent_node: 'launch', title: 'Drafts' }])
     expect(document.body.textContent).toContain('No folders inside')
     moveHere.click()
-    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('new-1', 'Drafts'))
+    await vi.waitFor(() => expect(chosen).toHaveBeenCalledWith('new-1', 'Drafts', true))
   })
 })

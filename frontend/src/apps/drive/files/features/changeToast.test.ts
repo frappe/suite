@@ -202,6 +202,13 @@ describe('Move toast with Undo', () => {
     })
   })
 
+  it('offers no Undo for a move that cannot be undone', () => {
+    announceMove(moved({ 'Report.pdf': 'projects' }), 'Marketing', false)
+    expect(feedback.toasts).toHaveLength(1)
+    expect(feedback.toasts[0]!.action).toBeUndefined()
+    expect(undoLatest()).toBe(false)
+  })
+
   it('puts several items back in their own folders, and Undo runs only once', async () => {
     announceMove(moved({ a: 'projects', b: 'projects', c: 'archive' }), 'Marketing')
     expect(feedback.toasts[0]!.message).toBe('Moved 3 items to <b>Marketing</b>')

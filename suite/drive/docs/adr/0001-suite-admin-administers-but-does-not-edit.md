@@ -74,7 +74,7 @@ The offboarding, storage, and WebDAV operations were already gated on
   expired-trash purge run as that account. It is the site's system account, not
   a member of the team. The offboarding transfer runs with this authority after
   its admin check, and records the admin as the actor.
-- Admins now get the creator grant and the mover grant like other users. The
+- Admins now get the creator grant like other users. The
   patch `grant_admin_creators_edit` adds the Edit grant for nodes that current
   admins created without a link, when the parent gives them less than Edit. It
   does not add grants for moves that admins made in the past.

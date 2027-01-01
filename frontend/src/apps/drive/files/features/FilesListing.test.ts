@@ -19,12 +19,22 @@ import {
   type ListingCommands,
   type ListingView,
 } from './shortcuts/useListingShortcuts'
-import { useDragMove } from './useDragMove'
+import { useDragMove, type DragMove } from './useDragMove'
 import { useListingSelection } from './useListingSelection'
 
-vi.hoisted(() => {
+const net = vi.hoisted(() => {
+  const mover = { role_before: 40, role_after: 40, gains: false, loses: false }
   globalThis.fetch = async () =>
-    Response.json({ data: { gains: [], role_now: 40, role_after: 40 } })
+    Response.json({
+      data: {
+        gains: [],
+        losses: [],
+        mover,
+        new_owner: null,
+        changes_closed_items: false,
+      },
+    })
+  return { mover }
 })
 
 const NEW_MENU_TYPES: DocumentTypeDefinition[] = (
@@ -109,7 +119,7 @@ function mount(options: {
     previewErrors: string[]
     opened: string[]
     shared: string[]
-    moved: { items: string[]; to: string }[]
+    moved: { items: string[]; to: string; undoable: boolean }[]
   }
   const events: ListingEvents = { previewErrors: [], opened: [], shared: [], moved: [] }
   const query = reactive({
@@ -124,6 +134,7 @@ function mount(options: {
   })
   const root = document.createElement('div')
   document.body.appendChild(root)
+  let drag: DragMove | undefined
   const app = createApp({
     setup() {
       const picked = useListingSelection(() => query.rows.map((row) => row.name))
@@ -131,15 +142,19 @@ function mount(options: {
       watch(picked.selected, (selected) => {
         state.selection = selected
       })
-      const drag = options.drag
+      drag = options.drag
         ? useDragMove({
             enabled: () => true,
             rows: () => query.rows,
             selection: () => picked.selected.value,
             folder: () => null,
             roots: () => null,
-            move: async ({ items }, folder) => {
-              events.moved.push({ items: items.map((item) => item.name), to: folder.node })
+            move: async ({ items }, folder, undoable) => {
+              events.moved.push({
+                items: items.map((item) => item.name),
+                to: folder.node,
+                undoable,
+              })
             },
             trash: async () => {},
           })
@@ -192,7 +207,7 @@ function mount(options: {
     app.unmount()
     root.remove()
   }
-  return { root, state, events, query }
+  return { root, state, events, query, drag }
 }
 
 const rows = [file('a', 'Alpha.png'), file('b', 'Beta.png')]
@@ -1025,7 +1040,9 @@ describe('FilesListing drag to move', () => {
     expect(root.querySelector('.bg-surface-blue-2\\/50')).toBeNull()
 
     pointer('pointerup', window, 30)
-    await vi.waitFor(() => expect(events.moved).toEqual([{ items: ['a'], to: 'f' }]))
+    await vi.waitFor(() =>
+      expect(events.moved).toEqual([{ items: ['a'], to: 'f', undoable: true }]),
+    )
     expect(document.body.textContent).not.toContain('Move to Reports')
 
     pointer('pointerdown', root.querySelector('[data-node="b"]')!, 0)
@@ -1035,5 +1052,31 @@ describe('FilesListing drag to move', () => {
     expect(root.querySelector('.bg-surface-blue-2\\/50')).not.toBeNull()
     pointer('pointerup', window, 30)
     expect(events.moved).toHaveLength(1)
+  })
+
+  it('says a dragged item cannot be moved back once its mover loses access', async () => {
+    const mover = { ...net.mover }
+    Object.assign(net.mover, { role_after: 30, loses: true })
+    const { root, events, drag } = mount({
+      rows: [
+        file('f', 'Reports', { kind: 'folder', access: { role: 30 } }),
+        file('c', 'Gamma.png', { access: { role: 40 } }),
+      ],
+      drag: true,
+    })
+    await nextTick()
+    underPointer = root.querySelector('[data-node="f"]')
+
+    pointer('pointerdown', root.querySelector('[data-node="c"] [data-drag-handle]')!, 0)
+    pointer('pointermove', window, 30)
+    nextFrame()
+    pointer('pointerup', window, 30)
+    await vi.waitFor(() => expect(drag?.review.open).toBe(true))
+    drag?.settleReview(true)
+
+    await vi.waitFor(() =>
+      expect(events.moved).toEqual([{ items: ['c'], to: 'f', undoable: false }]),
+    )
+    Object.assign(net.mover, mover)
   })
 })

@@ -488,18 +488,30 @@ class MovePreviewQuery(TypedDict):
     parent_node: str
 
 
-class AccessGainShape(TypedDict):
+class AccessChangeShape(TypedDict):
+    """Equal roles mean only how long the access lasts changes."""
+
     principal: str
-    role: int
+    role_before: int
+    role_after: int
     person: NotRequired[Person]
 
 
-class MovePreviewShape(TypedDict):
-    """`GET /nodes/<id>/move-preview`: who a move would give access to (UF §5.7)."""
-
-    gains: list[AccessGainShape]
-    role_now: int
+class MoverAccessShape(TypedDict):
+    role_before: int
     role_after: int
+    gains: bool
+    loses: bool
+
+
+class MovePreviewShape(TypedDict):
+    """`GET /nodes/<id>/move-preview`: whose access a move would change (UF §5.7)."""
+
+    gains: list[AccessChangeShape]
+    losses: list[AccessChangeShape]
+    mover: MoverAccessShape
+    new_owner: Person | None
+    changes_closed_items: bool
 
 
 class RevokeQuery(TypedDict, total=False):
@@ -961,15 +973,32 @@ def grant_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Gran
 
 def move_preview_shape(preview: Mapping) -> MovePreviewShape:
     """Return a move preview with every user it names published as a person."""
-    gains = preview["gains"]
-    known = people(gain["principal"] for gain in gains if _is_user_principal(gain["principal"]))
-    shaped: list[AccessGainShape] = []
-    for gain in gains:
-        row: AccessGainShape = {"principal": gain["principal"], "role": gain["role"]}
-        if gain["principal"] in known:
-            row["person"] = known[gain["principal"]]
-        shaped.append(row)
-    return {"gains": shaped, "role_now": preview["role_now"], "role_after": preview["role_after"]}
+    new_owner = preview["new_owner"]
+    changed = (row["principal"] for row in (*preview["gains"], *preview["losses"]))
+    known = people({*filter(_is_user_principal, changed), *([new_owner] if new_owner else ())})
+    return {
+        "gains": [_access_change_shape(row, known) for row in preview["gains"]],
+        "losses": [_access_change_shape(row, known) for row in preview["losses"]],
+        "mover": {
+            "role_before": preview["mover"]["role_before"],
+            "role_after": preview["mover"]["role_after"],
+            "gains": preview["mover"]["gains"],
+            "loses": preview["mover"]["loses"],
+        },
+        "new_owner": known[new_owner] if new_owner else None,
+        "changes_closed_items": preview["changes_closed_items"],
+    }
+
+
+def _access_change_shape(row: Mapping, known: Mapping[str, Person]) -> AccessChangeShape:
+    answer: AccessChangeShape = {
+        "principal": row["principal"],
+        "role_before": row["role_before"],
+        "role_after": row["role_after"],
+    }
+    if row["principal"] in known:
+        answer["person"] = known[row["principal"]]
+    return answer
 
 
 def _is_user_principal(principal: str) -> bool:

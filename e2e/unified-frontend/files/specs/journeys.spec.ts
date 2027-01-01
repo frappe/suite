@@ -132,7 +132,7 @@ test("a file moves from My files to Organization files and back through the pick
 		await dialog.getByRole("button", { name: shared.title, exact: true }).click();
 		await dialog.getByRole("button", { name: "Move here", exact: true }).click();
 		const widening = page.getByRole("dialog", {
-			name: "More people will get access",
+			name: `Move to “${shared.title}”?`,
 			exact: true,
 		});
 		await widening.getByRole("button", { name: "Move", exact: true }).click();
@@ -147,6 +147,12 @@ test("a file moves from My files to Organization files and back through the pick
 		await dialog.getByRole("radio", { name: "My files" }).click();
 		await dialog.getByRole("button", { name: home.title, exact: true }).click();
 		await dialog.getByRole("button", { name: "Move here", exact: true }).click();
+		const narrowing = page.getByRole("dialog", {
+			name: `Move to “${home.title}”?`,
+			exact: true,
+		});
+		await narrowing.getByRole("button", { name: "Move", exact: true }).click();
+		await expect.poll(async () => (await getNode(api, file.name)).parent_node).toBe(home.name);
 		await expect(dialog).toBeHidden();
 		await expect(page.locator(`[data-node='${file.name}']`)).toHaveCount(0);
 		expect((await children(api, shared.name)).rows).toEqual([]);

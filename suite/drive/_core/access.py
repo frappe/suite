@@ -5,6 +5,7 @@ import hmac
 import secrets
 import string
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime, timedelta
 from enum import Enum
@@ -80,6 +81,14 @@ WHERE g.principal = %(principal)s
   AND g.role > 0
   AND n.state <> 'Trashed'
 ORDER BY g.name
+"""
+
+GRANTS_BELOW_SQL = """
+SELECT g.name AS grant_id, n.name, n.kind, n.root, n.path
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE g.principal = %(principal)s
+  AND (n.name = %(node)s OR (n.root = %(root)s AND (%(is_root)s OR n.path LIKE %(prefix)s)))
 """
 
 BASE62 = string.ascii_letters + string.digits
@@ -189,16 +198,21 @@ class Acc:
     `root` is the root node of the chain being resolved. Every offer passes
     through `Principals.limit` for it, so a Guest holds at most Edit outside
     their own Personal root. Left unset, the cap applies everywhere.
+
+    `owner` is the person when the chain is in their own Personal root. They
+    hold Manage there from the root down, and no grant or deny changes it.
     """
 
     root: str | None = None
+    owner: str | None = None
     own_offers: list[Offer] = dataclasses.field(default_factory=list)
     open_offers: list[Offer] = dataclasses.field(default_factory=list)
 
     @classmethod
-    def for_chain(cls, depth: Mapping[str, int]) -> Acc:
+    def for_chain(cls, depth: Mapping[str, int], principals: Principals) -> Acc:
         """Start the state for the chain `depth` describes, capped by its root."""
-        return cls(root=chain_root(depth))
+        root = chain_root(depth)
+        return cls(root=root, owner=principals.user if principals.owns(root) else None)
 
     def offer(self, principal: str, role: int, depth: int, principals: Principals) -> None:
         role = principals.limit(self.root, role)
@@ -210,6 +224,8 @@ class Acc:
 
     def own(self) -> list[Offer]:
         """Answer the deciding offers among the person's own principals."""
+        if self.owner:
+            return [Offer(self.owner, MANAGE, 0, (0, 0))]
         return _deciding(self.own_offers)
 
     def open(self) -> list[Offer]:
@@ -240,17 +256,6 @@ class Acc:
         if role == NONE and own:
             return {(offer.principal, offer.depth) for offer in own}
         return {(offer.principal, offer.depth) for offer in (*own, *opened) if offer.role == role}
-
-
-def roles_by_principal(rows: Iterable[Mapping], chain: list[str]) -> dict[str, int]:
-    """Map each principal to the role its own grants on `chain` give it, whoever holds it."""
-    depth = {node_id: index for index, node_id in enumerate(chain)}
-    offers: dict[str, list[Offer]] = {}
-    for row in rows:
-        at = depth.get(row["node"])
-        if at is not None:
-            offers.setdefault(row["principal"], []).append(Offer(row["principal"], row["role"], at, (at, 0)))
-    return {principal: _role_from(_deciding(held)) or NONE for principal, held in offers.items()}
 
 
 def holds_without_grant(need: int, principals: Principals) -> bool:
@@ -371,7 +376,7 @@ def _resolve_rows(
 ) -> int:
     principals = _allow_open(rows, principals)
     ticket_results = ticket_results if ticket_results is not None else {}
-    acc = Acc.for_chain(depth)
+    acc = Acc.for_chain(depth, principals)
     for row in rows:
         if not unlock and not _grant_is_unlocked(row, principals, ticket_results):
             continue
@@ -465,7 +470,7 @@ def _authorizing_link(
     ticket_results: dict,
 ) -> str | None:
     """Return a deterministic deciding link when own principals are insufficient."""
-    acc = Acc.for_chain(depth)
+    acc = Acc.for_chain(depth, principals)
     for row in rows:
         if _grant_is_unlocked(row, principals, ticket_results):
             acc.offer(row.principal, row.role, depth[row.node], principals)
@@ -609,7 +614,7 @@ def _describe_rows(
 ) -> dict:
     principals = _allow_open(rows, principals)
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
-    acc = Acc.for_chain(depth)
+    acc = Acc.for_chain(depth, principals)
     for row in unlocked:
         acc.offer(row.principal, row.role, depth[row.node], principals)
     role = acc.answer()
@@ -719,7 +724,7 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
         as_dict=True,
     )
     subject = _allow_open(rows, subject)
-    acc = Acc.for_chain(depth)
+    acc = Acc.for_chain(depth, subject)
     ticket_results = {}
     for row in rows:
         if row.principal in subject.all() and _grant_is_unlocked(row, subject, ticket_results):
@@ -813,7 +818,7 @@ def is_blocked(node: Mapping, principals: Principals) -> bool:
     out also finds a person's own deny on a folder above a node that `$GENERAL` denies nearer.
     """
     role, rows, depth, _tickets = _point_state(node, reaching(node, principals))
-    acc = Acc.for_chain(depth)
+    acc = Acc.for_chain(depth, principals)
     for row in rows:
         acc.offer(row.principal, row.role, depth[row.node], principals)
     return role == NONE and acc.is_denied_by_name()
@@ -853,9 +858,8 @@ def grants_for(
     right to ask anything about this node at all.
 
     `owner` is the id of the user whose Personal root holds the node, or None
-    in the Shared root. Their access comes from the root's anchor grant, and
-    `grant` refuses to deny them, so the dialog lists them first as Owner with
-    no actions.
+    in the Shared root. They hold Manage on everything in it whatever the
+    grants say, so the dialog lists them first as Owner with no actions.
     """
     node = _node_or_not_found(node_id)
     require(node, MANAGE, principals)
@@ -927,6 +931,7 @@ def _access_of(node: Mapping, named: Iterable[str]) -> list[dict]:
     users = [name for name in principals if not name.startswith("$")]
     guests = suite_guests(users)
     groups = _groups_among(users, {row.principal for row in rows})
+    owner = _personal_root_owner(node)
     answer = []
     for principal in principals:
         if principal == "$PUBLIC":
@@ -935,7 +940,13 @@ def _access_of(node: Mapping, named: Iterable[str]) -> list[dict]:
             own = (principal,)
         else:
             own = (principal, *groups[principal], *(() if principal in guests else ("$GENERAL",)))
-        subject = Principals(principal, own, ("$PUBLIC",), is_guest=principal in guests)
+        subject = Principals(
+            principal,
+            own,
+            ("$PUBLIC",),
+            is_guest=principal in guests,
+            home=chain[0] if principal == owner else None,
+        )
         held = [row for row in rows if row.principal in subject.all()]
         found = _describe_rows(held, {node_id: at for at, node_id in enumerate(chain)}, subject, {})
         answer.append(
@@ -1141,7 +1152,6 @@ def grant(
             },
             tell_target=tell_target,
         )
-        _keep_owner_manage(node, principal_kind)
     except Exception as exc:
         rollback_savepoint(savepoint, exc)
         raise
@@ -1277,7 +1287,11 @@ def _grant_or_not_found(grant_id: str) -> frappe._dict:
 
 
 def revoke_below(node_id: str, principal: str, principals: Principals) -> int:
-    """Delete a principal's grant at the origin and throughout its subtree."""
+    """Delete a principal's grants at and below `node_id`, and answer how many went.
+
+    A grant on a node the caller does not manage stays. What they manage is
+    settled before the first row goes, so no removal decides the next one.
+    """
     node = _node_or_not_found(node_id)
     require_share(node, principals)
     _refuse_owner_loss(node, principal)
@@ -1285,21 +1299,14 @@ def revoke_below(node_id: str, principal: str, principals: Principals) -> int:
     savepoint = f"drive_revoke_below_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
-        _lock_node_tree(node_id)
-        frappe.db.sql(
-            """
-            DELETE FROM `tabDrive Grant`
-            WHERE principal = %(principal)s
-              AND node IN (
-                SELECT n.name
-                FROM `tabDrive Node` n
-                WHERE n.name = %(node)s
-                   OR (n.root = %(root)s AND (%(is_root)s OR n.path LIKE %(prefix)s))
-              )
-            """,
-            {"principal": principal, **subtree_values(node)},
-        )
-        deleted = frappe.db._cursor.rowcount
+        node = _lock_node_tree(node_id)
+        require_share(node, principals)
+        rows = frappe.db.sql(GRANTS_BELOW_SQL, {"principal": principal, **subtree_values(node)}, as_dict=True)
+        managed = _managed_among({row.name: row for row in rows}.values(), principals)
+        removed = [row.grant_id for row in rows if row.name in managed]
+        if removed:
+            frappe.db.delete("Drive Grant", {"name": ("in", removed)})
+        deleted = len(removed)
         _write_activity(
             node.name,
             "share_remove",
@@ -1313,6 +1320,36 @@ def revoke_below(node_id: str, principal: str, principals: Principals) -> int:
         frappe.db.release_savepoint(savepoint)
     announce_access(node)
     return deleted
+
+
+def _managed_among(nodes: Iterable[Mapping], principals: Principals) -> set[str]:
+    """Answer which of `nodes` the caller holds Manage on, in one grant query."""
+    nodes = list(nodes)
+    if not nodes or holds_without_grant(MANAGE, principals):
+        return {node["name"] for node in nodes}
+    chains = {node["name"]: chain_ids(node) for node in nodes}
+    by_node = defaultdict(list)
+    for row in frappe.db.sql(
+        POINT_SQL,
+        {
+            "chain": sorted({node_id for chain in chains.values() for node_id in chain}),
+            "principals": principals.own,
+            "now": now(),
+        },
+        as_dict=True,
+    ):
+        by_node[row.node].append(row)
+    own = principals.without_open()
+    return {
+        name
+        for name, chain in chains.items()
+        if _resolve_rows(
+            [row for node_id in chain for row in by_node[node_id]],
+            {node_id: depth for depth, node_id in enumerate(chain)},
+            own,
+        )
+        >= MANAGE
+    }
 
 
 def rotate_link(grant_id: str, principals: Principals) -> dict:
@@ -1634,52 +1671,16 @@ def _personal_root_owner(node: Mapping) -> str | None:
 def _refuse_owner_loss(
     node: Mapping, principal: str, *, role: int | None = None, expires_on: datetime | str | None = None
 ) -> None:
-    """Refuse a grant write that would lock a Personal root's user out of it.
+    """Refuse a grant write that would take the anchor grant on a Personal root from its user.
 
-    The root's `user` keeps MANAGE through the anchor grant on the root:
-    removing that row, lowering it, or giving it an expiry would lock them out
-    of their own files. `role=None` is a removal. Every other row, including
-    the creator grant on a node someone uploaded, is an ordinary grant that
-    whoever manages the node may change.
+    They hold Manage on everything in it without a row, so every other row that
+    names them is an ordinary grant that whoever manages the node may change.
+    `role=None` is a removal.
     """
     if node.get("kind") != "root" or not _is_personal_root_owner(node, principal):
         return
     if role is None or role < MANAGE or expires_on is not None:
         raise DriveForbidden(_("The owner of a Personal Drive root keeps Manage on their own files"))
-
-
-def _keep_owner_manage(node: Mapping, principal_kind: str) -> None:
-    """Keep a Personal root's user at Manage on a node inside it after a grant write.
-
-    A deny on `$GENERAL` or on a group the user is in, written on a node
-    inside their root, cuts off the anchor grant on the root (§5.1). Without
-    this, closing a document to everyone at the organization would shut its
-    owner out too. The user's own grant on the node outranks the deny beside
-    it, so it keeps their Manage there and on everything below. When the user already has a
-    row on the node below Manage, or one that has expired, that row is raised
-    to Manage with no expiry; otherwise a new row is written. Neither writes
-    an activity entry: the owner's own access is not news.
-
-    Administrator's root, which holds the shipped templates (§8.10), needs
-    nothing: Administrator holds every right without a grant row, and no row
-    can name it.
-    """
-    if node.get("kind") == "root" or principal_kind not in ("general", "group"):
-        return
-    owner = _personal_root_owner(node)
-    if not owner or owner == "Administrator":
-        return
-    from suite.drive.framework import principals_for_principal
-
-    if effective_role(node, principals_for_principal(owner)) >= MANAGE:
-        return
-    own = frappe.db.get_value("Drive Grant", {"node": node.get("name"), "principal": owner}, "name")
-    if own:
-        frappe.db.set_value("Drive Grant", own, {"role": MANAGE, "expires_on": None})
-        return
-    frappe.get_doc(
-        {"doctype": "Drive Grant", "node": node.get("name"), "principal": owner, "role": MANAGE}
-    ).insert(ignore_permissions=True)
 
 
 def _is_personal_root_owner(node: Mapping, principal: str) -> bool:

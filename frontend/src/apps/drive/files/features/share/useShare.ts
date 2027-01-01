@@ -156,8 +156,7 @@ export function useShare(nodeId: string, options: ShareOptions = {}) {
     const kind = principalKind(change.principal)
     if (kind === 'link' || kind === 'public' || (kind === 'user' && change.principal !== me))
       return true
-    const inMyRoot = !!node.value && locationOf(node.value, toValue(options.roots)) === 'personal'
-    if (inMyRoot && change.role !== null && (kind === 'general' || kind === 'group')) return true
+    if (node.value && locationOf(node.value, toValue(options.roots)) === 'personal') return true
     const explanation = await grants.explain(me).catch(() => null)
     if (!explanation) return true
     if (explanation.source === 'system') return true

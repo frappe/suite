@@ -40,7 +40,19 @@ export type BatchPatch = {
 
 export type BatchFailure = { node: string; type: string; message: string }
 
-export type AccessGainShape = { principal: string; role: number; person?: Person }
+export type AccessChangeShape = {
+  principal: string
+  role_before: number
+  role_after: number
+  person?: Person
+}
+
+export type MoverAccessShape = {
+  role_before: number
+  role_after: number
+  gains: boolean
+  loses: boolean
+}
 
 export type NodeShape = {
   name: string
@@ -624,9 +636,11 @@ export type NodePatchStampOutput = {
 export type NodeMovePreviewInput = { parent_node: string; node: string }
 
 export type NodeMovePreviewOutput = {
-  gains: Array<AccessGainShape>
-  role_now: number
-  role_after: number
+  gains: Array<AccessChangeShape>
+  losses: Array<AccessChangeShape>
+  mover: MoverAccessShape
+  new_owner: Person | null
+  changes_closed_items: boolean
 }
 
 export type NodePurgeInput = { node: string }

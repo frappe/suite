@@ -159,7 +159,7 @@ class TestWebDAVPropfind(IntegrationTestCase):
         """
         hidden = file_node(OWNER, self.docs, "hidden.txt", b"no")
         try:
-            restrict_owner(hidden.name, NONE)
+            restrict_owner(self, hidden.name, NONE)
             listed = hrefs(multistatus(propfind_response(OWNER, "/dav/PropDocs")))
             self.assertIn("/dav/PropDocs/report.txt", listed)
             self.assertNotIn("/dav/PropDocs/hidden.txt", listed)
@@ -285,7 +285,7 @@ class TestWebDAVPropfind(IntegrationTestCase):
                 large_queries,
                 "PROPFIND Depth:1 must stay O(1) in child count",
             )
-            self.assertLessEqual(small_queries, 10)
+            self.assertLessEqual(small_queries, 11)
         finally:
             drop_nodes(list(reversed(created)))
 
