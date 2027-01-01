@@ -407,8 +407,8 @@ _Avoid_: Deletion, Ownership transfer, Handover
   there.
 - A move gives the mover no **Grant**. A person who moves a node from their own
   **Personal Root** into the **Shared Root** keeps Edit on it and everything
-  below it, as if they had uploaded it there, even where a **Deny** on a group
-  or everyone would shut them out.
+  below it for good, even where a **Deny** on a group or everyone would shut
+  them out, or where the **Grant** that gives them Edit there expires.
 - Restoring a node into a different folder follows the same rules as a move.
 - Copying a node charges the destination root for the copy alone, because
   no **Version** is copied.

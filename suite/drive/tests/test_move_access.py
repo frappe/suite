@@ -422,6 +422,14 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
         update(self.bob, self.item, parent_node=self.space)
         self.assertIsNone(self.held(self.item))
 
+    def test_an_owner_keeps_edit_after_their_access_to_the_destination_expires(self):
+        self.share(self.space, BOB, EDIT, days=1)
+
+        update(self.bob, self.item, parent_node=self.space)
+        self.expire(self.space, BOB)
+
+        self.assertEqual(self.role(self.item, self.bob), EDIT)
+
     def test_another_mover_gets_no_grant(self):
         mover = replace(self.carol, is_admin=True)
         self.share(self.item, CAROL, EDIT, days=1)

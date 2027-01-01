@@ -319,14 +319,17 @@ class MoveAccess:
         )
 
     def _with_mover_edit(self, above: Levels, level: Level) -> Level:
-        """Answer the grants on one item, with Edit for the mover when they would hold less there.
+        """Answer the grants on one item, with lasting Edit for the mover when they would not have it there.
 
-        Access through a link or the public does not count, nor does a grant on the item that expires.
+        Access through a link or the public does not count, nor does any grant that expires.
         """
         user = self.principals.user
-        lasting = frozenset(grant for grant in level if grant.role == NONE or grant.expires_on is None)
+        lasting = tuple(
+            frozenset(grant for grant in held if grant.role == NONE or grant.expires_on is None)
+            for held in (*above, level)
+        )
         own = self.principals.without_open()
-        if self._role(own, self.destination_root, (*above, lasting), self.now) >= EDIT:
+        if self._role(own, self.destination_root, lasting, self.now) >= EDIT:
             return level
         return frozenset({*(grant for grant in level if grant.principal != user), Held(user, EDIT, None)})
 
