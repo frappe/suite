@@ -271,7 +271,9 @@ _Avoid_: Deletion, Ownership transfer, Handover
   any signed-in user, so no person's departure affects it.
 - A **Personal Root** carries a grant to its own user only. It is private
   until its user grants further.
-- Access comes only from **Grants**. Being the **Owner** grants nothing.
+- Access comes from **Grants**. Being the **Owner** grants nothing.
+- The person a **Personal Root** belongs to holds Manage on every node in it.
+  No **Grant** or **Deny** changes that.
 - A **Grant** carries exactly one **Role**, or is a **Deny**.
 - Read sees content. Comment annotates it. Upload adds children. Edit
   changes, moves, and trashes what exists. Manage shares and deletes for
@@ -389,6 +391,24 @@ _Avoid_: Deletion, Ownership transfer, Handover
   new ones. Trashing lowers nothing.
 - Moving a node to another **Drive Root** moves its charge, **Versions**
   included. A **Reservation** never moves.
+- Moving a node needs Edit on it and Upload at the destination. The node's own
+  **Grants** travel with it, and the folders above it at the destination take
+  the place of the old ones.
+- Only the person a **Personal Root** belongs to, or a **Suite Admin**, moves a
+  node out of it. That holds for a node someone else moved in, too.
+- Moving a node out of the **Shared Root** needs Manage on it and on everything
+  below it.
+- A move inside one **Drive Root** that changes who has access needs Manage on
+  each node whose access changes. A person may always give up their own access.
+- Inside the **Shared Root**, a person who created a node and everything below
+  it may move it with Edit alone, as long as nothing in it carries a **Deny**.
+  A **Media Node** counts as part of its document, whoever added it.
+- A move never opens what a **Deny** closes, unless the mover holds Manage
+  there.
+- A move gives the mover no **Grant**. A person who moves a node from their own
+  **Personal Root** into the **Shared Root** keeps Edit on it, as if they had
+  uploaded it there.
+- Restoring a node into a different folder follows the same rules as a move.
 - Copying a node charges the destination root for the copy alone, because
   no **Version** is copied.
 - A **Drive Root** with no **Quota** of its own takes the site's default for

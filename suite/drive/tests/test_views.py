@@ -879,4 +879,4 @@ class TestDriveViews(IntegrationTestCase):
         self.assertGreater(len(long), len(short) * 10)
         audiences(short)
         self.assertEqual(queries_for(long), queries_for(short))
-        self.assertLessEqual(queries_for(long), 2)
+        self.assertLessEqual(queries_for(long), 3)

@@ -13,6 +13,7 @@ export function useUnsubscribe(
   account: () => string,
   messages: () => Mail[],
   allowed: (mail: Mail) => boolean,
+  openLink: (mail: Mail, url: string) => void,
 ) {
   const options = shallowReactive(new Map<string, Option>())
   const asked = new Set<string>()
@@ -59,7 +60,7 @@ export function useUnsubscribe(
     const option = optionOf(mail)
     if (!option || isUnsubscribed(mail)) return
     if (!option.one_click && !option.mailto) {
-      if (option.link) window.open(option.link, '_blank', 'noopener')
+      if (option.link) openLink(mail, option.link)
       return
     }
     const key = heldKey(mail)
@@ -75,7 +76,7 @@ export function useUnsubscribe(
             ? {
                 action: {
                   label: __('Open their page'),
-                  onClick: () => window.open(option.link!, '_blank', 'noopener'),
+                  onClick: () => openLink(mail, option.link!),
                 },
               }
             : undefined,

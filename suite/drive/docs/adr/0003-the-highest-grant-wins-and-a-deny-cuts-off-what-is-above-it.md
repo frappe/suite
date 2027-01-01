@@ -56,8 +56,8 @@ people who can already open it does, and only upwards.
   access comes from. "Deny access here" is offered on that row, because lowering
   the share would change nothing.
 - Lowering or removing a grant can leave a person's access as it was.
-- A deny on a group or everyone in a Personal Root still writes the root's owner
-  a Manage grant beside it. A grant to a group or everyone no longer needs one.
+- The person a Personal Root belongs to holds Manage on everything in it,
+  whatever the grants say. No deny there needs a grant for them beside it.
 - The migration no longer writes grants to hold a person at a lower role.
 - The migration still lowers the shares on a template presentation to View, but
   no longer stops a folder's shares or links from reaching it. Whoever can edit

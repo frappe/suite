@@ -14,6 +14,7 @@ from frappe.utils import now
 
 from suite.drive._core.access import EXPLAIN_SQL, Acc, chain_ids
 from suite.drive._core.principals import Principals
+from suite.drive._core.roots import personal_root_owners
 from suite.suite_core.utils import public_links_allowed
 
 AudienceKind = Literal["public", "organization", "link", "people"]
@@ -22,8 +23,9 @@ AudienceKind = Literal["public", "organization", "link", "people"]
 def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
     """Answer each row's audience, keyed by node name.
 
-    A page costs two queries whatever its size: the live grants on every row's
-    chain, and the members of the groups among them.
+    A page costs three queries whatever its size: the live grants on every
+    row's chain, the members of the groups among them, and the users whose
+    Personal roots hold the rows.
     """
     chains = {row["name"]: chain_ids(row) for row in rows}
     if not chains:
@@ -39,15 +41,23 @@ def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
         for grant in grants
     )
     allow_public = public_links_allowed() if has_open else True
-    return {name: _audience(chain, by_node, members, allow_public) for name, chain in chains.items()}
+    owners = personal_root_owners({chain[0] for chain in chains.values()})
+    return {
+        name: _audience(chain, by_node, members, allow_public, owners.get(chain[0]))
+        for name, chain in chains.items()
+    }
 
 
 def _audience(
-    chain: list[str], by_node: Mapping[str, list], members: Mapping[str, set[str]], allow_public: bool
+    chain: list[str],
+    by_node: Mapping[str, list],
+    members: Mapping[str, set[str]],
+    allow_public: bool,
+    owner: str | None,
 ) -> dict:
     grants = [grant for node in chain for grant in by_node.get(node, ())]
     depth = {node: index for index, node in enumerate(chain)}
-    return {"kind": _kind(grants, allow_public), "people": _people(grants, depth, members)}
+    return {"kind": _kind(grants, allow_public), "people": _people(grants, depth, members, owner)}
 
 
 def _kind(grants: list, allow_public: bool) -> AudienceKind:
@@ -63,8 +73,10 @@ def _kind(grants: list, allow_public: bool) -> AudienceKind:
     return "people"
 
 
-def _people(grants: list, depth: Mapping[str, int], members: Mapping[str, set[str]]) -> int:
-    """Count the named people `Acc` lets open the node.
+def _people(
+    grants: list, depth: Mapping[str, int], members: Mapping[str, set[str]], owner: str | None
+) -> int:
+    """Count the named people `Acc` lets open the node, and the drive's owner, who always can.
 
     People who hold the same grants get the same answer, so a large group costs one resolution.
     """
@@ -76,9 +88,9 @@ def _people(grants: list, depth: Mapping[str, int], members: Mapping[str, set[st
     named = {principal for principal in on_chain if _is_user(principal)}
     held_by = Counter(
         tuple(principal for principal in (user, *groups_of[user], "$GENERAL") if principal in on_chain)
-        for user in named | groups_of.keys()
+        for user in (named | groups_of.keys()) - {owner}
     )
-    return sum(count for held, count in held_by.items() if _can_open(held, grants, depth))
+    return bool(owner) + sum(count for held, count in held_by.items() if _can_open(held, grants, depth))
 
 
 def _can_open(held: tuple[str, ...], grants: list, depth: Mapping[str, int]) -> bool:

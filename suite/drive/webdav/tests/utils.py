@@ -9,8 +9,8 @@ can make. Cleanup goes through `suite/drive/tests/fixtures.py`.
 
 `raw_child_node` and `restrict_owner` are the exceptions, for shapes `_core`
 will not build: a content document, a sibling whose title collides with a
-live one, and a node its own Personal Root's user cannot read or change.
-Each is a shape `pathmap` still has to answer for.
+live one, and a mount whose user cannot read or change every node in it.
+Each is a shape the verbs still have to answer for.
 """
 
 import base64
@@ -201,14 +201,13 @@ def node_principals(user: str) -> Principals:
     return framework.principals_for(user)
 
 
-def restrict_owner(node: str, role: int) -> None:
-    """Hold the mount's own user to `role` on `node`, with a deny on `$GENERAL` there.
+def restrict_owner(test, node: str, role: int) -> None:
+    """Hold the mount's own user to `role` on `node` until `test` ends.
 
-    The deny cuts off what the folders above give (§5.1), and the user's own
-    row beside it gives `role` back. `access.grant` keeps a Personal Root's
-    user at Manage on a node inside it, so the rows are written directly. A
-    node can still arrive in this state: a migrated row, or a node moved in
-    from the Shared Root with its own grants.
+    A person holds Manage on everything in their own Personal Root, so their
+    principals are built without one here. Each verb's own check then answers
+    from the grants alone: a deny on `$GENERAL` cuts off what the folders above
+    give (§5.1), and the user's own row beside it gives `role` back.
     """
     from suite.drive._core.access import _node_or_not_found, _personal_root_owner
 
@@ -219,6 +218,9 @@ def restrict_owner(node: str, role: int) -> None:
         frappe.get_doc(
             {"doctype": "Drive Grant", "node": node, "principal": principal, "role": given}
         ).insert(ignore_permissions=True)
+    no_home = patch("suite.drive.framework.personal_root_for", return_value=None)
+    no_home.start()
+    test.addCleanup(no_home.stop)
 
 
 def personal_dav_root(user: str, *, title: str = "My Drive", quota_bytes: int = 0) -> str:

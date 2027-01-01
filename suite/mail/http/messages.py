@@ -340,6 +340,7 @@ class ComposeInput(AccountInput):
     send_at: NotRequired[str | None]
     undo_send: NotRequired[bool]
     remind_at: NotRequired[str | None]
+    draft_key: NotRequired[str | None]
 
 
 class CreateInput(ComposeInput):
@@ -484,6 +485,14 @@ _OPERATIONS: tuple[
         "messages.unsubscribeOptions",
         IdsInput,
         dict[str, UnsubscribeOption],
+        None,
+    ),
+    (
+        mail.get_first_time_sender_mail,
+        "query",
+        "messages.fromFirstTimeSenders",
+        IdsInput,
+        list[str],
         None,
     ),
     (

@@ -110,6 +110,15 @@
             @focusin="onListFocusIn"
           >
             <div ref="listTop" />
+            <UnsavedDraftRow
+              v-for="draft in unsavedRows"
+              :key="draft.key"
+              :draft
+              :hide-avatar="!isMobile"
+              :account-label="unsavedAccountLabel(draft.account)"
+              @reopen="unsaved.reopen(draft)"
+              @discard="unsaved.discard(draft)"
+            />
             <MailListSkeleton
               v-if="listState === 'loading'"
               :hide-avatar="!isMobile"
@@ -122,7 +131,7 @@
               @retry="retryList"
             />
             <div
-              v-else-if="listState === 'empty'"
+              v-else-if="listState === 'empty' && !unsavedRows.length"
               class="text-ink-gray-5 flex flex-col items-center px-3 py-10 text-center text-p-sm sm:px-5"
             >
               <NoMails v-if="isMobile || !showReadingPane" class="text-ink-gray-2 mb-2 size-16" />
@@ -191,6 +200,8 @@
                     :account-id="row.thread.account"
                     :account-label="store.accountLabel(row.thread.account_name)"
                     :mail="row.thread"
+                    :unsaved="unsaved.unsavedIn(row.thread)"
+                    @open-unsaved="reopenUnsavedIn(row.thread)"
                     :is-selected="selections.includes(threadKey(row.thread))"
                     :selection-mode="mobileSelectionMode"
                     :screened="screener.isScreened(row.thread)"
@@ -361,11 +372,13 @@ import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import ThreadHeader from '@/apps/mail/components/ThreadHeader.vue'
 import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
+import UnsavedDraftRow from '@/apps/mail/components/UnsavedDraftRow.vue'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
 import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
+import { setAsideDraftCopies } from '@/apps/mail/composables/useDraftRecovery'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
@@ -377,6 +390,7 @@ import { useRestoredRows } from '@/apps/mail/composables/useRestoredRows'
 import { useScreener } from '@/apps/mail/composables/useScreener'
 import { useThreadPin } from '@/apps/mail/composables/useThreadPin'
 import { useThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
+import { useUnsavedDrafts } from '@/apps/mail/composables/useUnsavedDrafts'
 import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
 import {
@@ -496,9 +510,23 @@ const {
   onEdgeThread: (key, action) => (action === 'open' ? openThread(key) : focusOnThread(key)),
   threadKey,
   fillProgress: () => visibleThreadCount.value,
-  framed: () => !!inboxTab.value || !!filter.value || filterChanged.value,
+  framed: () =>
+    !!inboxTab.value || !!filter.value || filterChanged.value || !!unsavedRows.value.length,
   refreshesFirst: () => true,
 })
+const unsaved = useUnsavedDrafts({
+  user: () => store.userResource.data?.name,
+  accounts: () =>
+    folder === 'drafts' ? (store.userResource.data?.accounts ?? []).map(({ id }) => id) : [],
+  rows: () => threadRows.value,
+})
+const reopenUnsavedIn = (row: Thread) => {
+  const draft = unsaved.unsavedIn(row)
+  if (draft) unsaved.reopen(draft)
+}
+const unsavedRows = computed(() => (filter.value ? [] : unsaved.unlisted.value))
+const unsavedAccountLabel = (account: string) =>
+  store.accountLabel(store.userResource.data?.accounts?.find(({ id }) => id === account)?._name)
 hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
 
@@ -1453,11 +1481,13 @@ const discardDrafts = (rows: Thread[]) => {
   goToNextThreadOrClose(keys)
   closeComposeWindowFor(held)
   held.forEach(holdDraft)
+  const dropCopies = rows.map((row) => setAsideDraftCopies(row.account ?? '', row.draft_ids))
   const show = () => held.forEach(releaseDraft)
   commitAfterUndo({
     message: rows.length === 1 ? __('Draft discarded') : __('Drafts discarded'),
     removal: { kind: 'messages', names },
     onSent: () => {
+      dropCopies.forEach((drop) => drop())
       refreshCounts()
       refreshThreads()
     },

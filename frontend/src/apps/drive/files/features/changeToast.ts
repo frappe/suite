@@ -43,10 +43,18 @@ interface Undoable<Item extends ChangedItem> {
   undo: (items: readonly Item[]) => Promise<DriveFailure[]>
 }
 
-function announce<Item extends ChangedItem>(items: readonly Item[], change: Undoable<Item>): void {
+function announce<Item extends ChangedItem>(
+  items: readonly Item[],
+  change: Undoable<Item>,
+  undoable = true,
+): void {
   if (!items.length) return
   const id = Symbol('change')
   for (const item of items) changes.set(item.node, [...(changes.get(item.node) ?? []), id])
+  if (!undoable) {
+    toast.success(change.done, ONE_LINE)
+    return
+  }
   let undone = false
   const forget = () => {
     const index = pendingUndos.findIndex((pending) => pending.run === run)
@@ -100,13 +108,21 @@ async function takeBack<Item extends ChangedItem>(
   toast.error(change.stuck(subject(stuck)), reason ? { description: reason } : undefined)
 }
 
-export function announceMove(items: readonly MovedItem[], destination: string): void {
-  announce(items, {
-    done: __('Moved {0} to {1}', [shortSubject(items), shortName(destination)]),
-    undone: __('Moved {0} back', [shortSubject(items)]),
-    stuck: (what) => __('Could not move {0} back', [what]),
-    undo: (moved) => (moved.length === 1 ? moveBack(moved[0]!) : moveAllBack(moved)),
-  })
+export function announceMove(
+  items: readonly MovedItem[],
+  destination: string,
+  undoable = true,
+): void {
+  announce(
+    items,
+    {
+      done: __('Moved {0} to {1}', [shortSubject(items), shortName(destination)]),
+      undone: __('Moved {0} back', [shortSubject(items)]),
+      stuck: (what) => __('Could not move {0} back', [what]),
+      undo: (moved) => (moved.length === 1 ? moveBack(moved[0]!) : moveAllBack(moved)),
+    },
+    undoable,
+  )
 }
 
 export function announceTrash(items: readonly ChangedItem[]): void {

@@ -2502,6 +2502,7 @@ export type OpenConversationOutput = {
   subject: string | null
   acting?: Acting | null
   index: Array<IndexEntry>
+  first_time?: Array<string>
   messages: Array<MessageContent>
 }
 
@@ -2548,6 +2549,10 @@ export type GetUnsubscribeOptionsInput = { account: string; ids: Array<string> }
 
 export type GetUnsubscribeOptionsOutput = { [key: string]: UnsubscribeOption }
 
+export type GetFirstTimeSenderMailInput = { account: string; ids: Array<string> }
+
+export type GetFirstTimeSenderMailOutput = Array<string>
+
 export type UnsubscribeMailInput = { account: string; id: string }
 
 export type UnsubscribeMailOutput = 'one_click' | 'mailto' | 'already'
@@ -2576,6 +2581,7 @@ export type CreateMailInput = {
   send_at?: string | null
   undo_send?: boolean
   remind_at?: string | null
+  draft_key?: string | null
   in_reply_to?: string | null
   in_reply_to_id?: string | null
   forwarded_from_id?: string | null
@@ -2592,6 +2598,7 @@ export type CreateMailOutput = {
   refused_recipients: Array<RefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
+  sent_other_words?: boolean
 }
 
 export type ReactInput = { account: string; id: string; emoji: string }
@@ -2611,6 +2618,7 @@ export type UpdateDraftMailInput = {
   send_at?: string | null
   undo_send?: boolean
   remind_at?: string | null
+  draft_key?: string | null
   id: string
   submit?: boolean
 }
@@ -2625,6 +2633,7 @@ export type UpdateDraftMailOutput = {
   refused_recipients: Array<RefusedRecipient>
   send_at: string | null
   undo_send_period: number | null
+  sent_other_words?: boolean
 }
 
 export type DeleteMailInput = { account: string; id: string }
@@ -4668,6 +4677,17 @@ export const api = {
       'messages.unsubscribeOptions',
       'POST',
       '/api/method/suite.mail.api.mail.get_unsubscribe_options',
+      { envelope: 'message' },
+    ),
+    fromFirstTimeSenders: query<
+      GetFirstTimeSenderMailInput,
+      GetFirstTimeSenderMailOutput,
+      'PermissionError' | 'ValidationError'
+    >(
+      'get_first_time_sender_mail',
+      'messages.fromFirstTimeSenders',
+      'POST',
+      '/api/method/suite.mail.api.mail.get_first_time_sender_mail',
       { envelope: 'message' },
     ),
     unsubscribe: mutation<

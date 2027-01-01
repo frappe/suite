@@ -274,10 +274,10 @@ export const dialogs = defineFlow<Event>({
 			await picker.getByRole("button", { name: "Client review", exact: true }).click();
 			await expect(picker.getByText("No folders inside")).toBeVisible();
 			await picker.getByRole("button", { name: "Move here" }).click();
-			await expect(scene.dialog("More people will get access").getByText("Arjun Mehta")).toBeVisible();
+			await expect(scene.dialog("Move to “Client review”?").getByText("Arjun Mehta")).toBeVisible();
 		},
 		async CONFIRM_ACCESS(scene) {
-			await scene.dialog("More people will get access").getByRole("button", { name: "Move", exact: true }).click();
+			await scene.dialog("Move to “Client review”?").getByRole("button", { name: "Move", exact: true }).click();
 			await expect(scene.toast(/Moved “Logo.png” to/)).toBeVisible();
 			await expect(row(scene.page, content.get(scene).logo.name)).toBeHidden();
 		},

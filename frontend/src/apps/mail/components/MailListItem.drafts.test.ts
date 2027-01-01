@@ -102,7 +102,11 @@ const tap = async (mail: Thread, props: Record<string, unknown> = {}) => {
   await new Promise((resolve) => setTimeout(resolve, 5))
   el.querySelector<HTMLElement>('.group')!.click()
   await new Promise((resolve) => setTimeout(resolve))
-  return { drafts: composed.drafts, route: () => router.currentRoute.value.path }
+  return {
+    drafts: composed.drafts,
+    text: () => el.textContent,
+    route: () => router.currentRoute.value.path,
+  }
 }
 
 describe('a Drafts row on a phone', () => {
@@ -115,6 +119,18 @@ describe('a Drafts row on a phone', () => {
     expect(drafts[0]?.html_body).toContain('Running late')
     expect(drafts[0]?.to?.map((r) => r.email)).toEqual(['dana@example.com'])
     expect(composeName(drafts[0])).toBe('New message')
+  })
+
+  it('shows and opens the newer words kept on this device, not the older saved ones', async () => {
+    const openUnsaved = vi.fn()
+    const { drafts, text } = await tap(row([draft]), {
+      unsaved: { mail: { html_body: '<p>Running late, sorry</p>' } },
+      onOpenUnsaved: openUnsaved,
+    })
+
+    expect(text()).toContain('Running late, sorry')
+    expect(openUnsaved).toHaveBeenCalledOnce()
+    expect(drafts).toEqual([])
   })
 
   it('opens the thread of a reply, with the mail it answers', async () => {

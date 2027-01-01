@@ -51,6 +51,7 @@
           />
         </span>
       </Tooltip>
+      <UnsavedBadge v-if="unsaved" />
       <DraftBadge v-if="(mail.draft || liveDraft) && !drafts" size="sm" />
       <Badge
         v-if="mail.snoozed_until"
@@ -261,6 +262,7 @@ import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
 import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import MailRow from '@/apps/mail/components/MailRow.vue'
 import MailRowActions from '@/apps/mail/components/MailRowActions.vue'
+import UnsavedBadge from '@/apps/mail/components/UnsavedBadge.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
 import { useRowPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
@@ -280,7 +282,8 @@ import { pageAccountScope } from '@/apps/mail/utils/accountScope'
 import { useOwnEmails, useScreenSize } from '@/apps/mail/utils/composables'
 import { actingText, useActingProgress } from '@/apps/mail/utils/conversationActs'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
-import { draftInList } from '@/apps/mail/utils/draftsInList'
+import type { DraftCopy } from '@/apps/mail/utils/draftCopies'
+import { draftInList, previewOf } from '@/apps/mail/utils/draftsInList'
 import {
   threadAvatarLabel,
   threadDisplayName,
@@ -309,6 +312,7 @@ const {
   outgoing = undefined,
   screened = false,
   pinnable = false,
+  unsaved,
 } = defineProps<{
   mailbox: string
   mail: Thread
@@ -326,6 +330,7 @@ const {
   outgoing?: boolean
   screened?: boolean
   pinnable?: boolean
+  unsaved?: DraftCopy
 }>()
 
 const emit = defineEmits([
@@ -337,6 +342,7 @@ const emit = defineEmits([
   'setFlagged',
   'setPinned',
   'setSelected',
+  'openUnsaved',
   'dragStart',
   'dragEnd',
 ])
@@ -354,7 +360,9 @@ const unknownSendersLabel = computed(() =>
 const ownEmails = useOwnEmails()
 
 const liveDraft = computed(() => draftInList(String(accountId || route.params.accountId), mail))
-const preview = computed(() => liveDraft.value?.preview ?? mail.preview)
+const preview = computed(() =>
+  unsaved ? previewOf(unsaved.mail.html_body ?? '') : (liveDraft.value?.preview ?? mail.preview),
+)
 const returnedLabel = computed(() => returnedReason(!!mail.no_reply))
 const { clearReturned } = useClearReturned()
 const clear = () => clearReturned([mail], accountId || String(route.params.accountId))
@@ -378,6 +386,7 @@ const router = useRouter()
 const openDraft = (event: MouseEvent) => {
   if (!opensAsDraft.value) return
   if (event.target instanceof Element && event.target.closest('button')) return
+  if (unsaved) return emit('openUnsaved')
   if (!mail.draft_message) return
   const draft = { ...composeOfDraft(mail.draft_message), in_reply_to: '', in_reply_to_id: '' }
   void openComposePage(router, String(accountId || route.params.accountId), draft)

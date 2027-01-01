@@ -1,6 +1,6 @@
 <template>
   <div :class="{ 'bg-surface-base sticky bottom-0 z-20': isMobile }">
-    <div class="flex items-center gap-2 overflow-hidden pt-2.5" :class="{ 'pb-2.5': isMobile }">
+    <div class="flex items-center gap-1 overflow-hidden pt-2.5" :class="{ 'pb-2.5': isMobile }">
       <div v-if="!isMobile" class="flex shrink-0 items-center">
         <Button
           variant="solid"
@@ -65,18 +65,9 @@
       </div>
 
       <Button
-        v-if="saveFailed"
-        variant="ghost"
-        theme="red"
-        class="ml-auto shrink-0"
-        :label="__('Not saved · Retry')"
-        @click="emit('retrySave')"
-      />
-      <Button
         v-if="!isMobile"
         variant="ghost"
-        class="shrink-0"
-        :class="{ 'ml-auto': !saveFailed }"
+        class="ml-auto shrink-0"
         :aria-label="__('Discard')"
         :tooltip="__('Discard ({0}+D)', [modifier])"
         @click="emit('discardMail')"
@@ -99,11 +90,10 @@ import { useEditorMenu } from '@/apps/mail/utils/editorMenu'
 import EmojiPicker from '@/platform/emoji-picker/EmojiPicker.vue'
 import { prepareEmojiPicker } from '@/platform/emoji-picker/prepareEmojiPicker'
 
-const { isRecipientsEmpty, isUploading, isSending, saveFailed, remindAt } = defineProps<{
+const { isRecipientsEmpty, isUploading, isSending, remindAt } = defineProps<{
   isRecipientsEmpty: boolean
   isUploading?: boolean
   isSending?: boolean
-  saveFailed?: boolean
   remindAt?: string
 }>()
 
@@ -116,7 +106,6 @@ const emit = defineEmits([
   'scheduleSend',
   'remind',
   'clearRemind',
-  'retrySave',
 ])
 
 const modifier = computed(() => (isMac ? '⌘' : 'Ctrl'))

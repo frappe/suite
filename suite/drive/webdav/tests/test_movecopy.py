@@ -258,7 +258,7 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         them, one Destination header at a time.
         """
         sealed = folder_node(OWNER, self.base, "Sealed")
-        restrict_owner(sealed, NONE)
+        restrict_owner(self, sealed, NONE)
 
         for verb in (self._move, self._copy):
             unreadable = self.assert_refused(409, verb, self._path("b.txt"), self._path("Sealed", "x.txt"))
@@ -271,32 +271,32 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         `restrict_owner` cuts off the caller's Manage from the root and gives
         them Read on the file alone.
         """
-        restrict_owner(self.file.name, READ)
+        restrict_owner(self, self.file.name, READ)
         self.assert_refused(403, self._move, self._path("b.txt"), self._path("sub", "b.txt"))
         self.assertEqual(node_core.stored(self.file.name).parent_node, self.base)
 
     def test_move_needs_upload_on_the_destination_parent(self):
         """§12.1: the destination's parent gains a member, which is UPLOAD."""
-        restrict_owner(self.sub, READ)
+        restrict_owner(self, self.sub, READ)
         self.assert_refused(403, self._move, self._path("b.txt"), self._path("sub", "b.txt"))
         self.assertEqual(node_core.stored(self.file.name).parent_node, self.base)
 
     def test_copy_needs_read_on_the_source(self):
         """§12.1: COPY reads the source, and below READ is 404, never 403."""
-        restrict_owner(self.file.name, NONE)
+        restrict_owner(self, self.file.name, NONE)
         self.assert_refused(404, self._copy, self._path("b.txt"), self._path("sub", "copy.txt"))
         self.assertFalse(self._resolve(f"{self.base_name}/sub/copy.txt").exists)
 
     def test_copy_needs_upload_on_the_destination_parent(self):
         """§12.1: COPY asks nothing of the destination beyond UPLOAD on its
         parent, and asks that much."""
-        restrict_owner(self.sub, READ)
+        restrict_owner(self, self.sub, READ)
         self.assert_refused(403, self._copy, self._path("b.txt"), self._path("sub", "copy.txt"))
 
     def test_an_unreadable_destination_is_404_not_403(self):
         """§12.1: an overwrite must not confirm a name the caller cannot see."""
         target = file_node(OWNER, self.base, "spot.txt", b"old")
-        restrict_owner(target.name, NONE)
+        restrict_owner(self, target.name, NONE)
 
         self.assert_refused(404, self._move, self._path("b.txt"), self._path("spot.txt"))
         self.assertEqual(node_core.stored(target.name).state, "Active")
@@ -309,7 +309,7 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         Below READ both verbs have to answer 404 instead.
         """
         target = file_node(OWNER, self.base, "spot.txt", b"old")
-        restrict_owner(target.name, NONE)
+        restrict_owner(self, target.name, NONE)
 
         self.assert_refused(404, self._move, self._path("b.txt"), self._path("spot.txt"), overwrite=False)
         self.assert_refused(404, self._copy, self._path("b.txt"), self._path("spot.txt"), Overwrite="F")
@@ -518,7 +518,7 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         """§8.9 drops an unreadable child rather than refusing the copy,
         exactly as PROPFIND drops it from a listing (§12.1)."""
         hidden = file_node(OWNER, self.base, "hidden.txt", b"no")
-        restrict_owner(hidden.name, NONE)
+        restrict_owner(self, hidden.name, NONE)
 
         response = self._copy(f"/dav/{self.base_name}", f"/dav/{self.base_name}-copy")
         self.assertEqual(response.status_code, 201)

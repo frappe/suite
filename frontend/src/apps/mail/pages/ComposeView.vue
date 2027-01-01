@@ -18,15 +18,15 @@
           <span class="lucide-x text-ink-gray-5 size-5" aria-hidden="true" />
         </template>
       </Button>
-      <h2 class="text-ink-gray-8 min-w-0 flex-1 truncate text-base font-medium">{{ title }}</h2>
-      <Button
-        v-if="isSaveFailed"
-        variant="ghost"
-        theme="red"
-        class="touch-target"
-        :label="__('Not saved · Retry')"
-        @click="saveDraft()"
-      />
+      <div class="flex min-w-0 flex-1 items-center gap-2">
+        <h2
+          class="text-ink-gray-8 truncate text-base font-medium"
+          :class="{ 'sr-only': saveState.isFailing && saveState.status !== 'gone' }"
+        >
+          {{ title }}
+        </h2>
+        <ComposeSaveState :state="saveState" as-title />
+      </div>
       <ReminderMenu
         :current="remindAt"
         :removable="!!remindAt"
@@ -58,221 +58,228 @@
     </header>
 
     <div class="relative flex min-h-0 w-full flex-1 flex-col" :class="{ 'opacity-50': isSending }">
-      <Editor
-        ref="textEditor"
-        :model-value="editorContent"
-        :extensions="editorExtensions"
-        :upload-function="uploadInlineImage"
-        @change="onEditorChange"
+      <ComposeDraftNotice
+        :is-gone="saveState.status === 'gone'"
+        @keep-as-new="keepAsNewDraft"
+        @discard="discardMail"
       >
-        <template #default="{ editor }">
-          <div
-            ref="scroller"
-            class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-            @touchstart.passive="startTap"
-            @touchend="endTap"
-            @scroll.passive="noteScroll"
-            @focusin="onFocusIn"
-          >
-            <div class="flex flex-col divide-y border-b" @click.stop>
-              <div v-if="showsFrom" class="flex min-h-13 items-center gap-2 px-4 py-2">
-                <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">{{
-                  __('From')
-                }}</span>
-                <Combobox
-                  v-model="mail.from_email"
-                  :options="identityOptions"
-                  trigger="button"
-                  class="-ml-[9px] min-w-0 !text-ink-gray-8"
-                />
-              </div>
-              <div class="flex flex-col">
-                <div class="flex min-h-13 items-start gap-2 px-4 py-3">
-                  <span class="text-ink-gray-5 flex min-h-7 w-10 shrink-0 items-center text-base">{{
-                    __('To')
+        <Editor
+          ref="textEditor"
+          :model-value="editorContent"
+          :extensions="editorExtensions"
+          :upload-function="uploadInlineImage"
+          @change="onEditorChange"
+        >
+          <template #default="{ editor }">
+            <div
+              ref="scroller"
+              class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              @touchstart.passive="startTap"
+              @touchend="endTap"
+              @scroll.passive="noteScroll"
+              @focusin="onFocusIn"
+            >
+              <div class="flex flex-col divide-y border-b" @click.stop>
+                <div v-if="showsFrom" class="flex min-h-13 items-center gap-2 px-4 py-2">
+                  <span class="text-ink-gray-5 flex h-7 w-10 shrink-0 items-center text-base">{{
+                    __('From')
                   }}</span>
-                  <RecipientInput
-                    ref="toInput"
-                    v-model="mail.to"
-                    field="to"
-                    :suggestions-to="toSuggestions"
-                    class="min-w-0 flex-1"
-                    @move="moveRecipient"
-                    @show-cc-bcc="showCcBcc = true"
+                  <Combobox
+                    v-model="mail.from_email"
+                    :options="identityOptions"
+                    trigger="button"
+                    class="-ml-[9px] min-w-0 !text-ink-gray-8"
                   />
-                  <Button
-                    variant="ghost"
-                    class="touch-target"
-                    :label="__('Cc and Bcc')"
-                    @click="showCcBcc = !showCcBcc"
-                  >
-                    <template #icon>
-                      <span
-                        :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-                        class="text-ink-gray-5 h-4 w-4"
-                        aria-hidden="true"
-                      />
-                    </template>
-                  </Button>
-                </div>
-                <div ref="toSuggestions" />
-              </div>
-
-              <template v-if="showCcBcc">
-                <div class="flex flex-col">
-                  <div class="flex min-h-13 items-start gap-2 px-4 py-3">
-                    <span
-                      class="text-ink-gray-5 flex min-h-7 w-10 shrink-0 items-center text-base"
-                      >{{ __('Cc') }}</span
-                    >
-                    <RecipientInput
-                      ref="ccInput"
-                      v-model="mail.cc"
-                      field="cc"
-                      :suggestions-to="ccSuggestions"
-                      class="min-w-0 flex-1"
-                      @move="moveRecipient"
-                      @show-cc-bcc="showCcBcc = true"
-                    />
-                  </div>
-                  <div ref="ccSuggestions" />
                 </div>
                 <div class="flex flex-col">
                   <div class="flex min-h-13 items-start gap-2 px-4 py-3">
                     <span
                       class="text-ink-gray-5 flex min-h-7 w-10 shrink-0 items-center text-base"
-                      >{{ __('Bcc') }}</span
+                      >{{ __('To') }}</span
                     >
                     <RecipientInput
-                      v-model="mail.bcc"
-                      field="bcc"
-                      :suggestions-to="bccSuggestions"
+                      ref="toInput"
+                      v-model="mail.to"
+                      field="to"
+                      :suggestions-to="toSuggestions"
                       class="min-w-0 flex-1"
                       @move="moveRecipient"
                       @show-cc-bcc="showCcBcc = true"
                     />
-                  </div>
-                  <div ref="bccSuggestions" />
-                </div>
-              </template>
-
-              <label class="flex min-h-13 cursor-text items-center px-4 py-2">
-                <input
-                  ref="subjectInput"
-                  v-model="mail.subject"
-                  :placeholder="__('Subject')"
-                  :aria-label="__('Subject')"
-                  class="text-ink-gray-8 placeholder:text-ink-gray-4 min-w-0 flex-1 border-none bg-inherit p-0 text-base focus-visible:!ring-0"
-                />
-              </label>
-            </div>
-
-            <div
-              class="flex flex-1 cursor-text flex-col px-4 py-3 text-sm"
-              @click="editor?.commands.focus('end')"
-            >
-              <EditorContent
-                :editor
-                class="prose-sm max-w-none [&_ol]:ps-7 [&_ul]:ps-7 [&_[contenteditable=true]]:outline-none"
-                @click.stop
-              />
-
-              <div class="mt-auto cursor-default space-y-2.5 pt-2.5" @click.stop>
-                <Button
-                  v-if="mail.quoted_content"
-                  variant="subtle"
-                  size="md"
-                  class="touch-target"
-                  icon-left="lucide-align-left"
-                  :label="__('Show quoted text')"
-                  @click="openQuotedContent"
-                />
-
-                <a
-                  v-for="(file, index) in attachments"
-                  :key="index"
-                  class="bg-surface-gray-2 text-ink-gray-6 flex cursor-pointer items-center rounded-4 p-2.5"
-                  :href="file.file_url"
-                  target="_blank"
-                  @click="openAttachment(file.blob_id, file.type, file.filename)"
-                >
-                  <span class="mr-1 truncate font-medium">
-                    {{ file.file_name || file.filename || file.name }}
-                  </span>
-                  <span class="mr-1 shrink-0 font-extralight">
-                    ({{ formatBytes(file.file_size || file.size) }})
-                  </span>
-                  <span
-                    class="lucide-x ml-auto size-3.5 shrink-0"
-                    role="button"
-                    :aria-label="__('Remove')"
-                    @click.stop.prevent="removeAttachment(index)"
-                  />
-                </a>
-              </div>
-            </div>
-          </div>
-          <div
-            class="z-20 flex shrink-0 items-center gap-2 px-3.5 pt-2"
-            :style="{
-              paddingBottom: `calc(0.75rem + max(0px, env(safe-area-inset-bottom) - ${keyboardBottom}px))`,
-            }"
-            @mousedown.prevent
-          >
-            <div
-              class="bg-surface-elevation-2 flex h-12 min-w-0 flex-1 items-center gap-1 rounded-full border p-1 shadow-xl [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center [&_button]:rounded-full [&_span[class*=lucide-]]:size-5"
-            >
-              <Button
-                variant="ghost"
-                class="shrink-0"
-                :class="{ '!bg-surface-gray-3': formatting }"
-                :label="__('Formatting')"
-                :aria-pressed="formatting"
-                @click="formatting = !formatting"
-              >
-                <template #icon>
-                  <span class="lucide-a-large-small" aria-hidden="true" />
-                </template>
-              </Button>
-              <div
-                class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
-              >
-                <EditorFixedMenu v-if="formatting" :items="formatMenu" class="shrink-0" />
-                <template v-else>
-                  <ComposeAttachMenu
-                    @select-files="onFilesSelected"
-                    @attach-from-drive="attachFromDrive"
-                  >
-                    <Button variant="ghost" class="shrink-0" :label="__('Attach')">
+                    <Button
+                      variant="ghost"
+                      class="touch-target"
+                      :label="__('Cc and Bcc')"
+                      @click="showCcBcc = !showCcBcc"
+                    >
                       <template #icon>
-                        <span class="lucide-paperclip" aria-hidden="true" />
+                        <span
+                          :class="showCcBcc ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+                          class="text-ink-gray-5 h-4 w-4"
+                          aria-hidden="true"
+                        />
                       </template>
                     </Button>
-                  </ComposeAttachMenu>
-                  <EditorFixedMenu :items="INSERTS" class="shrink-0" />
+                  </div>
+                  <div ref="toSuggestions" />
+                </div>
+
+                <template v-if="showCcBcc">
+                  <div class="flex flex-col">
+                    <div class="flex min-h-13 items-start gap-2 px-4 py-3">
+                      <span
+                        class="text-ink-gray-5 flex min-h-7 w-10 shrink-0 items-center text-base"
+                        >{{ __('Cc') }}</span
+                      >
+                      <RecipientInput
+                        ref="ccInput"
+                        v-model="mail.cc"
+                        field="cc"
+                        :suggestions-to="ccSuggestions"
+                        class="min-w-0 flex-1"
+                        @move="moveRecipient"
+                        @show-cc-bcc="showCcBcc = true"
+                      />
+                    </div>
+                    <div ref="ccSuggestions" />
+                  </div>
+                  <div class="flex flex-col">
+                    <div class="flex min-h-13 items-start gap-2 px-4 py-3">
+                      <span
+                        class="text-ink-gray-5 flex min-h-7 w-10 shrink-0 items-center text-base"
+                        >{{ __('Bcc') }}</span
+                      >
+                      <RecipientInput
+                        v-model="mail.bcc"
+                        field="bcc"
+                        :suggestions-to="bccSuggestions"
+                        class="min-w-0 flex-1"
+                        @move="moveRecipient"
+                        @show-cc-bcc="showCcBcc = true"
+                      />
+                    </div>
+                    <div ref="bccSuggestions" />
+                  </div>
                 </template>
+
+                <label class="flex min-h-13 cursor-text items-center px-4 py-2">
+                  <input
+                    ref="subjectInput"
+                    v-model="mail.subject"
+                    :placeholder="__('Subject')"
+                    :aria-label="__('Subject')"
+                    class="text-ink-gray-8 placeholder:text-ink-gray-4 min-w-0 flex-1 border-none bg-inherit p-0 text-base focus-visible:!ring-0"
+                  />
+                </label>
+              </div>
+
+              <div
+                class="flex flex-1 cursor-text flex-col px-4 py-3 text-sm"
+                @click="editor?.commands.focus('end')"
+              >
+                <EditorContent
+                  :editor
+                  class="prose-sm max-w-none [&_ol]:ps-7 [&_ul]:ps-7 [&_[contenteditable=true]]:outline-none"
+                  @click.stop
+                />
+
+                <div class="mt-auto cursor-default space-y-2.5 pt-2.5" @click.stop>
+                  <Button
+                    v-if="mail.quoted_content"
+                    variant="subtle"
+                    size="md"
+                    class="touch-target"
+                    icon-left="lucide-align-left"
+                    :label="__('Show quoted text')"
+                    @click="openQuotedContent"
+                  />
+
+                  <a
+                    v-for="(file, index) in attachments"
+                    :key="index"
+                    class="bg-surface-gray-2 text-ink-gray-6 flex cursor-pointer items-center rounded-4 p-2.5"
+                    :href="file.file_url"
+                    target="_blank"
+                    @click="openAttachment(file.blob_id, file.type, file.filename)"
+                  >
+                    <span class="mr-1 truncate font-medium">
+                      {{ file.file_name || file.filename || file.name }}
+                    </span>
+                    <span class="mr-1 shrink-0 font-extralight">
+                      ({{ formatBytes(file.file_size || file.size) }})
+                    </span>
+                    <span
+                      class="lucide-x ml-auto size-3.5 shrink-0"
+                      role="button"
+                      :aria-label="__('Remove')"
+                      @click.stop.prevent="removeAttachment(index)"
+                    />
+                  </a>
+                </div>
               </div>
             </div>
-            <Button
-              variant="solid"
-              class="!h-12 !w-12 shrink-0 select-none !rounded-full shadow-xl [-webkit-touch-callout:none]"
-              :label="__('Send')"
-              :disabled="isRecipientsEmpty || isUploading"
-              :loading="isSending"
-              @pointerdown="holdSend"
-              @pointerup="letGoOfSend"
-              @pointercancel="letGoOfSend"
-              @pointerleave="letGoOfSend"
-              @contextmenu.prevent
-              @click="onSendClick"
+            <div
+              class="z-20 flex shrink-0 items-center gap-2 px-3.5 pt-2"
+              :style="{
+                paddingBottom: `calc(0.75rem + max(0px, env(safe-area-inset-bottom) - ${keyboardBottom}px))`,
+              }"
+              @mousedown.prevent
             >
-              <template #icon>
-                <span class="lucide-send-horizontal size-6" aria-hidden="true" />
-              </template>
-            </Button>
-          </div>
-        </template>
-      </Editor>
+              <div
+                class="bg-surface-elevation-2 flex h-12 min-w-0 flex-1 items-center gap-1 rounded-full border p-1 shadow-xl [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:items-center [&_button]:justify-center [&_button]:rounded-full [&_span[class*=lucide-]]:size-5"
+              >
+                <Button
+                  variant="ghost"
+                  class="shrink-0"
+                  :class="{ '!bg-surface-gray-3': formatting }"
+                  :label="__('Formatting')"
+                  :aria-pressed="formatting"
+                  @click="formatting = !formatting"
+                >
+                  <template #icon>
+                    <span class="lucide-a-large-small" aria-hidden="true" />
+                  </template>
+                </Button>
+                <div
+                  class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+                >
+                  <EditorFixedMenu v-if="formatting" :items="formatMenu" class="shrink-0" />
+                  <template v-else>
+                    <ComposeAttachMenu
+                      @select-files="onFilesSelected"
+                      @attach-from-drive="attachFromDrive"
+                    >
+                      <Button variant="ghost" class="shrink-0" :label="__('Attach')">
+                        <template #icon>
+                          <span class="lucide-paperclip" aria-hidden="true" />
+                        </template>
+                      </Button>
+                    </ComposeAttachMenu>
+                    <EditorFixedMenu :items="INSERTS" class="shrink-0" />
+                  </template>
+                </div>
+              </div>
+              <Button
+                variant="solid"
+                class="!h-12 !w-12 shrink-0 select-none !rounded-full shadow-xl [-webkit-touch-callout:none]"
+                :label="__('Send')"
+                :disabled="isRecipientsEmpty || isUploading"
+                :loading="isSending"
+                @pointerdown="holdSend"
+                @pointerup="letGoOfSend"
+                @pointercancel="letGoOfSend"
+                @pointerleave="letGoOfSend"
+                @contextmenu.prevent
+                @click="onSendClick"
+              >
+                <template #icon>
+                  <span class="lucide-send-horizontal size-6" aria-hidden="true" />
+                </template>
+              </Button>
+            </div>
+          </template>
+        </Editor>
+      </ComposeDraftNotice>
     </div>
 
     <ScheduleSendModal v-model="showScheduleModal" :save="scheduleSend" />
@@ -291,17 +298,20 @@ import {
   Separator,
   type MenuItem,
 } from 'frappe-ui/editor'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 
 import ComposeAttachMenu from '@/apps/mail/components/ComposeAttachMenu.vue'
+import ComposeDraftNotice from '@/apps/mail/components/ComposeDraftNotice.vue'
+import ComposeSaveState from '@/apps/mail/components/ComposeSaveState.vue'
 import RecipientInput from '@/apps/mail/components/Controls/RecipientInput.vue'
 import ScheduleSendModal from '@/apps/mail/components/Modals/ScheduleSendModal.vue'
 import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import { takePendingCompose } from '@/apps/mail/composables/composeHandoff'
 import { useComposeMail } from '@/apps/mail/composables/useComposeMail'
+import { takeDraftCopy } from '@/apps/mail/composables/useDraftRecovery'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
-import type { Attachment, Identity } from '@/apps/mail/types'
+import type { Attachment, Identity, UserResource } from '@/apps/mail/types'
 import { formatBytes, raiseToast } from '@/apps/mail/utils'
 import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import { useListReload } from '@/apps/mail/utils/composables'
@@ -326,22 +336,22 @@ const toInput = useTemplateRef<{ setFocus: () => void }>('toInput')
 const ccInput = useTemplateRef<{ setFocus: () => void }>('ccInput')
 const subjectInput = useTemplateRef<HTMLInputElement>('subjectInput')
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const pendingUploads = ref(0)
-
-const uploadInlineImage = async (file: File) => {
-  pendingUploads.value++
-  try {
-    return await uploadFunction(file)
-  } finally {
-    pendingUploads.value--
-  }
-}
 
 const toSuggestions = useTemplateRef<HTMLElement>('toSuggestions')
 const ccSuggestions = useTemplateRef<HTMLElement>('ccSuggestions')
 const bccSuggestions = useTemplateRef<HTMLElement>('bccSuggestions')
 
-const { draft: mailDetails, startAt } = takePendingCompose()
+const user = inject<UserResource>('$user')
+const { draft: handedOver, startAt, isPageLoad } = takePendingCompose()
+const writtenBeforeReload = () => {
+  const key: unknown = window.history.state?.draftKey
+  const name = user?.data?.name
+  if (!name) return undefined
+  const place = { user: name, account: scope.accountId.value }
+  if (typeof key === 'string') return takeDraftCopy({ ...place, key })
+  return isPageLoad ? takeDraftCopy({ ...place, newest: true }) : undefined
+}
+const mailDetails = handedOver ?? writtenBeforeReload()
 const { requestThreadReload } = useThreadReload()
 const { requestListReload } = useListReload()
 
@@ -363,8 +373,9 @@ const {
   showsFrom,
   isRecipientsEmpty,
   moveRecipient,
-  saveDraft,
-  isSaveFailed,
+  saveState,
+  keepAsNewDraft,
+  leave,
   sendMail,
   isSending,
   discardMail,
@@ -379,6 +390,8 @@ const {
   attachFile,
   attachFromDrive,
   isUploading,
+  trackUpload,
+  uploadInlineImage,
   editorExtensions,
   editorContent,
   onEditorChange,
@@ -398,13 +411,18 @@ const {
   isOpen: () => !leaving,
   host: () => textEditor.value,
   root: () => composerRoot.value,
-  isUploading: () => pendingUploads.value > 0,
-  uploadInlineImage,
+  uploadInlineImage: uploadFunction,
 })
 
 const { height: viewportHeight, top: keyboardTop, bottom: keyboardBottom } = useKeyboardInsets()
 
 const title = composeName(mailDetails)
+
+watch(
+  () => mail.draft_key,
+  (draftKey) => window.history.replaceState({ ...window.history.state, draftKey }, ''),
+  { immediate: true },
+)
 
 useStillDocument()
 
@@ -558,9 +576,8 @@ const removeAttachment = (index: number) => {
 
 const onFilesSelected = async (files: File[]) => {
   for (const file of files) {
-    pendingUploads.value++
     try {
-      const doc = await uploadFunction(file)
+      const doc = await trackUpload(file.name, uploadFunction(file))
       attachFile(doc, file.type)
     } catch (error) {
       raiseToast(
@@ -571,8 +588,6 @@ const onFilesSelected = async (files: File[]) => {
           : null) || __('Could not attach {0}', [file.name]),
         'error',
       )
-    } finally {
-      pendingUploads.value--
     }
   }
 }
@@ -619,9 +634,8 @@ onMounted(() => {
 onBeforeRouteLeave(() => {
   leaving = true
   if (!closedByComposer && isUntouched.value) void discardMail()
-  else saveDraft()
   return slideRouteChange(router, 'down')
 })
 
-onUnmounted(() => saveDraft())
+onUnmounted(() => void leave())
 </script>

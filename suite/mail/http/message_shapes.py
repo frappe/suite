@@ -147,6 +147,7 @@ class OpenedConversation(TypedDict):
     subject: str | None
     acting: NotRequired[Acting | None]
     index: list[IndexEntry]
+    first_time: NotRequired[list[str]]
     messages: list[MessageContent]
 
 
@@ -290,6 +291,7 @@ class DraftResult(TypedDict):
     refused_recipients: list[RefusedRecipient]
     send_at: str | None
     undo_send_period: int | None
+    sent_other_words: NotRequired[bool]
 
 
 Status = Literal["failed", "retrying", "queued", "scheduled", "cancelled", "sent", "delivered", "displayed"]

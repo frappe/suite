@@ -23,6 +23,8 @@ export interface ConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  caution?: boolean
+  insteadOfCancel?: { label: string; onClick: () => void }
   dismissible?: boolean
 }
 
@@ -67,18 +69,22 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
       resolve(value)
     }
     const destructive = options.destructive === true
+    const caution = !destructive && options.caution === true
     const actions: FocusableAction[] = [
       {
-        label: options.cancelLabel ?? __('Cancel'),
-        variant: 'outline',
-        autofocus: destructive,
-        onClick: () => finish(false),
+        label: options.insteadOfCancel?.label ?? options.cancelLabel ?? __('Cancel'),
+        variant: caution ? 'ghost' : 'outline',
+        autofocus: destructive || caution,
+        onClick: () => {
+          options.insteadOfCancel?.onClick()
+          finish(false)
+        },
       },
       {
         label: options.confirmLabel ?? (destructive ? __('Delete') : __('Confirm')),
-        variant: 'solid',
+        variant: caution ? 'subtle' : 'solid',
         theme: destructive ? 'red' : undefined,
-        autofocus: !destructive,
+        autofocus: !destructive && !caution,
         onClick: () => finish(true),
       },
     ]
@@ -87,6 +93,7 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
       title: options.title,
       message: options.message,
       dismissible: options.dismissible,
+      ...(caution && { theme: 'amber' }),
       actions,
       onCancel: () => finish(false),
     })

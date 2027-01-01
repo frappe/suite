@@ -26,6 +26,13 @@ _Avoid_: Thread, Mail
 A message still being written, not yet sent.
 _Avoid_: Unsent mail
 
+**Local copy**:
+What the browser keeps of a draft while saving it to the server fails, and
+removes once a save lands. It holds the text, recipients and already uploaded
+files, never a file still uploading. Normal saving keeps nothing on the device.
+Drafts lists it, marked "On this device", until it saves or is discarded.
+_Avoid_: Backup, Offline draft, Cache
+
 **Stack**:
 A list row folding several conversations in a row from one sender.
 _Avoid_: Group, Bundle
@@ -94,6 +101,16 @@ _Avoid_: Folder, Label, Tab (for the idea rather than the control)
 The category for the Inbox's mail that is in none of the person's turned-on
 categories.
 _Avoid_: Main, Important
+
+### Who mail is from
+
+**First-time sender**:
+An address the account has had no mail from before, Junk aside, and has never written to. Everything it
+sends in that first Conversation is marked, until you write to it or accept the address or its domain; a
+subdomain is a domain of its own. While it is marked, the Screener's question says so, and links ask
+before they open for as long as that question is waiting. An unsubscribe page asks too, though no question
+is waiting then: Unsubscribe isn't offered while one is.
+_Avoid_: New sender, Unknown sender (that is one waiting in the Screener)
 
 ### Whose mail it is
 

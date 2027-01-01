@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { api, client, useMutation, type InputOf } from '@/api'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
+import { setAsideDraftCopies } from '@/apps/mail/composables/useDraftRecovery'
 import { useMailRemoval } from '@/apps/mail/composables/useMailRemoval'
 import { useScreener } from '@/apps/mail/composables/useScreener'
 import { FOLDER_ICON_COLOR_MAP } from '@/apps/mail/constants'
@@ -946,6 +947,7 @@ export function useThreadActions(deps: {
     const held = removed.flatMap((thread) => thread.draft_ids)
     const names = held.map((id) => `${accountId.value}|${id}`)
     held.forEach(holdDraft)
+    const dropCopies = setAsideDraftCopies(accountId.value, held)
     const restore = () => {
       held.forEach(releaseDraft)
       if (removed.length) restoreThreadsToList(removed)
@@ -953,7 +955,10 @@ export function useThreadActions(deps: {
     commitAfterUndo({
       message: thread_ids.length === 1 ? __('Draft discarded') : __('Drafts discarded'),
       removal: { kind: 'messages', names },
-      onSent: refillIfEmpty,
+      onSent: () => {
+        dropCopies()
+        refillIfEmpty()
+      },
       restore,
       undoSlot: { set: (action) => setUndoAction(action), retire: retireUndoAction },
     })

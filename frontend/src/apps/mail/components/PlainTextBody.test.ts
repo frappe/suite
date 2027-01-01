@@ -78,3 +78,23 @@ describe('dates in a mail sent as text', () => {
     expect(marks(root)).toEqual([])
   })
 })
+
+it('hands a web link to its thread when asked to, however it is clicked, and leaves an address alone', () => {
+  const onOpenLink = vi.fn()
+  const root = mount('See www.lantern.example or priya@lantern.example', {
+    askBeforeLinks: true,
+    onOpenLink,
+  })
+  const [web, address] = [...root.querySelectorAll('a')]
+  const click = (link: Element, type: string, button: number) =>
+    !link.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }))
+
+  expect(click(web, 'click', 0)).toBe(true)
+  expect(click(web, 'auxclick', 1)).toBe(true)
+  expect(onOpenLink.mock.calls).toEqual([
+    ['https://www.lantern.example/'],
+    ['https://www.lantern.example/'],
+  ])
+  expect(click(address, 'click', 0)).toBe(false)
+  expect(onOpenLink).toHaveBeenCalledTimes(2)
+})

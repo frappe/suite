@@ -148,11 +148,16 @@ vi.mock('@/apps/mail/utils/composables', async (original) => {
     useTheme: () => ({ dataTheme: ref('light') }),
   }
 })
+const waiting = vi.hoisted(() => ({ senders: new Array<string>() }))
 vi.mock('@/apps/mail/composables/useScreener', async () => {
   const { ref } = await import('vue')
   return {
     trustableDomains: [],
-    useScreener: () => ({ version: ref(0), isActive: () => false }),
+    useScreener: () => ({
+      version: ref(0),
+      isActive: () => waiting.senders.length > 0,
+      waitingSenders: (mail: Mail) => waiting.senders.filter((email) => email === mail.from_email),
+    }),
   }
 })
 vi.mock('@/apps/mail/composables/useUnsubscribe', () => ({
@@ -170,6 +175,7 @@ let app: App | undefined
 const root = document.createElement('div')
 beforeEach(() => {
   quickReply.holds = []
+  waiting.senders = []
 })
 afterEach(() => {
   contents.clear()
@@ -416,4 +422,24 @@ it('forwards a mail with its own formatting, as display markup only', async () =
   expect(forwarded).toContain('rgb(1, 2, 3)')
   expect(forwarded).toContain('background-color: rgb(238, 238, 238)')
   expect(forwarded).not.toContain('run()')
+})
+
+it('gives an unknown sender’s address once, in the question or above the message', async () => {
+  const bob = message('trail', { from_name: 'Bob' })
+  const lena = message('map', { from_name: 'Lena', from_email: 'lena@example.com' })
+  const timesShown = (email: string) => root.textContent!.split(email).length - 1
+  const isAsked = () => root.textContent!.includes('Do you want mail from')
+
+  waiting.senders = ['lena@example.com']
+  query.current.data = [lena]
+  await openThread()
+  await vi.waitFor(() => expect(isAsked()).toBe(true))
+  expect(timesShown('lena@example.com')).toBe(1)
+
+  app!.unmount()
+  waiting.senders = ['bob@example.com', 'lena@example.com']
+  query.current.data = [bob, lena]
+  await openThread()
+  await vi.waitFor(() => expect(isAsked()).toBe(true))
+  expect(timesShown('lena@example.com')).toBe(1)
 })

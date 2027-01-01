@@ -1,0 +1,430 @@
+"""How a move changes who can reach what moves, and whether the mover may change it."""
+
+import dataclasses
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from datetime import datetime
+from functools import cached_property
+from typing import cast
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from suite.drive._core.access import (
+    EXPLAIN_SQL,
+    Acc,
+    chain_ids,
+    effective_role,
+    holds_without_grant,
+    subtree_values,
+)
+from suite.drive._core.errors import DriveForbidden
+from suite.drive._core.principals import Principals
+from suite.drive._core.roles import EDIT, MANAGE, NONE, UPLOAD
+from suite.drive._core.roots import ACTIVE, PERSONAL, SHARED
+from suite.utils.user import suite_guests
+
+GRANTS_INSIDE_SQL = """
+SELECT g.node, g.principal, g.role, g.expires_on, n.name, n.kind, n.root, n.path
+FROM `tabDrive Grant` g
+JOIN `tabDrive Node` n ON n.name = g.node
+WHERE n.root = %(root)s
+  AND n.path LIKE %(prefix)s
+  AND (g.expires_on IS NULL OR g.expires_on > %(now)s)
+"""
+
+OTHER_CREATORS_SQL = """
+SELECT 1 FROM `tabDrive Node` n
+JOIN `tabDrive Node` parent ON parent.name = n.parent_node
+WHERE n.root = %(root)s AND n.path LIKE %(prefix)s AND n.owner <> %(user)s
+  AND parent.kind <> 'document'
+LIMIT 1
+"""
+
+Level = frozenset[tuple[str, int, datetime | None]]
+Levels = tuple[Level, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class Change:
+    """One subject's role before and after a move, now and once each expiry on either path has passed."""
+
+    before: tuple[int, ...]
+    after: tuple[int, ...]
+
+    @property
+    def gains(self) -> bool:
+        return any(after > before for before, after in zip(self.before, self.after, strict=True))
+
+    @property
+    def loses(self) -> bool:
+        return any(after < before for before, after in zip(self.before, self.after, strict=True))
+
+
+class MoveAccess:
+    """The access on both sides of one move, read in a fixed number of queries.
+
+    `levels` are the grants on each node of a path, the root first. A node with
+    no grants of its own has the access of the nearest one above it that has
+    some, so only the moved node and what holds grants inside it are compared.
+    A share link counts whether or not public links are on. `destination_link`
+    is the link that let the mover into the destination, if one did.
+    """
+
+    def __init__(
+        self,
+        node: Mapping,
+        destination: Mapping,
+        principals: Principals,
+        *,
+        destination_link: str | None = None,
+    ) -> None:
+        self.node = node
+        self.destination = destination
+        self.principals = principals
+        self.destination_link = destination_link
+        self.source_root = chain_ids(node)[0]
+        self.destination_root = chain_ids(destination)[0]
+        self._read_grants(node, destination)
+        self._read_roots()
+
+    def _read_grants(self, node: Mapping, destination: Mapping) -> None:
+        self.now = now_datetime()
+        above, below = chain_ids(node)[:-1], chain_ids(destination)
+        rows = frappe.db.sql(
+            EXPLAIN_SQL, {"chain": [*above, *below, node["name"]], "now": self.now}, as_dict=True
+        )
+        inside = frappe.db.sql(GRANTS_INSIDE_SQL, {**subtree_values(node), "now": self.now}, as_dict=True)
+        grants = defaultdict(set)
+        for row in (*rows, *inside):
+            grants[row.node].add((row.principal, row.role, row.expires_on))
+
+        def levels(chain: Iterable[str]) -> Levels:
+            return tuple(frozenset(grants[node_id]) for node_id in chain if node_id in grants)
+
+        self.above_source = levels(above)
+        self.above_destination = levels(below)
+        self.moved = levels([node["name"]])
+        self.inside = {levels(chain_ids(row)[len(above) :]) for row in inside} - {self.moved}
+        self.named = {principal for held in grants.values() for principal, _role, _expiry in held}
+
+    def _read_roots(self) -> None:
+        self.roots = {
+            row.name: row
+            for row in frappe.get_all(
+                "Drive Root",
+                filters={"name": ("in", [self.source_root, self.destination_root])},
+                fields=["name", "kind", "state", "user"],
+            )
+        }
+        self.home_of = {
+            row.user: name
+            for name, row in self.roots.items()
+            if row.kind == PERSONAL and row.state == ACTIVE and row.user != "Administrator"
+        }
+        self.links = tuple(sorted(name for name in self.named if name.startswith("$LINK:")))
+        self.groups = sorted(name for name in self.named if name.startswith("$GROUP:"))
+
+    @cached_property
+    def people(self) -> dict[str, Principals]:
+        """Everyone but the mover whom either side names, by themselves, through a group or as its owner."""
+        groups_of = defaultdict(list)
+        if self.groups:
+            for row in frappe.get_all(
+                "User Group Member",
+                filters={
+                    "parenttype": "User Group",
+                    "parent": ("in", [group.removeprefix("$GROUP:") for group in self.groups]),
+                },
+                fields=["parent", "user"],
+            ):
+                groups_of[row.user].append(f"$GROUP:{row.parent}")
+        users = {name for name in self.named if not name.startswith("$")}
+        users |= groups_of.keys() | self.home_of.keys()
+        users -= {self.principals.user, "Administrator", "Guest"}
+        guests = suite_guests(sorted(users))
+        return {
+            user: Principals(
+                user=user,
+                own=(user, *groups_of.get(user, ()), *(() if user in guests else ("$GENERAL",))),
+                open=("$PUBLIC",),
+                is_guest=user in guests,
+                home=self.home_of.get(user),
+            )
+            for user in sorted(users)
+        }
+
+    def require_allowed(self) -> None:
+        """Refuse a move out of a drive, or one that changes access, that is not the mover's to make."""
+        if holds_without_grant(MANAGE, self.principals) or self.principals.owns(self.source_root):
+            return
+        if self.source_root != self.destination_root:
+            if self.roots[self.source_root].kind == PERSONAL:
+                raise DriveForbidden(_("Only the drive's owner or an admin can move this out of the drive"))
+            if not self._is_managed(self.moved):
+                raise DriveForbidden(_("You need full access to move this out of the drive"))
+            if not all(self._is_managed(levels) for levels in self.inside):
+                raise _contains_unmovable()
+            return
+        if self.above_source == self.above_destination:
+            return
+        refused = next(
+            (levels for levels in (self.moved, *self.inside) if not self._may_change(levels)), None
+        )
+        if refused is None or self._may_move_own():
+            return
+        if refused == self.moved:
+            raise DriveForbidden(_("This move would change who has access"))
+        raise _contains_unmovable()
+
+    def _is_managed(self, levels: Levels) -> bool:
+        subject = self.principals.without_open()
+        return self._role(subject, self.source_root, (*self.above_source, *levels), self.now) >= MANAGE
+
+    def _may_change(self, levels: Levels) -> bool:
+        """Whether the mover manages the item, or its move takes access from nobody but the mover."""
+        if self._is_managed(levels):
+            return True
+        mover = dataclasses.replace(self.principals, open=self.principals.open or ("$PUBLIC",))
+        if any(self._mover_gains(self._change(subject, levels)) for subject in self._with_links(mover)):
+            return False
+        return not any(
+            change.gains or change.loses
+            for standing in self._others(levels)
+            for subject in self._with_links(standing)
+            for change in (self._change(subject, levels),)
+        )
+
+    def _mover_gains(self, change: Change) -> bool:
+        """Whether a move gives its mover more, now or later.
+
+        Keeping a lower role than they hold now, once that one expires, is what
+        the destination gives them. It counts when the item leaves a closed folder.
+        """
+        left = tuple(level for level in self.above_source if level not in self.above_destination)
+        least = NONE if _is_closed(left) else change.before[0]
+        return any(
+            after > before and after >= least
+            for before, after in zip(change.before, change.after, strict=True)
+        )
+
+    def _may_move_own(self) -> bool:
+        """Whether the mover created all that moves, inside the Shared drive, and it opens nothing closed.
+
+        Their own access must allow the move: what a link or the public gives them does not count.
+        """
+        if self.roots[self.source_root].kind != SHARED or self.principals.user == "Guest":
+            return False
+        own = self.principals.without_open()
+        if self._role(own, self.source_root, (*self.above_source, *self.moved), self.now) < EDIT:
+            return False
+        if self._role(own, self.destination_root, self.above_destination, self.now) < UPLOAD:
+            return False
+        if any(_is_closed(levels) for levels in (self.moved, *self.inside)):
+            return False
+        if any(self._opens_what_is_closed_above(levels) for levels in (self.moved, *self.inside)):
+            return False
+        return self._created_everything()
+
+    def _created_everything(self) -> bool:
+        """Whether the mover created all that moves. The media in a document counts as the document's."""
+        user = self.principals.user
+        if self.node["owner"] != user:
+            return False
+        return not frappe.db.sql(OTHER_CREATORS_SQL, {**subtree_values(self.node), "user": user})
+
+    def _opens_what_is_closed_above(self, levels: Levels) -> bool:
+        """Whether someone gains access that a deny on a folder above the item now keeps from them."""
+        if not _is_closed(self.above_source):
+            return False
+        without_denies = tuple(
+            frozenset(grant for grant in level if grant[1] != NONE) for level in self.above_source
+        )
+        for standing in (self.principals, *self._others(levels)):
+            for subject in self._with_links(standing):
+                for moment in self._moments(levels):
+                    now = self._role(subject, self.source_root, (*self.above_source, *levels), moment)
+                    after = self._role(subject, self.destination_root, self._after(levels), moment)
+                    if after <= now:
+                        continue
+                    if now == NONE and self._is_denied_above(subject, moment):
+                        return True
+                    if self._role(subject, self.source_root, (*without_denies, *levels), moment) > now:
+                        return True
+        return False
+
+    def _is_denied_above(self, subject: Principals, moment: datetime) -> bool:
+        held = subject.all()
+        return any(
+            role == NONE and principal in held and (expires_on is None or expires_on > moment)
+            for level in self.above_source
+            for principal, role, expires_on in level
+        )
+
+    @cached_property
+    def mover_keeps_edit(self) -> bool:
+        """Whether the mover gets Edit on the item, as they would by uploading it to the Shared drive.
+
+        Only for the owner of the Personal drive it leaves, when the destination gives
+        them less and no link let them in. An equal or higher grant they have on the item stays.
+        """
+        if not self.principals.owns(self.source_root) or self.destination_link:
+            return False
+        if self.roots[self.destination_root].kind != SHARED:
+            return False
+        if any(
+            principal == self.principals.user and (role > EDIT or (role == EDIT and expires_on is None))
+            for level in self.moved
+            for principal, role, expires_on in level
+        ):
+            return False
+        return effective_role(self.destination, self.principals) < EDIT
+
+    def _after(self, levels: Levels) -> Levels:
+        """Answer the grants on an item's path once it has moved."""
+        if not self.mover_keeps_edit:
+            return (*self.above_destination, *levels)
+        user = self.principals.user
+        others = (grant for level in self.moved for grant in level if grant[0] != user)
+        return (*self.above_destination, frozenset({*others, (user, EDIT, None)}), *levels[len(self.moved) :])
+
+    def _others(self, levels: Levels) -> list[Principals]:
+        """Answer everyone but the mover, one for each set of principals that `levels` tells apart."""
+        on_path = {
+            principal
+            for level in (*self.above_source, *self.above_destination, *levels)
+            for principal, _role, _expiry in level
+        }
+        alike: dict[tuple[tuple[str, ...], bool, str | None], Principals] = {}
+        for person in self.people.values():
+            held = tuple(principal for principal in person.own if principal in on_path)
+            alike.setdefault((held, person.is_guest, person.home), person)
+        links = [_presenting(link) for link in self.links if link in on_path]
+        return [*alike.values(), _holding("$GENERAL"), _presenting(), *links]
+
+    def _with_links(self, subject: Principals) -> tuple[Principals, Principals]:
+        """Answer a subject as they are, and presenting every link on either path."""
+        opened = tuple(dict.fromkeys((*subject.open, *self.links)))
+        return subject, dataclasses.replace(subject, open=opened)
+
+    def _change(self, subject: Principals, levels: Levels) -> Change:
+        before, after, moments = (*self.above_source, *levels), self._after(levels), self._moments(levels)
+        return Change(
+            tuple(self._role(subject, self.source_root, before, moment) for moment in moments),
+            tuple(self._role(subject, self.destination_root, after, moment) for moment in moments),
+        )
+
+    def _moments(self, levels: Levels) -> tuple[datetime, ...]:
+        """Answer now and each time a grant on either path expires."""
+        paths = (*self.above_source, *self.above_destination, *levels)
+        expiries = {expires_on for level in paths for _principal, _role, expires_on in level if expires_on}
+        return (self.now, *sorted(expiries))
+
+    def _role(self, subject: Principals, root: str, levels: Levels, moment: datetime) -> int:
+        acc = Acc(root=root, owner=subject.user if subject.owns(root) else None)
+        for depth, level in enumerate(levels):
+            for principal, role, expires_on in level:
+                if expires_on is None or expires_on > moment:
+                    acc.offer(principal, role, depth, subject)
+        return acc.answer()
+
+    def preview(self) -> dict:
+        """Answer what the move changes, for a mover it is allowed to."""
+        mover = self._change(self.principals, self.moved)
+        if self.principals.is_system:
+            mover = Change((MANAGE,), (MANAGE,))
+        new_owner = self._new_owner()
+        changes = self._named_changes(skip=new_owner)
+        return {
+            "gains": _shown((row for row in changes if row[1].gains), largest="role_after"),
+            "losses": _shown((row for row in changes if row[1].loses), largest="role_before"),
+            "mover": {
+                "role_before": mover.before[0],
+                "role_after": mover.after[0],
+                "gains": mover.gains,
+                "loses": mover.loses,
+            },
+            "new_owner": new_owner,
+            "changes_closed_items": any(self._opens_or_shuts(levels) for levels in self.inside),
+        }
+
+    def _new_owner(self) -> str | None:
+        if self.source_root == self.destination_root:
+            return None
+        return next(
+            (
+                user
+                for user, root in self.home_of.items()
+                if root == self.destination_root and user != self.principals.user
+            ),
+            None,
+        )
+
+    def _named_changes(self, *, skip: str | None) -> list[tuple[str, Change]]:
+        """Answer each principal the move changes, leaving out one that a wider principal already tells of."""
+        public = self._change(_presenting(), self.moved)
+        everyone = self._change(_holding("$GENERAL"), self.moved)
+        people = {
+            user: self._change(person, self.moved) for user, person in self.people.items() if user != skip
+        }
+        shown = {"$PUBLIC": public}
+        if everyone != public:
+            shown["$GENERAL"] = everyone
+        for group in self.groups:
+            change = self._change(_holding(group, "$GENERAL"), self.moved)
+            members = [people[user] for user in people if group in self.people[user].own]
+            if change not in (public, everyone) and all(member == change for member in members):
+                shown[group] = change
+        for user, change in people.items():
+            wider = [public, *(shown[name] for name in self.people[user].own if name in shown)]
+            if change not in wider:
+                shown[user] = change
+        for link in self.links:
+            change = self._change(_presenting(link), self.moved)
+            if change != public:
+                shown[link] = change
+        return [(principal, change) for principal, change in shown.items() if change.gains or change.loses]
+
+    def _opens_or_shuts(self, levels: Levels) -> bool:
+        """Whether an item closed to someone inside what moves changes for anyone."""
+        if not _is_closed(levels):
+            return False
+        return any(
+            change.gains or change.loses
+            for standing in (self.principals, *self._others(levels))
+            for subject in self._with_links(standing)
+            for change in (self._change(subject, levels),)
+        )
+
+
+def _is_closed(levels: Levels) -> bool:
+    return any(role == NONE for level in levels for _principal, role, _expiry in level)
+
+
+def _holding(*own: str) -> Principals:
+    return Principals(user=own[0], own=own, open=("$PUBLIC",))
+
+
+def _presenting(*links: str) -> Principals:
+    return Principals(user="Guest", own=(), open=("$PUBLIC", *links))
+
+
+def _shown(changes: Iterable[tuple[str, Change]], *, largest: str) -> list[dict]:
+    """Answer changes as rows, with every share link as one `$LINK`, because a token is a secret."""
+    rows: dict[str, dict[str, object]] = {}
+    for principal, change in changes:
+        name = "$LINK" if principal.startswith("$LINK:") else principal
+        row: dict[str, object] = {
+            "principal": name,
+            "role_before": change.before[0],
+            "role_after": change.after[0],
+        }
+        previous = rows.get(name)
+        if previous is None or cast(int, row[largest]) > cast(int, previous[largest]):
+            rows[name] = row
+    return [rows[name] for name in sorted(rows)]
+
+
+def _contains_unmovable() -> DriveForbidden:
+    return DriveForbidden(_("This contains something you can't move"))

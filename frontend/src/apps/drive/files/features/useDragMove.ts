@@ -17,6 +17,7 @@ import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
 
 import { LOCATION_LABELS, locationLabel, locationTitle } from '../internal/locations'
+import { refusal } from './batches'
 import {
   cancelDrag,
   draggedItems,
@@ -28,7 +29,7 @@ import {
   type DragState,
   type DropTarget,
 } from './dragMove'
-import { previewMoveAccess, type MoveAccessChange } from './folderPicker'
+import { canMoveBack, previewMoveAccess, type MoveAccessChange } from './folderPicker'
 import type { Point } from './marquee'
 import { scrollNearEdge, scrollParent, swallowNextClick } from './useMarquee'
 
@@ -43,16 +44,21 @@ export function useDragMove(options: {
   selection: () => readonly string[]
   folder: () => DriveNode | null | undefined
   roots: () => DriveRoots | null | undefined
-  move: (dragged: DraggedItems, folder: { node: string; title: string }) => Promise<unknown>
+  move: (
+    dragged: DraggedItems,
+    folder: { node: string; title: string },
+    undoable: boolean,
+  ) => Promise<unknown>
   trash: (dragged: DraggedItems) => Promise<unknown>
 }) {
   const instance = getCurrentInstance()
   const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)')
   const state = shallowRef<DragState | null>(null)
   const pointer = ref<Point>({ x: 0, y: 0 })
-  const review = reactive<{ open: boolean; change: MoveAccessChange | null }>({
+  const review = reactive<{ open: boolean; change: MoveAccessChange | null; destination: string }>({
     open: false,
     change: null,
+    destination: '',
   })
   const { workspaceName: workspace } = useWorkspace()
   let scroller: HTMLElement | null = null
@@ -188,17 +194,18 @@ export function useDragMove(options: {
     let change: MoveAccessChange | null
     try {
       change = await previewMoveAccess(dragged.items, target.node, workspace.value)
-    } catch {
-      toast.error(__('Could not check access, so nothing moved'))
+    } catch (cause) {
+      toast.error(refusal(target.node, cause).message)
       return
     }
-    if (change && !(await confirmAccess(change))) return
-    await options.move(dragged, { node: target.node, title: target.title })
+    if (change && !(await confirmAccess(change, target.title))) return
+    await options.move(dragged, { node: target.node, title: target.title }, canMoveBack(change))
   }
 
-  function confirmAccess(change: MoveAccessChange): Promise<boolean> {
+  function confirmAccess(change: MoveAccessChange, destination: string): Promise<boolean> {
     answer?.(false)
     review.change = change
+    review.destination = destination
     review.open = true
     return new Promise((resolve) => (answer = resolve))
   }

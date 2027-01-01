@@ -1682,8 +1682,9 @@ const dragOn = computed(() => (dragMove.isOn() ? dragMove : undefined))
 async function moveDragged(
   { items, fromSelection }: DraggedItems,
   folder: { node: string; title: string },
+  undoable: boolean,
 ) {
-  await moveItems(items, folder.node, folder.title, { bulk: fromSelection })
+  await moveItems(items, folder.node, folder.title, { bulk: fromSelection, undoable })
 }
 async function trashDragged({ items: [only], fromSelection }: DraggedItems) {
   if (fromSelection) await runBulkTrash()
@@ -1733,7 +1734,7 @@ function beginBulkMove() {
   pickerBulk.value = true
   pickerOpen.value = true
 }
-async function applyPicker(parent: string, destination: string) {
+async function applyPicker(parent: string, destination: string, undoable: boolean) {
   const row = activeNode.value
   if (pickerMode.value === 'copy') {
     if (!row) return
@@ -1744,13 +1745,13 @@ async function applyPicker(parent: string, destination: string) {
   }
   pickerOpen.value = false
   const rows = pickerBulk.value ? selectedRows.value : row ? [row] : []
-  await moveItems(rows, parent, destination, { bulk: pickerBulk.value })
+  await moveItems(rows, parent, destination, { bulk: pickerBulk.value, undoable })
 }
 async function moveItems(
   rows: readonly DriveNode[],
   parent: string,
   destination: string,
-  { bulk }: { bulk: boolean },
+  { bulk, undoable }: { bulk: boolean; undoable: boolean },
 ) {
   const moving: MovedItem[] = rows.flatMap((row) =>
     row.parent_node
@@ -1767,6 +1768,7 @@ async function moveItems(
     announceMove(
       moving.filter((item) => result.ok.includes(item.node)),
       destination,
+      undoable,
     )
     if (!result.failed.length) batchOutcome.value = null
     return
@@ -1775,7 +1777,7 @@ async function moveItems(
   if (!row) return
   await moveMutation.run({ node: row.name, parent_node: parent })
   deselect(row)
-  announceMove(moving, destination)
+  announceMove(moving, destination, undoable)
 }
 async function runBulkTrash() {
   const trashing = selectedRows.value.map(itemOf)

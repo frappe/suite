@@ -5723,6 +5723,7 @@
           "subject": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "acting": {"anyOf": [{"$ref": "#/$defs/Acting"}, {"type": "null"}]},
           "index": {"items": {"$ref": "#/$defs/IndexEntry"}, "type": "array"},
+          "first_time": {"items": {"type": "string"}, "type": "array"},
           "messages": {"items": {"$ref": "#/$defs/MessageContent"}, "type": "array"}
         },
         "required": ["thread_id", "subject", "index", "messages"],
@@ -5845,6 +5846,21 @@
       "errors": ["PermissionError", "ValidationError"]
     },
     {
+      "id": "get_first_time_sender_mail",
+      "kind": "query",
+      "publicName": "messages.fromFirstTimeSenders",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.get_first_time_sender_mail",
+      "envelope": "message",
+      "body": {
+        "properties": {"account": {"type": "string"}, "ids": {"items": {"type": "string"}, "type": "array"}},
+        "required": ["account", "ids"],
+        "type": "object"
+      },
+      "output": {"items": {"type": "string"}, "type": "array"},
+      "errors": ["PermissionError", "ValidationError"]
+    },
+    {
       "id": "unsubscribe_mail",
       "kind": "mutation",
       "publicName": "messages.unsubscribe",
@@ -5915,6 +5931,7 @@
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "undo_send": {"type": "boolean"},
           "remind_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "draft_key": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "in_reply_to": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "in_reply_to_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "forwarded_from_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
@@ -5933,7 +5950,8 @@
           "submission_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "refused_recipients": {"items": {"$ref": "#/$defs/RefusedRecipient"}, "type": "array"},
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+          "sent_other_words": {"type": "boolean"}
         },
         "required": [
           "name",
@@ -5995,6 +6013,7 @@
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "undo_send": {"type": "boolean"},
           "remind_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+          "draft_key": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "id": {"type": "string"},
           "submit": {"type": "boolean"}
         },
@@ -6011,7 +6030,8 @@
           "submission_id": {"anyOf": [{"type": "string"}, {"type": "null"}]},
           "refused_recipients": {"items": {"$ref": "#/$defs/RefusedRecipient"}, "type": "array"},
           "send_at": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+          "undo_send_period": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+          "sent_other_words": {"type": "boolean"}
         },
         "required": [
           "name",

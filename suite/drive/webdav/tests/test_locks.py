@@ -148,7 +148,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         A deny cuts off what the folders above give (§5.1), so the node
         answers NONE while the folder above it stays readable.
         """
-        restrict_owner(node, NONE)
+        restrict_owner(self, node, NONE)
 
     def _node_at(self, path: str):
         pathmap.reset_memo()
@@ -248,7 +248,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         """
         collection = self._node_at(self.base).name
         member = folder_node(OWNER, collection, "ReadOnly")
-        restrict_owner(member, READ)
+        restrict_owner(self, member, READ)
 
         response = self._lock(self.base, Depth="infinity")
         self.assertEqual(response.status_code, 207)
@@ -296,7 +296,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         because a caller who is no longer MANAGE on a node cannot grant on it
         a second time.
         """
-        restrict_owner(self.other, READ)
+        restrict_owner(self, self.other, READ)
         with self.assertRaises(DriveForbidden):
             self._lock(self.other_path)
 
@@ -345,7 +345,7 @@ class TestWebDAVLocks(IntegrationTestCase):
 
     def test_lock_unmapped_url_requires_upload_on_the_parent(self):
         """§12.1: the role for a create is UPLOAD on the collection."""
-        restrict_owner(self.folder, READ)
+        restrict_owner(self, self.folder, READ)
         with self.assertRaises(DriveForbidden):
             self._lock(f"{self.base}/fresh.docx")
         self.assertIsNone(self._node_at(f"{self.base}/fresh.docx"))
@@ -687,7 +687,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         out of their own file by a role that cannot write it.
         """
         token = self._token(self._lock(self.doc_path))
-        restrict_owner(self._node_at(self.doc_path).name, READ)
+        restrict_owner(self, self._node_at(self.doc_path).name, READ)
 
         with self.assertRaises(DriveForbidden):
             self._refresh(self.doc_path, token)

@@ -256,7 +256,7 @@ class TestWebDAVContent(IntegrationTestCase):
         """
         hidden = file_node(OWNER, self.folder, "hidden.bin", b"secret")
         try:
-            restrict_owner(hidden.name, NONE)
+            restrict_owner(self, hidden.name, NONE)
             with self.assertRaises(DriveNotFound):
                 self._get(f"/dav/{self.folder_name}/hidden.bin")
         finally:
@@ -676,14 +676,14 @@ class TestWebDAVPut(IntegrationTestCase):
     def test_put_needs_upload_on_the_parent(self):
         """§12.1's method-role table: READ on the parent creates nothing."""
         folder = folder_node(OWNER, self.base, "read-only")
-        restrict_owner(folder, READ)
+        restrict_owner(self, folder, READ)
         with self.assertRaises(DriveForbidden):
             self._put(f"/dav/{self.base_name}/read-only/x.txt", b"x")
 
     def test_put_needs_edit_to_replace(self):
         self._put(self._url("held.txt"), b"one")
         row = self._row("held.txt")
-        restrict_owner(row.name, READ)
+        restrict_owner(self, row.name, READ)
         with self.assertRaises(DriveForbidden):
             self._put(self._url("held.txt"), b"two")
 
@@ -691,7 +691,7 @@ class TestWebDAVPut(IntegrationTestCase):
         """§12.1: below READ the answer is 404, ahead of 412, 423 and 405."""
         self._put(self._url("secret.txt"), b"nope")
         row = self._row("secret.txt")
-        restrict_owner(row.name, NONE)
+        restrict_owner(self, row.name, NONE)
 
         with self.assertRaises(DriveNotFound):
             self._put(self._url("secret.txt"), b"x", headers={"If-None-Match": "*"})
@@ -707,7 +707,7 @@ class TestWebDAVPut(IntegrationTestCase):
         tells a stranger which of their own folders were taken away from them.
         """
         folder = node_core.create_folder(node_principals(OWNER), self.base, "Vault")
-        restrict_owner(folder, NONE)
+        restrict_owner(self, folder, NONE)
 
         with self.assertRaises(DriveNotFound):
             self._put(f"/dav/{self.base_name}/Vault", b"x")
@@ -724,7 +724,7 @@ class TestWebDAVPut(IntegrationTestCase):
         it: a parent the caller cannot see is a parent that is not there.
         """
         folder = node_core.create_folder(node_principals(OWNER), self.base, "Sealed")
-        restrict_owner(folder, NONE)
+        restrict_owner(self, folder, NONE)
 
         with self.assertRaises(Conflict) as unreadable:
             self._put(f"/dav/{self.base_name}/Sealed/x.txt", b"x")
@@ -733,7 +733,7 @@ class TestWebDAVPut(IntegrationTestCase):
         self.assertEqual(str(unreadable.exception), str(absent.exception))
 
         readable = node_core.create_folder(node_principals(OWNER), self.base, "Shown")
-        restrict_owner(readable, READ)
+        restrict_owner(self, readable, READ)
         with self.assertRaises(DriveForbidden):
             self._put(f"/dav/{self.base_name}/Shown/x.txt", b"x")
 

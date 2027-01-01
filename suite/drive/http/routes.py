@@ -259,7 +259,7 @@ def node_patch(
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
 def node_move_preview(node: Given = None, parent_node: Given = None) -> shapes.MovePreviewShape:
-    """Answer who moving one node into `parent_node` would give access to (UF §5.7).
+    """Answer whose access moving one node into `parent_node` would change (UF §5.7).
 
     A guest may ask, as a guest may move: the workflow checks the access the
     move checks, so the answer reaches no one the move would not.

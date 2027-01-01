@@ -778,7 +778,12 @@ class MailQueue(OwnerFromUser, Document):
 
         Asked in the same call, the server destroyed it even when it refused the replacement, and
         the user's draft was gone. A copy a failed destroy leaves behind is only logged.
+
+        It leaves the cache too, so a composer still holding this id is told the draft is gone, and
+        does not make a second one from the cached copy.
         """
+
+        from suite.mail.doctype.mail_message.mail_message import _remove_cached_messages
 
         try:
             for email in replaced.result.items:
@@ -789,6 +794,7 @@ class MailQueue(OwnerFromUser, Document):
                 refusal = destroyed.result.not_destroyed.get(self.id)
                 if refusal and refusal.get("type") != "notFound":
                     raise ValueError(refusal)
+            _remove_cached_messages(self.account, [self.id], is_destroyed=True)
         except Exception:
             log_mail_error(f"Mail Queue: could not destroy replaced draft {self.id}", frappe.get_traceback())
         else:

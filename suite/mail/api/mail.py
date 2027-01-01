@@ -5,8 +5,10 @@ import json
 import os
 import re
 import zipfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from functools import partial
 from itertools import islice
 from pathlib import Path
 from typing import TypedDict
@@ -24,7 +26,7 @@ from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
 
-from suite.mail import classification, conversations, row_summary, unsubscribe
+from suite.mail import classification, conversations, draft_keys, row_summary, unsubscribe
 from suite.mail.api.contacts import (
     create_contacts_if_not_exists,
     enrich_contacts_with_user_images,
@@ -84,6 +86,7 @@ from suite.mail.doctype.user_account.user_account import (
 )
 from suite.mail.email_suggestions import EmailSuggestions
 from suite.mail.filing import Filed, file_messages
+from suite.mail.first_time_senders import first_time_ids
 from suite.mail.http.message_shapes import ThreadRef
 from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
@@ -1390,6 +1393,14 @@ def relevant_in_view(
     return [m for m in messages if not is_in(m, trash) and not m.get("junk")]
 
 
+def _waiting_first_time_ids(account: str, index: list[dict]) -> list[str]:
+    """Which messages of an opened conversation wait in the Screener and are from a first-time sender,
+    so that the Screener's question is whole from the start. Any other conversation costs no request."""
+
+    waiting = [entry["id"] for entry in index if entry["unscreened"]]
+    return first_time_ids(account, waiting[-conversations.READ_LIMIT :]) if waiting else []
+
+
 def index_entry(message: dict, inbox: str | None = None) -> dict:
     """A message of a conversation as the view's index lists it, every copy of it beside it."""
 
@@ -1480,6 +1491,7 @@ def open_conversation(
         "subject": written_messages(skeletons)[0]["subject"],
         "acting": conversation_actions.acting(account, [thread_id]).get(thread_id),
         "index": index,
+        "first_time": _waiting_first_time_ids(account, index),
         "messages": read_contents(account, conversations.open_ids(index, match))
         if cint(contents) or str(contents).lower() == "true"
         else [],
@@ -2007,11 +2019,84 @@ def create_mail(
     send_at: str | None = None,
     undo_send: bool = False,
     remind_at: str | None = None,
+    draft_key: str | None = None,
 ) -> dict:
     """Creates new mail queue. `send_at` (UTC `...Z`) schedules delivery via FUTURERELEASE;
     `undo_send` instead holds delivery briefly so the sender can cancel from the undo toast.
-    `remind_at` (UTC `...Z`) asks to be reminded then if nobody has answered (see suite.mail.reminders)."""
+    `remind_at` (UTC `...Z`) asks to be reminded then if nobody has answered (see suite.mail.reminders).
+    `draft_key` names the composition (see suite.mail.draft_keys): asked again with the same one, this
+    goes on from the draft it made, and a mail already sent is only reported as sent."""
 
+    with draft_keys.one_request_at_a_time(account, draft_key):
+        earlier = draft_keys.last_answer(account, draft_key)
+        is_sent = bool(earlier) and earlier["status"] == "Submitted"
+        words = (
+            draft_keys.words_of(to, cc, bcc, subject, html_body, attachments)
+            if is_sent or not save_as_draft
+            else None
+        )
+        if is_sent:
+            return draft_keys.answer_for_sent(earlier, words)
+        remember = partial(draft_keys.remember_answer, account, draft_key, words=words)
+        if earlier:
+            return _update_draft(
+                account,
+                earlier["id"],
+                from_email,
+                to,
+                cc,
+                bcc,
+                subject,
+                html_body,
+                from_name,
+                attachments,
+                submit=not save_as_draft,
+                send_at=send_at,
+                undo_send=undo_send,
+                remind_at=remind_at,
+                remember=remember,
+            )
+        else:
+            return _create_mail(
+                account,
+                from_email,
+                to,
+                cc,
+                bcc,
+                subject,
+                html_body,
+                from_name,
+                attachments,
+                in_reply_to,
+                in_reply_to_id,
+                forwarded_from_id,
+                save_as_draft,
+                send_at,
+                undo_send,
+                remind_at,
+                remember,
+            )
+
+
+def _create_mail(
+    account: str,
+    from_email: str,
+    to: list[dict],
+    cc: list[dict],
+    bcc: list[dict],
+    subject: str | None,
+    html_body: str | None,
+    from_name: str,
+    attachments: list[dict] | None,
+    in_reply_to: str | None,
+    in_reply_to_id: str | None,
+    forwarded_from_id: str | None,
+    save_as_draft: bool,
+    send_at: str | None,
+    undo_send: bool,
+    remind_at: str | None,
+    remember: Callable[[dict], None],
+) -> dict:
     remind_due = None if save_as_draft else check_reminder_time(remind_at, from_utc_z(send_at))
     doc_attachments = attachment_rows(attachments)
 
@@ -2043,12 +2128,7 @@ def create_mail(
         send_at=send_at,
     )
 
-    if not save_as_draft and doc.status == "Submitted":
-        create_contacts_if_not_exists(account, doc.recipients)
-        auto_accept_recipients(account, doc.recipients)
-        remind_after_send(account, doc.thread_id, doc.id, remind_due)
-
-    return {
+    answer = {
         "name": doc.name,
         "id": doc.id,
         "status": doc.status,
@@ -2059,6 +2139,27 @@ def create_mail(
         "send_at": to_utc_z(doc.send_at),
         "undo_send_period": undo_send_period,
     }
+    remember(answer)
+    if not save_as_draft and doc.status == "Submitted":
+        _follow_up_send(account, doc.recipients, answer, remind_due)
+    return answer
+
+
+def _follow_up_send(account: str, recipients: list | str, sent: dict, remind_due: str | None) -> None:
+    """What comes after a send. The mail is out by now, so a failure here is logged and never reaches
+    the sender, who would read it as "not sent" and send again."""
+
+    steps = (
+        lambda: create_contacts_if_not_exists(account, recipients),
+        lambda: auto_accept_recipients(account, recipients),
+        lambda: remind_after_send(account, sent["thread_id"], sent["id"], remind_due),
+    )
+    for step in steps:
+        try:
+            step()
+        except Exception:
+            log_mail_error("After Send Error", frappe.get_traceback())
+            frappe.clear_messages()
 
 
 @frappe.whitelist(methods=["POST"])
@@ -2077,13 +2178,64 @@ def update_draft_mail(
     send_at: str | None = None,
     undo_send: bool = False,
     remind_at: str | None = None,
+    draft_key: str | None = None,
 ) -> dict:
     """Creates new mail queue from existing draft message. `send_at` (UTC `...Z`) schedules delivery
     via FUTURERELEASE; `undo_send` instead holds delivery briefly so the sender can cancel from the
-    undo toast. `remind_at` as in `create_mail`."""
+    undo toast. `remind_at` and `draft_key` as in `create_mail`.
 
+    Raises DoesNotExistError when `id` is no longer a draft: another tab saved over it, or it was sent
+    or deleted. Nothing of theirs is overwritten, and what to do with the text is the caller's to say."""
+
+    with draft_keys.one_request_at_a_time(account, draft_key):
+        earlier = draft_keys.last_answer(account, draft_key)
+        is_sent = bool(earlier) and earlier["status"] == "Submitted"
+        words = (
+            draft_keys.words_of(to, cc, bcc, subject, html_body, attachments) if is_sent or submit else None
+        )
+        if is_sent:
+            return draft_keys.answer_for_sent(earlier, words)
+        remember = partial(draft_keys.remember_answer, account, draft_key, words=words)
+        return _update_draft(
+            account,
+            earlier["id"] if earlier else id,
+            from_email,
+            to,
+            cc,
+            bcc,
+            subject,
+            html_body,
+            from_name,
+            attachments,
+            submit,
+            send_at,
+            undo_send,
+            remind_at,
+            remember,
+        )
+
+
+def _update_draft(
+    account: str,
+    id: str,
+    from_email: str,
+    to: list[dict],
+    cc: list[dict],
+    bcc: list[dict],
+    subject: str | None,
+    html_body: str | None,
+    from_name: str,
+    attachments: list[dict] | None,
+    submit: bool,
+    send_at: str | None,
+    undo_send: bool,
+    remind_at: str | None,
+    remember: Callable[[dict], None],
+) -> dict:
     message = frappe.get_doc("Mail Message", f"{account}|{id}")
     message.check_permission(permtype="write")
+    if not message.draft:
+        frappe.throw(_("This message is no longer a draft."), frappe.DoesNotExistError)
     remind_due = check_reminder_time(remind_at, from_utc_z(send_at)) if submit else None
 
     message.from_email = from_email
@@ -2112,12 +2264,7 @@ def update_draft_mail(
 
     queue = message.submit(send_at=send_at) if submit else message.save_draft()
 
-    if submit and queue.status == "Submitted":
-        create_contacts_if_not_exists(account, message.recipients)
-        auto_accept_recipients(account, message.recipients)
-        remind_after_send(account, queue.thread_id, queue.id, remind_due)
-
-    return {
+    answer = {
         "name": queue.name,
         "id": queue.id,
         "status": queue.status,
@@ -2128,6 +2275,10 @@ def update_draft_mail(
         "send_at": to_utc_z(queue.send_at),
         "undo_send_period": undo_send_period,
     }
+    remember(answer)
+    if submit and queue.status == "Submitted":
+        _follow_up_send(account, message.recipients, answer, remind_due)
+    return answer
 
 
 @frappe.whitelist(methods=["POST"])
@@ -2436,6 +2587,13 @@ def get_unsubscribe_options(account: str, ids: list[str]) -> dict:
     """How each of the given messages can be unsubscribed from (see suite.mail.unsubscribe)."""
 
     return unsubscribe.options(account, ids)
+
+
+@frappe.whitelist()
+def get_first_time_sender_mail(account: str, ids: list[str]) -> list[str]:
+    """Which of the given messages come from a first-time sender (see suite.mail.first_time_senders)."""
+
+    return first_time_ids(account, ids)
 
 
 @frappe.whitelist(methods=["POST"])

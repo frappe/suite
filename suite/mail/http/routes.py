@@ -121,6 +121,7 @@ from suite.mail.api.mail import (
     get_conversation_action_progress,
     get_delivery_status,
     get_email_suggestions,
+    get_first_time_sender_mail,
     get_global_screened_addresses,
     get_inbox_unread_by_account,
     get_mailboxes,

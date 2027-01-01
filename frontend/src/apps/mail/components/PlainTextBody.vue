@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div v-on="askBeforeLinks ? { clickCapture: holdLink, auxclickCapture: holdLink } : {}">
     <template v-for="(segment, index) in segments" :key="index">
       <template v-if="segment.kind === 'quote'">
         <button
@@ -48,12 +48,21 @@ import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { groupPlainText, withoutQuoteLead } from '@/apps/mail/utils/plainTextBlocks'
 import LinkifiedText from '@/components/LinkifiedText.vue'
 
-const { text, term, sentAt } = defineProps<{
+const { text, term, sentAt, askBeforeLinks } = defineProps<{
   text?: string | null
   term?: string
   sentAt?: string
+  askBeforeLinks?: boolean
 }>()
-const emit = defineEmits<{ pickDate: [date: NamedDate] }>()
+const emit = defineEmits<{ pickDate: [date: NamedDate]; openLink: [url: string] }>()
+
+const holdLink = (event: MouseEvent) => {
+  if (event.button > 1 || !(event.target instanceof Element)) return
+  const url = event.target.closest('a')?.href
+  if (!url || !/^https?:/i.test(url)) return
+  event.preventDefault()
+  emit('openLink', url)
+}
 const segments = computed(() => groupPlainText(text ?? ''))
 
 const mailDates = useMailDates()
