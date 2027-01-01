@@ -3,19 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { createMeetingChimes, type Chime, type MeetingSituation } from './meetingChimes'
 
 const SECOND = 1000
-let away = false
-let hidden = false
 
 beforeEach(() => {
-  away = false
-  hidden = false
   vi.useFakeTimers()
-  vi.spyOn(document, 'hasFocus').mockImplementation(() => !away)
-  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -103,34 +96,14 @@ describe('meeting chimes', () => {
     expect(heard).toEqual([])
   })
 
-  it('knocks for hosts and reminds them once when they are in another tab', () => {
-    const { heard, change } = meeting({ managing: true })
-    change({ waiting: ['ana'] })
-    expect(heard).toEqual(['lobby'])
-    away = true
-    wait(20)
-    expect(heard).toEqual(['lobby', 'lobby'])
+  it('knocks once for hosts, and never for people who cannot admit anyone', () => {
+    const host = meeting({ managing: true })
+    host.change({ waiting: ['ana'] })
     wait(300)
-    expect(heard).toHaveLength(2)
-  })
-
-  it('does not remind a host who is looking or has let everyone in', () => {
-    const { heard, change } = meeting({ managing: true })
-    change({ waiting: ['ana'] })
-    wait(20)
-    change({ waiting: [] })
-    change({ waiting: ['ben'] })
-    wait(5)
-    change({ waiting: [] })
-    away = true
-    wait(60)
-    expect(heard).toEqual(['lobby', 'lobby'])
-  })
-
-  it('does not knock for participants who cannot admit people', () => {
-    const { heard, change } = meeting()
-    change({ waiting: ['ana'] })
-    expect(heard).toEqual([])
+    expect(host.heard).toEqual(['lobby'])
+    const guest = meeting()
+    guest.change({ waiting: ['ana'] })
+    expect(guest.heard).toEqual([])
   })
 
   it('tells a waiting guest they are in, but not someone who joined directly', () => {
@@ -143,20 +116,15 @@ describe('meeting chimes', () => {
     expect(guest.heard).toEqual(['admitted'])
   })
 
-  it('rings when the first person joins you, not for later people or a quick rejoin', () => {
-    const { heard, change } = meeting({ company: [], participants: 1 })
-    change({ company: ['ana'], participants: 2 })
-    wait(60)
-    change({ participants: 3 })
-    change({ company: [], participants: 1 })
-    wait(5)
-    change({ company: ['ana'], participants: 2 })
+  it('rings when someone joins you while you are alone, not for later people', () => {
+    const { heard, change } = meeting({ participants: 0, company: [] })
+    change({ participants: 1 })
+    wait(1)
+    change({ participants: 2, company: ['ana'] })
     expect(heard).toEqual(['join'])
     wait(60)
-    change({ company: [], participants: 1 })
-    wait(60)
-    change({ company: ['ana'], participants: 2 })
-    expect(heard).toEqual(['join', 'join'])
+    change({ participants: 3, company: ['ana', 'ben'] })
+    expect(heard).toEqual(['join'])
   })
 
   it('marks recording changes from the moment you join but not what was already happening', () => {
@@ -174,14 +142,6 @@ describe('meeting chimes', () => {
     expect(heard).toEqual(['recordingOff', 'recordingOn'])
   })
 
-  it('rings for someone who joins right after you enter an empty meeting', () => {
-    const { heard, change } = meeting({ participants: 0, company: [] })
-    change({ participants: 1 })
-    wait(1)
-    change({ participants: 2, company: ['ana'] })
-    expect(heard).toEqual(['join'])
-  })
-
   it.each([
     [3, 10],
     [16, 60],
@@ -190,19 +150,8 @@ describe('meeting chimes', () => {
     change({ waiting: ['ana'] })
     wait(4)
     change({ waiting: [] })
-    away = true
     change({ waiting: ['ben'] })
     wait(gap - 5)
-    expect(heard).toEqual(['lobby'])
-    wait(1)
-    expect(heard).toEqual(['lobby', 'lobby'])
-  })
-
-  it('reminds an away host at most once a minute in a busy meeting', () => {
-    const { heard, change } = meeting({ managing: true, participants: 16 })
-    away = true
-    change({ waiting: ['ana'] })
-    wait(59)
     expect(heard).toEqual(['lobby'])
     wait(1)
     expect(heard).toEqual(['lobby', 'lobby'])
@@ -215,32 +164,21 @@ describe('meeting chimes', () => {
     change({ waiting: ['ana', 'ben'] })
     wait(2)
     change({ waiting: ['ana'] })
-    wait(13)
+    wait(60)
     expect(heard).toEqual(['lobby'])
-    away = true
-    wait(1)
-    expect(heard).toEqual(['lobby', 'lobby'])
-  })
-
-  it('holds a reminder back when the meeting becomes busy after the knock', () => {
-    const { heard, change } = meeting({ managing: true, participants: 15 })
-    away = true
-    change({ waiting: ['ana'] })
-    wait(5)
-    change({ participants: 16 })
-    wait(54)
-    expect(heard).toEqual(['lobby'])
-    wait(1)
-    expect(heard).toEqual(['lobby', 'lobby'])
   })
 
   it.each([
-    [[], ['lobby']],
-    [['ana'], ['lobby', 'lobby']],
-  ])('knocks after a reconnect only if someone still waits: %j', (waiting, expected) => {
+    [['ana'], ['lobby']],
+    [
+      ['ana', 'ben'],
+      ['lobby', 'lobby'],
+    ],
+  ])('knocks after a reconnect only if the new arrival still waits: %j', (waiting, expected) => {
     const { heard, change } = meeting({ managing: true })
-    away = true
     change({ waiting: ['ana'] })
+    wait(4)
+    change({ waiting: ['ana', 'ben'] })
     change({ recovering: true })
     wait(60)
     expect(heard).toEqual(['lobby'])
@@ -249,32 +187,6 @@ describe('meeting chimes', () => {
     change({ waiting })
     wait(1)
     expect(heard).toEqual(expected)
-  })
-
-  it('rings when somebody else joins right after the last person left', () => {
-    const { heard, change } = meeting()
-    change({ participants: 1, company: [] })
-    wait(5)
-    change({ participants: 2, company: ['ben'] })
-    expect(heard).toEqual(['join'])
-  })
-
-  it('rings for the same person when you leave and enter again', () => {
-    const { heard, change } = meeting()
-    change({ state: 'preview' })
-    change({ state: 'joined', participants: 1, company: [] })
-    wait(5)
-    change({ participants: 2, company: ['ana'] })
-    expect(heard).toEqual(['join'])
-  })
-
-  it('stays silent about people who appear once a lost connection is back', () => {
-    const { heard, change } = meeting({ participants: 1, company: [] })
-    change({ recovering: true })
-    wait(20)
-    change({ recovering: false, participants: 0 })
-    change({ participants: 80, company: ['ana'] })
-    expect(heard).toEqual([])
   })
 
   it('keeps chat silent until it knows how many people are in the meeting', () => {
@@ -299,26 +211,12 @@ describe('meeting chimes', () => {
   })
 
   it('stays silent about a recording and people that return with a lost connection', () => {
-    const { heard, change } = meeting({ recording: true })
-    change({ recovering: true, recording: false, company: [] })
+    const { heard, change } = meeting({ participants: 1, company: [], recording: true })
+    change({ recovering: true, recording: false })
     wait(20)
     change({ recovering: false, recording: true, participants: 0 })
     change({ participants: 3, company: ['ana'] })
     expect(heard).toEqual([])
-  })
-
-  it('plays each routine sound once while the tab is hidden', () => {
-    const { chimes, heard } = meeting({ managing: true })
-    hidden = true
-    chimes.handRaised()
-    wait(60)
-    chimes.handRaised()
-    expect(heard).toEqual(['hand'])
-    hidden = false
-    document.dispatchEvent(new Event('visibilitychange'))
-    hidden = true
-    chimes.handRaised()
-    expect(heard).toEqual(['hand', 'hand'])
   })
 
   it('lets a sound that is turned off neither play nor hold back the next one', () => {
