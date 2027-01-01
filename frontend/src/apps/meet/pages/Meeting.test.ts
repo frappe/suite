@@ -1,7 +1,7 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, nextTick, ref, shallowRef, type Ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
@@ -58,6 +58,7 @@ const connection: {
   push: ReturnType<typeof vi.fn>
   state: Ref<string> | null
   snapshot: Ref<unknown> | null
+  callState: Ref<unknown> | null
   setSource: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   initial: 'joined',
@@ -66,8 +67,10 @@ const connection: {
   push: vi.fn(async () => {}),
   state: null,
   snapshot: null,
+  callState: null,
   setSource: vi.fn(async () => {}),
 }))
+const chimePlayer = vi.hoisted(() => ({ play: vi.fn() }))
 const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
 vi.mock('frappe-ui', async () => {
@@ -152,7 +155,7 @@ vi.mock('../media/useConnection', () => ({
       transcription: false,
     }),
     routeLoaded: Promise.resolve(),
-    callState: shallowRef(undefined),
+    callState: (connection.callState = shallowRef()),
     chatAccess: shallowRef(undefined),
     chatParams: () => undefined,
     guestName: ref(''),
@@ -165,8 +168,12 @@ vi.mock('../media/useConnection', () => ({
     guestProof: () => guest.proof,
   }),
 }))
+vi.mock('../chimes/chimePlayer', () => ({
+  createChimePlayer: () => ({ play: chimePlayer.play, close: vi.fn() }),
+}))
 vi.mock('../socket', () => ({ useSocket: () => guest.socket }))
 vi.mock('./Home.vue', () => ({ default: empty }))
+vi.mock('../components/LobbyOverlay.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingLayout.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingPictureInPicture.vue', () => ({ default: empty }))
 vi.mock('../components/MeetingPreview.vue', () => ({ default: empty }))
@@ -487,5 +494,46 @@ describe('join and leave notifications', () => {
       await vi.advanceTimersByTimeAsync(15_000)
     }
     expect(vi.mocked(toast).mock.calls.map(([message]) => message)).toEqual(messages)
+  })
+})
+
+describe('meeting chimes', () => {
+  beforeEach(() => chimePlayer.play.mockClear())
+
+  it('plays the lobby knock when someone asks a host to let them in', async () => {
+    mountMeeting()
+    connection.callState!.value = { role: 'host', waiting: [] }
+    await settle()
+    expect(chimePlayer.play).not.toHaveBeenCalled()
+    connection.callState!.value = {
+      role: 'host',
+      waiting: [{ user_id: 'ana', full_name: 'Ana', is_guest: true }],
+    }
+    await settle()
+    expect(chimePlayer.play.mock.calls).toEqual([['lobby']])
+  })
+
+  it('does not announce that recording stopped when the call itself ends', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    onTestFinished(() => hidden.mockRestore())
+    mountMeeting()
+    const transcription = { state: 'capturing', capture: 'capture-1', started_ms: 0 }
+    connection.snapshot!.value = { state: 'joined', participants: [], transcription }
+    await settle()
+    expect(chimePlayer.play.mock.calls).toEqual([['recordingOn']])
+    connection.snapshot!.value = { state: 'closed', participants: [] }
+    await settle()
+    connection.state!.value = 'closed'
+    await settle()
+    expect(chimePlayer.play.mock.calls).toEqual([['recordingOn']])
+  })
+
+  it('tells a waiting guest that the host let them in', async () => {
+    connection.initial = 'waiting'
+    mountMeeting()
+    await settle()
+    connection.state!.value = 'joined'
+    await settle()
+    expect(chimePlayer.play.mock.calls).toEqual([['admitted']])
   })
 })

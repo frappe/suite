@@ -12,7 +12,6 @@ import { useRaiseHandStore } from '../composables/useRaiseHandStore'
 import { useReactions } from '../composables/useReactions'
 import { useReactionStore } from '../composables/useReactionStore'
 import { isUnknownRecord } from '../types'
-import audioNotifications from '../utils/audioNotifications'
 import type { createChat } from './chat'
 
 export function useCallActivity(
@@ -27,9 +26,9 @@ export function useCallActivity(
   const reaction = useReactions({ reactionStore: reactions, currentUser, transport })
   const hand = useRaiseHand({ raiseHandStore: hands, currentUser, transport })
 
-  function setup(notify: (notification: PollNotification) => void) {
+  function setup(notify: (notification: PollNotification) => void, onOthersHandRaised: () => void) {
     reaction.setupReactionEvents()
-    hand.setupRaiseHandEvents()
+    hand.setupRaiseHandEvents(onOthersHandRaised)
     transport.on('existing_polls', (value) => {
       if (
         isUnknownRecord(value) &&
@@ -47,15 +46,14 @@ export function useCallActivity(
     transport.on('poll:new', (value) => {
       if (!isPollPayload(value)) return
       polls.updatePoll(value)
-      if (value.createdBy !== currentUser.currentUser.value.user_id && !chat.isChatOpen) {
-        chat.hasUnreadMessages = true
+      if (value.createdBy !== currentUser.currentUser.value.user_id) {
+        if (!chat.isChatOpen) chat.hasUnreadMessages = true
         notify({
           message: value.question,
           fromUser: value.createdBy,
           fromName: value.createdByName || value.createdBy,
           type: 'poll',
         })
-        void audioNotifications.playChatNotification()
       }
     })
     transport.on('poll:update', (value) => {

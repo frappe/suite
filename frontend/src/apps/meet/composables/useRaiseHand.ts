@@ -1,11 +1,10 @@
 import { isUnknownRecord } from '../types'
-import audioNotificationManager from '../utils/audioNotifications'
 import type { ChatTransport } from './useChat'
 import type { CurrentUser } from './useCurrentUser'
 import type { RaiseHandStore } from './useRaiseHandStore'
 
 interface RaiseHandAPI {
-  setupRaiseHandEvents: () => void
+  setupRaiseHandEvents: (onOthersHandRaised: () => void) => void
   toggleRaiseHand: () => Promise<void>
 }
 
@@ -18,7 +17,7 @@ export function useRaiseHand(deps: {
 }): RaiseHandAPI {
   const { raiseHandStore, currentUser, transport } = deps
 
-  const setupRaiseHandEvents = () => {
+  const setupRaiseHandEvents = (onOthersHandRaised: () => void) => {
     transport.on('hand_raised', (value: unknown) => {
       if (
         !isUnknownRecord(value) ||
@@ -34,7 +33,7 @@ export function useRaiseHand(deps: {
           participantId,
           typeof value.timestamp === 'string' ? value.timestamp : new Date().toISOString(),
         )
-        audioNotificationManager.playRaiseHandNotification()
+        if (participantId !== currentUser.currentUser.value?.user_id) onOthersHandRaised()
       } else {
         raiseHandStore.lowerHand(participantId)
       }

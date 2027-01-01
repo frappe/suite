@@ -14,10 +14,6 @@ vi.mock('frappe-ui', () => ({
   toast: { error: vi.fn() },
 }))
 
-vi.mock('../../utils/audioNotifications', () => ({
-  default: { playChatNotification: vi.fn() },
-}))
-
 function makeChatStore(): ChatStore {
   const messages: ChatMessage[] = []
   return fromPartial<ChatStore>({
@@ -174,9 +170,9 @@ describe('useChat', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('notifies for inbound messages while chat is closed', async () => {
+  it.each([true, false])('reports inbound messages while chat is open: %s', async (isOpen) => {
     const chatStore = useChatStore(createPinia())
-    chatStore.isChatOpen = false
+    chatStore.isChatOpen = isOpen
     const notify = vi.fn()
     const { emitChatMessage } = setup(chatStore, notify)
     await Promise.resolve()
@@ -194,6 +190,7 @@ describe('useChat', () => {
       fromName: 'Bob',
       type: 'chat',
     })
+    expect(chatStore.hasUnreadMessages).toBe(!isOpen)
   })
 
   it('shows an error without sending an oversized draft', async () => {

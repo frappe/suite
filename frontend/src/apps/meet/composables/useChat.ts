@@ -4,7 +4,6 @@ import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
 
 import { isUnknownRecord, type ChatQuote } from '../types'
-import audioNotificationManager from '../utils/audioNotifications'
 import {
   isChatReaction,
   type ChatReactionRequest,
@@ -167,15 +166,14 @@ export function useChat(deps: {
 
     function addLiveMessage(message: ChatMessage, own: boolean) {
       chatStore.addMessage(message)
-      if (!own && !chatStore.isChatOpen) {
-        chatStore.hasUnreadMessages = true
+      if (!own) {
+        if (!chatStore.isChatOpen) chatStore.hasUnreadMessages = true
         notify?.({
           message: message.message,
           fromUser: message.user_id,
           fromName: message.user_name,
           type: 'chat',
         })
-        audioNotificationManager.playChatNotification()
       }
     }
 

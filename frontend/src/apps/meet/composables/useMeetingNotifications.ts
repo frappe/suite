@@ -20,6 +20,7 @@ export function useMeetingNotifications({
     fromName: string
     type: 'chat' | 'poll'
   }) {
+    if (chatOpen()) return
     const openChat = () => {
       if (!chatOpen()) toggleChat()
     }

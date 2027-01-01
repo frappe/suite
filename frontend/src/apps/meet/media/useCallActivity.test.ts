@@ -11,15 +11,10 @@ import { pollKey } from '../composables/usePoll'
 import { usePollStore } from '../composables/usePollStore'
 import { useRaiseHandStore } from '../composables/useRaiseHandStore'
 import { useReactionStore } from '../composables/useReactionStore'
-import audioNotifications from '../utils/audioNotifications'
 import { createChat } from './chat'
 import { useCallActivity } from './useCallActivity'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-vi.mock('../utils/audioNotifications', () => ({
-  default: { playChatNotification: vi.fn(), playRaiseHandNotification: vi.fn() },
-}))
-
 type ActivitySnapshot = Pick<OutputOf<typeof api.meet.chat.history>, 'hands' | 'polls'>
 
 const time = '2026-12-01T12:00:00.000Z'
@@ -47,6 +42,7 @@ describe('call activity', () => {
     const polls = usePollStore()
     const chat = useChatStore()
     const notify = vi.fn()
+    const onOthersHandRaised = vi.fn()
     const currentUser = { currentUser: computed(() => ({ user_id: 'me', full_name: 'Me' })) }
     const inbound = new Map<string, (...args: unknown[]) => void>()
     let revision = 0
@@ -103,7 +99,7 @@ describe('call activity', () => {
     const app = createApp({
       setup() {
         const activity = useCallActivity(callChat.activity, currentUser)
-        dispose = activity.setup(notify)
+        dispose = activity.setup(notify, onOthersHandRaised)
         callChat.setAccess(access())
         sendReaction = activity.sendReaction
         toggleHand = activity.toggleHand
@@ -125,6 +121,7 @@ describe('call activity', () => {
       polls,
       chat,
       notify,
+      onOthersHandRaised,
       mutation,
       sendReaction: (emoji: string) => sendReaction(emoji),
       toggleHand: () => toggleHand(),
@@ -175,7 +172,7 @@ describe('call activity', () => {
     await raising
     call.live('hand_raised', { participantId: 'me', raised: true, timestamp: time })
     expect(call.hands.raisedHands).toEqual({ me: time })
-    expect(audioNotifications.playRaiseHandNotification).toHaveBeenCalledTimes(1)
+    expect(call.onOthersHandRaised).not.toHaveBeenCalled()
     await call.toggleHand()
     expect(call.hands.raisedHands).toEqual({})
     call.restore({ hands: { guest: time }, polls: [] })
@@ -183,6 +180,17 @@ describe('call activity', () => {
     expect(call.hands.raisedHands).toEqual({ guest: time })
     call.live('hand_raised', { participantId: 'guest', raised: false, timestamp: time })
     expect(call.hands.raisedHands).toEqual({})
+    call.live('hand_raised', { participantId: 'guest', raised: true, timestamp: time })
+    expect(call.onOthersHandRaised).toHaveBeenCalledOnce()
+  })
+
+  it('reports a new poll without marking chat unread while it is open', async () => {
+    const call = setup()
+    call.chat.isChatOpen = true
+    await Promise.resolve()
+    call.live('poll:new', remotePoll)
+    await vi.waitFor(() => expect(call.notify).toHaveBeenCalledOnce())
+    expect(call.chat.hasUnreadMessages).toBe(false)
   })
 
   it('notifies on a new remote poll and silently restores a prior vote', async () => {

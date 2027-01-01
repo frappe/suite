@@ -29,7 +29,13 @@ vi.mock('@/api', () => ({
   client: { mutation: mocks.mutation },
   api: {
     meet: {
-      media: { enter: 'enter', renew: 'renew', leave: 'leave', status: 'status' },
+      media: {
+        enter: 'enter',
+        renew: 'renew',
+        leave: 'leave',
+        status: 'status',
+        control: 'control',
+      },
       keys: { offer: 'offer', commit: 'commit', changes: 'changes' },
     },
   },
@@ -150,6 +156,23 @@ it('keeps remote tiles visible until the replacement activation has a roster', a
     emit({ state: 'joined', recovery: 'media_pending', participants: [replacement] })
     expect(connection.snapshot.value?.participants).toEqual([replacement])
     expect(connection.isRecovering.value).toBe(false)
+  } finally {
+    stop()
+  }
+})
+
+it('updates who is waiting as soon as a host lets someone in', async () => {
+  const { connection, stop } = await fixture()
+  const waiting = [{ user_id: 'ana', full_name: 'Ana', is_guest: true }]
+  let admitted = false
+  mocks.mutation.mockImplementation(async (action: string) => {
+    if (action === 'control') admitted = true
+    return { status: 'joined', role: 'host', waiting: admitted ? [] : waiting }
+  })
+  try {
+    await vi.waitFor(() => expect(connection.callState.value?.waiting).toEqual(waiting))
+    await connection.control('admit', 'ana')
+    await vi.waitFor(() => expect(connection.callState.value?.waiting).toEqual([]))
   } finally {
     stop()
   }

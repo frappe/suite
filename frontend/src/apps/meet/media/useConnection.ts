@@ -518,7 +518,7 @@ export function useConnection(
   async function control(action: HostAction, target?: string) {
     try {
       await api('control', { action, target })
-      schedulePoll()
+      schedulePoll(true)
     } catch (cause) {
       error.value = describeError(cause)
     }
