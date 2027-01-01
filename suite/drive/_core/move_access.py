@@ -321,14 +321,10 @@ class MoveAccess:
     def _with_mover_edit(self, above: Levels, level: Level) -> Level:
         """Answer the grants on one item, with Edit for the mover when they would hold less there.
 
-        Access through a link or the public does not count, nor does a grant naming them that expires.
+        Access through a link or the public does not count, nor does a grant on the item that expires.
         """
         user = self.principals.user
-        lasting = frozenset(
-            grant
-            for grant in level
-            if grant.principal != user or grant.role == NONE or grant.expires_on is None
-        )
+        lasting = frozenset(grant for grant in level if grant.role == NONE or grant.expires_on is None)
         own = self.principals.without_open()
         if self._role(own, self.destination_root, (*above, lasting), self.now) >= EDIT:
             return level

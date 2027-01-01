@@ -365,10 +365,17 @@ class TestMovingIntoTheSharedDrive(MoveAccessTestCase):
     def test_an_owner_has_edit_on_what_they_move_where_they_can_upload(self):
         named = create_folder(self.bob, self.bob_drive, "Named")
         self.share(named, BOB, READ, days=1)
-        for item, recorded in ((self.item, ("share_add", None, EDIT)), (named, ("share_edit", READ, EDIT))):
+        for_a_group = create_folder(self.bob, self.bob_drive, "For a group")
+        self.share(for_a_group, self.group(BOB), EDIT, days=1)
+        bob = principals_for(BOB)
+        for item, recorded in (
+            (self.item, ("share_add", None, EDIT)),
+            (for_a_group, ("share_add", None, EDIT)),
+            (named, ("share_edit", READ, EDIT)),
+        ):
             with self.subTest(item=item):
-                preview = preview_move(self.bob, item, self.space)
-                update(self.bob, item, parent_node=self.space)
+                preview = preview_move(bob, item, self.space)
+                update(bob, item, parent_node=self.space)
                 self.assertEqual(
                     preview["mover"],
                     {"role_before": MANAGE, "role_after": EDIT, "gains": False, "loses": True},
