@@ -217,7 +217,8 @@ const net = vi.hoisted(() => {
     const moving = path.match(/^nodes\/([^/]+)\/move-preview$/)?.[1]
     const preview =
       moving && into ? (previews.get(`${moving}>${into}`) ?? previews.get(into)) : undefined
-    if (moving && into && refusals.has(into))
+    if (moving === 'offline') return json({ errors: [{ type: 'ServerError', message: '' }] }, 500)
+    if (moving && into && (refusals.has(into) || refusals.has(moving)))
       return json(
         { errors: [{ type: 'DriveForbidden', message: 'This move would change who has access' }] },
         403,
@@ -852,6 +853,28 @@ describe('move access change', () => {
     expect(await moveAccessChange([movePreview({ changes_closed_items: true })], '')).toMatchObject(
       { changesClosedItems: true },
     )
+  })
+})
+
+describe('previewing several items', () => {
+  const preview = (...names: string[]) =>
+    previewMoveAccess(
+      names.map((name) => ({ name })),
+      'archive',
+      '',
+    )
+  afterEach(() => net.refusals.clear())
+
+  it('leaves out a refused item, so the move can go on with the rest and report it', async () => {
+    net.refusals.add('theirs')
+    const change = await preview('theirs', 'mine')
+    expect(change?.gains.map(({ label }) => label)).toContain('People in Design')
+  })
+
+  it('fails when every item is refused, or when a check fails for another reason', async () => {
+    net.refusals.add('theirs')
+    await expect(preview('theirs')).rejects.toThrow('This move would change who has access')
+    await expect(preview('mine', 'offline')).rejects.toThrow()
   })
 })
 

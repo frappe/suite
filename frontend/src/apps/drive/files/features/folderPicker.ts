@@ -3,6 +3,7 @@ import type { NodeMovePreviewOutput } from '@/apps/drive/client/generated'
 import { groupName, principalKind } from '@/apps/drive/client/grants'
 import { DRIVE_ROLES, type DriveNode, type DriveRoots } from '@/apps/drive/client/types'
 import { translate as __ } from '@/platform/translation'
+import { isRefusal } from '@/platform/transport'
 
 import { organizationLabel } from './share/shareModel'
 
@@ -144,16 +145,25 @@ export function canMoveBack(change: MoveAccessChange | null): boolean {
   return !change?.own?.loses && !change?.newOwner
 }
 
+/**
+ * Refused items are left out, because the move itself reports them.
+ * @returns What the move changes, or null when it changes nothing.
+ * @throws When every item is refused, or a check fails for another reason.
+ */
 export async function previewMoveAccess(
   items: readonly Pick<DriveNode, 'name'>[],
   folder: string,
   workspace: string,
 ): Promise<MoveAccessChange | null> {
-  const previews = await Promise.all(
+  const checks = await Promise.allSettled(
     items.map((item) =>
       client.query(api.drive.nodes.previewMove, { node: item.name, parent_node: folder }),
     ),
   )
+  const previews = checks.flatMap((check) => (check.status === 'fulfilled' ? [check.value] : []))
+  const failures = checks.flatMap((check) => (check.status === 'rejected' ? [check.reason] : []))
+  const failure = previews.length ? failures.find((cause) => !isRefusal(cause)) : failures[0]
+  if (failure) throw failure
   return moveAccessChange(previews, workspace)
 }
 
