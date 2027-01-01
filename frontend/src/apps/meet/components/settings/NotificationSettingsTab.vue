@@ -4,7 +4,7 @@
     :description="__('Customize notifications for meeting events')"
   />
   <AppSettingsBody>
-    <div class="space-y-6">
+    <div>
       <SettingsRow
         :title="__('Enable notification sounds')"
         :description="

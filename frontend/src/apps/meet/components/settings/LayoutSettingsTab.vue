@@ -4,7 +4,7 @@
     :description="__('Customize the meeting interface layout')"
   />
   <AppSettingsBody>
-    <div class="space-y-6">
+    <div>
       <SettingsRow
         :title="__('Default video sizing')"
         :description="__('Fill crops to cover the tile. Fit shows the entire video.')"
