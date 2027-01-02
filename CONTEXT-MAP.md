@@ -29,8 +29,8 @@ Not charted yet: Writer, Sheets, Slides, Calendar, Suite Core.
   framework attachments today, authorized by their own endpoint. Moving them
   under the deck node is decided but not built.
 - **Sheets → Drive**: a sheet has a Drive Node standing for it. Its change
-  log and collab state stay with Sheets as the document body. Its versions,
-  comments, title, and trash state are Drive's.
+  log and saved copies stay with Sheets, in its own tables, as the document
+  body. Its versions, comments, title, and trash state are Drive's.
 - **Meet → Drive**: a Recording Artifact becomes a file in Drive. A Recording
   Budget is a reservation held against the Room Owner's Personal Root while a
   Recording Session runs, and counts as that root's usage.
