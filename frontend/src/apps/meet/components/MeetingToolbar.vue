@@ -431,9 +431,8 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeti
 ])
 onScopeDispose(unregisterPaletteGroups)
 
-const handleActivity = (event) => {
-  const touch = event.touches?.[0]
-  reveal.onActivity(touch ?? (typeof event.clientY === 'number' ? event : undefined))
+const handleActivity = (event: MouseEvent | TouchEvent) => {
+  reveal.onActivity('touches' in event ? event.touches[0] : event)
 }
 
 const onPointerEnter = () => {
@@ -463,7 +462,7 @@ const onFocusOut = (event: FocusEvent) => {
   reveal.onLeave()
 }
 
-const handleShortcut = (event) => {
+const handleShortcut = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'f') {
     event.preventDefault()
     emit('toggle-fullscreen')
@@ -480,7 +479,7 @@ const handleShortcut = (event) => {
   }
 }
 
-const handleReactionSelect = (emoji) => {
+const handleReactionSelect = (emoji: string) => {
   emit('toggle-reactions', emoji)
 
   isPointerInside.value = false
@@ -488,7 +487,7 @@ const handleReactionSelect = (emoji) => {
   resetHideTimer()
 }
 
-const updateReactionPickerOpen = (value) => {
+const updateReactionPickerOpen = (value: boolean) => {
   emit('update:isReactionPickerOpen', value)
 }
 

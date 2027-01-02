@@ -99,7 +99,9 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-previ
               enterHint: 'open meet settings',
               icon: 'lucide-settings',
               keywords: ['audio', 'video', 'camera', 'microphone', 'devices'],
-              run: () => (showSettingsDialog.value = true),
+              run: () => {
+                showSettingsDialog.value = true
+              },
             },
           ],
         },

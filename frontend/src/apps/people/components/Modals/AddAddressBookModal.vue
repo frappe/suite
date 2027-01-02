@@ -42,7 +42,7 @@ import { userStore } from '@/apps/people/stores/user'
 import { raiseToast } from '@/apps/people/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ default: false })
 
 const store = userStore()
 const router = useRouter()

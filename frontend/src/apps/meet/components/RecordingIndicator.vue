@@ -41,7 +41,7 @@ onUnmounted(() => timer && clearInterval(timer))
 
 <template>
   <Button
-    :theme="recording.status === 'Interrupted' ? 'amber' : 'red'"
+    :theme="recording.status === 'Interrupted' ? 'gray' : 'red'"
     variant="subtle"
     size="sm"
     :icon-left="recording.status === 'Interrupted' ? 'lucide-triangle-alert' : 'lucide-circle-stop'"

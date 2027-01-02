@@ -21,6 +21,7 @@ declare module '@tiptap/core' {
     tab: {
       changeTab: (tabId: string, changed?: boolean, focus?: boolean) => ReturnType
       reorderTab: (tabId: string, newIndex: number) => ReturnType
+      focusTab: (tabId: string) => ReturnType
       renameTab: (tabId: string, newLabel: string, refocus?: boolean) => ReturnType
       deleteTab: (tabId: string) => ReturnType
       createTab: (attrs?: { id?: string; label?: string; order?: number }) => ReturnType
@@ -387,12 +388,9 @@ export const TabsExtension = TabNode.extend({
 
           if (this.storage.activeTabId === tabId) {
             const [nextTab] = listTabs(this.editor)
-            let nextTabId: string | null = null
             if (nextTab) {
-              nextTabId = nextTab.id
+              this.editor.commands.changeTab(nextTab.id)
             }
-
-            this.editor.commands.changeTab(nextTabId)
           }
           return true
         },
@@ -400,7 +398,8 @@ export const TabsExtension = TabNode.extend({
         (attrs: { id?: string; label?: string; order?: number } = {}) =>
         ({ tr, dispatch, state }) => {
           if (dispatch) {
-            if (!attrs.id) attrs.id = randomId()
+            const tabId = attrs.id || randomId()
+            attrs.id = tabId
             if (!attrs.label) attrs.label = UNNAMED_TAB
             if (attrs.order === undefined) attrs.order = tabsIn(state.doc).length
 
@@ -411,7 +410,7 @@ export const TabsExtension = TabNode.extend({
 
             setTimeout(() => {
               if (this.editor.isDestroyed) return
-              this.editor.commands.changeTab(attrs.id)
+              this.editor.commands.changeTab(tabId)
             }, 10)
           }
           return true
@@ -452,7 +451,7 @@ export const TabsExtension = TabNode.extend({
       },
       Backspace: () => {
         const { $to } = this.editor.state.selection
-        if ($to.parent.type.name === 'tab' && $to.parent.content.size == 2) return true
+        return $to.parent.type.name === 'tab' && $to.parent.content.size == 2
       },
     }
   },

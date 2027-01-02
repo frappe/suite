@@ -26,14 +26,14 @@ const props = defineProps<{
   deviceId?: string
   mediaStream?: MediaStream
   isActive?: boolean
-  sensitivity?: number
+  sensitivity: number
   maxHeight?: number
   activeColorClass?: string
 }>()
 
 interface BarState {
   scale: number
-  className: string
+  className?: string
 }
 
 const bars = ref<BarState[]>(
@@ -184,7 +184,7 @@ watch(
   },
 )
 
-let lastStreamId = null
+let lastStreamId: string | null = null
 watch(
   () => props.mediaStream,
   (newStream) => {

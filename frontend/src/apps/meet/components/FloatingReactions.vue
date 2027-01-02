@@ -60,9 +60,10 @@ interface ReactionWithPosition extends Reaction {
 }
 
 const floatingReactions = computed<ReactionWithPosition[]>(() => {
+  const reactions = props.reactions ?? []
   const currentReactionKeys = new Set<string>()
 
-  for (const reaction of props.reactions) {
+  for (const reaction of reactions) {
     const reactionKey = getReactionKey(reaction)
     currentReactionKeys.add(reactionKey)
   }
@@ -74,7 +75,7 @@ const floatingReactions = computed<ReactionWithPosition[]>(() => {
     }
   }
 
-  for (const reaction of props.reactions) {
+  for (const reaction of reactions) {
     const reactionKey = getReactionKey(reaction)
     if (!positionAssignments.value.has(reactionKey)) {
       let positionIndex = 0
@@ -86,7 +87,7 @@ const floatingReactions = computed<ReactionWithPosition[]>(() => {
     }
   }
 
-  return props.reactions.map((reaction) => {
+  return reactions.map((reaction) => {
     const containerRect = props.containerRef?.getBoundingClientRect?.() || {
       width: window.innerWidth,
       height: window.innerHeight,

@@ -208,7 +208,7 @@ async function removeContacts() {
 }
 const deleteAddressBookOptions = computed(() => ({
   title: __('Delete Address Book'),
-  message: __('Are you sure you want to delete {0}?', [addressBook.data?._name]),
+  message: __('Are you sure you want to delete {0}?', [addressBookDisplay.value]),
   icon: 'lucide-alert-triangle',
   theme: 'amber' as const,
   actions: [

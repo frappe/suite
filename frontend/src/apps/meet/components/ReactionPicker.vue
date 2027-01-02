@@ -61,11 +61,11 @@ const reactionEmojis = [
   '🙏',
 ]
 
-const handleReactionSelect = (emoji) => {
+const handleReactionSelect = (emoji: string) => {
   emit('select', emoji)
 }
 
-const updateOpen = (value) => {
+const updateOpen = (value: boolean) => {
   emit('update:open', value)
 }
 </script>

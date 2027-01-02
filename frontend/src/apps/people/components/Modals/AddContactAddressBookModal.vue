@@ -19,7 +19,7 @@ import { computed, ref, watch } from 'vue'
 
 import { userStore } from '@/apps/people/stores/user'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ default: false })
 
 const { save } = defineProps<{ save: (value: string) => Promise<void> }>()
 

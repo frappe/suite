@@ -1,6 +1,13 @@
 <template>
   <nav ref="nav" class="sn-menubar" :aria-label="__('Spreadsheet menus')">
-    <MenubarRoot v-for="bar in bars" :key="bar.class" v-model="openMenu" loop :class="bar.class">
+    <MenubarRoot
+      v-for="bar in bars"
+      :key="bar.class"
+      :model-value="openMenu"
+      loop
+      :class="bar.class"
+      @update:model-value="openMenu = String($event)"
+    >
       <MenubarMenu v-for="menu in bar.menus" :key="menu.key" :value="menu.key">
         <MenubarTrigger as-child>
           <Button

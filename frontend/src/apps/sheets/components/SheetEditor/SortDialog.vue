@@ -19,11 +19,16 @@
             :options="directionOptions"
           />
         </div>
-        <Checkbox v-model="header" :label="__('Data has a header row')" />
+        <Checkbox
+          :model-value="header"
+          :label="__('Data has a header row')"
+          @update:model-value="header = Boolean($event)"
+        />
         <Checkbox
           v-if="hasTotals"
-          v-model="totals"
+          :model-value="totals"
           :label="__('Leave the last row of totals out')"
+          @update:model-value="totals = Boolean($event)"
         />
       </div>
     </template>

@@ -239,9 +239,13 @@ async function deleteContact() {
   await router.push({ name: 'people-contacts', params: { accountId } })
 }
 
+const contactDisplay = computed(
+  () => contact.data?.full_name || contact.data?.emails[0]?.address || contactName,
+)
+
 const deleteContactOptions = computed(() => ({
   title: __('Delete Contact'),
-  message: __('Are you sure you want to delete the contact for {0}?', [contact.data?.full_name]),
+  message: __('Are you sure you want to delete the contact for {0}?', [contactDisplay.value]),
   icon: 'lucide-alert-triangle',
   theme: 'amber' as const,
   actions: [{ label: __('Confirm'), variant: 'solid' as const, onClick: deleteContact }],
@@ -346,10 +350,6 @@ const removeAddressesOptions = computed(() => ({
     },
   ],
 }))
-
-const contactDisplay = computed(
-  () => contact.data?.full_name || contact.data?.emails[0]?.address || contactName,
-)
 
 usePageMeta(() => appPageMeta(contactDisplay.value, 'Contacts'))
 

@@ -130,7 +130,7 @@ const emit = defineEmits<{
   cleanup: []
 }>()
 
-const edited = defineModel<boolean>('edited')
+const edited = defineModel<boolean>('edited', { default: false })
 const slots = useSlots()
 
 function hasCover() {
@@ -142,7 +142,7 @@ onMounted(() => {
   isEditorSetUp.value = true
 })
 
-const localContent = ref(props.rawContent ?? '')
+const localContent = ref<Content | undefined>(props.rawContent ?? '')
 
 watch(
   () => props.rawContent,
@@ -152,7 +152,7 @@ watch(
   { once: true },
 )
 
-const textEditor = useTemplateRef('textEditor')
+const textEditor = useTemplateRef<InstanceType<typeof FTextEditor>>('textEditor')
 const editor = computed(() => textEditor.value?.editor)
 provide('editor', editor)
 const uploading = ref(0)
