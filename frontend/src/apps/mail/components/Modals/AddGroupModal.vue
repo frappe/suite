@@ -25,12 +25,13 @@
         />
         <FormControl v-model="description" :label="__('Description')" />
         <MultiSelect
-          v-model="memberIds"
+          :model-value="memberIds"
           v-model:query="picker.query"
           :label="__('Members')"
           :options="picker.options"
           :filterable="false"
           :placeholder="__('Search accounts')"
+          @update:model-value="memberIds = $event.map(String)"
         />
         <hr />
 
@@ -44,8 +45,7 @@
         <ErrorMessage
           :message="
             domainsError ||
-            (addGroup.error &&
-              (addGroup.error?.messages?.[0] || addGroup.error?.message || __('Request failed.')))
+            (addGroup.error ? addGroup.error.message || __('Request failed.') : undefined)
           "
         />
       </div>
@@ -65,7 +65,7 @@ import { raiseToast } from '@/apps/mail/utils'
 import { useAccountPicker } from '@/apps/mail/utils/accountPicker'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const router = useRouter()
 const emit = defineEmits(['reload'])
 

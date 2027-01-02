@@ -46,10 +46,7 @@
         />
         <ErrorMessage
           :message="
-            updateDomain.error &&
-            (updateDomain.error?.messages?.[0] ||
-              updateDomain.error?.message ||
-              __('Request failed.'))
+            updateDomain.error ? updateDomain.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -73,7 +70,7 @@ type DomainData = {
   sub_addressing?: boolean
   allow_relaying?: boolean
 }
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { domain } = defineProps<{
   domain: DomainData
 }>()

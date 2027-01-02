@@ -58,14 +58,16 @@ import { Dialog, FormControl } from 'frappe-ui'
 import { computed, inject, ref, watch } from 'vue'
 
 import { api, useMutation, type InputOf } from '@/api'
+import type { UserResource } from '@/apps/mail/types'
 import { raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const emit = defineEmits<{
   created: []
 }>()
-const user = inject('$user')
+const user = inject<UserResource>('$user')
+if (!user) throw new Error('Missing required user provider')
 const url = ref('')
 const deviceClientId = ref('')
 const types = ref('')
@@ -79,7 +81,7 @@ const chosenTypes = computed(() =>
 
 const canCreate = computed(() => !url.value.trim() || url.value.trim().startsWith('https://'))
 const addPushSubscription = useMutation(api.mail.push.create)
-async function addPushSubscriptionSubmit() {
+const addPushSubscriptionSubmit = async () => {
   const input: InputOf<typeof api.mail.push.create> = {
     user: user.data.name,
     url: url.value.trim() || undefined,

@@ -70,6 +70,8 @@ const options = computed(() => {
     ...contacts.value,
     {
       type: 'custom' as const,
+      key: 'create-contact',
+      label: searchText.value,
       slot: 'create',
       condition: () => !contacts.value.length,
       onClick: ({ query }: { query: string }) => {

@@ -52,7 +52,7 @@ import { api, useMutation } from '@/api'
 import { raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { memberId, address } = defineProps<{
   memberId: string
   address: string

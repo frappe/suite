@@ -17,7 +17,8 @@ import { computed, inject } from 'vue'
 import type { Mail } from '@/apps/mail/types'
 import { getGroupedRecipients } from '@/apps/mail/utils'
 
-const dayjs = inject('$dayjs')
+const dayjs = inject<typeof import('dayjs')>('$dayjs')
+if (!dayjs) throw new Error('Missing required date formatter provider')
 
 const { mail } = defineProps<{ mail: Mail }>()
 

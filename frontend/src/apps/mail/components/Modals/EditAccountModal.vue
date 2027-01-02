@@ -21,25 +21,24 @@
         <div class="space-y-1.5">
           <label class="text-ink-gray-5 block text-xs">{{ __('Locale') }}</label>
           <Combobox
-            v-model="locale"
+            :model-value="locale"
             :options="localeOptions"
             :placeholder="__('Select a locale')"
+            @update:model-value="locale = typeof $event === 'string' ? $event : null"
           />
         </div>
         <div class="space-y-1.5">
           <label class="text-ink-gray-5 block text-xs">{{ __('Time zone') }}</label>
           <Combobox
-            v-model="timeZone"
+            :model-value="timeZone"
             :options="timeZoneOptions"
             :placeholder="__('Select a time zone')"
+            @update:model-value="timeZone = typeof $event === 'string' ? $event : null"
           />
         </div>
         <ErrorMessage
           :message="
-            updateMember.error &&
-            (updateMember.error?.messages?.[0] ||
-              updateMember.error?.message ||
-              __('Request failed.'))
+            updateMember.error ? updateMember.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -63,7 +62,7 @@ type MemberData = {
   locale?: string | null
   time_zone?: string | null
 }
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { member } = defineProps<{
   member: MemberData
 }>()

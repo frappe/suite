@@ -37,7 +37,7 @@ const TABS = [
 const route = useRoute()
 const router = useRouter()
 
-const tab = computed<Tab>({
+const tab = computed<Tab, string | number>({
   get: () => (route.query.tab === 'export' ? 'export' : 'import'),
   set: (value) => void router.replace({ query: { tab: value } }),
 })

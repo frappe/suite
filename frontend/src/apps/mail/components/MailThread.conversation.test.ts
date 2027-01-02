@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, type App } from 'vue'
+import { createApp, h, nextTick, shallowRef, type App } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import MailThread from '@/apps/mail/components/MailThread.vue'
@@ -241,6 +241,7 @@ const listed = await vi.hoisted(async () =>
   (await import('vue')).shallowRef<object>({ thread_id: 'one' }),
 )
 
+const reader = shallowRef<InstanceType<typeof MailThread>>()
 const openConversation = async (index: ReturnType<typeof entry>[], open: string[]) => {
   server.opened = {
     thread_id: 'one',
@@ -259,6 +260,7 @@ const openConversation = async (index: ReturnType<typeof entry>[], open: string[
   app = createApp({
     setup: () => () =>
       h(MailThread, {
+        ref: reader,
         mailbox: 'inbox',
         threadID: 'one',
         threads: [],
@@ -383,6 +385,19 @@ it('waits for the whole of a clipped message before quoting it in a reply', asyn
   await settle()
   expect(server.reads.at(-1)).toEqual({ ids: ['m1'], full: true })
   expect([...composers.keys()]).toEqual(['draft:alice@example.com|m1'])
+})
+
+it('takes its messages out of a folder while a reply is being written', async () => {
+  await openConversation([entry('m0', 0, { mailbox_ids: ['inbox', 'plans'] })], ['m0'])
+  const foldersOf = () =>
+    actedOn.get('alice@example.com|m0')?.mailboxes.map((folder) => folder.mailbox_id)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }))
+  await settle()
+  expect([...composers.keys()]).toEqual(['draft:alice@example.com|m0'])
+  expect(foldersOf()).toEqual(['inbox', 'plans'])
+
+  expect(() => reader.value!.syncMailboxMembership('plans', false)).not.toThrow()
+  expect(foldersOf()).toEqual(['inbox'])
 })
 
 it('puts a message that arrives in its date order, and drops one deleted elsewhere', async () => {

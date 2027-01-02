@@ -49,7 +49,7 @@ import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const store = userStore()
 const { screenedAddresses } = store
 const email = ref('')

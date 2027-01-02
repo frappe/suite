@@ -25,10 +25,7 @@
         />
         <ErrorMessage
           :message="
-            addRecipients.error &&
-            (addRecipients.error?.messages?.[0] ||
-              addRecipients.error?.message ||
-              __('Request failed.'))
+            addRecipients.error ? addRecipients.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -45,7 +42,7 @@ import EmailListInput from '@/apps/mail/components/Controls/EmailListInput.vue'
 import { isEmail, raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { listId } = defineProps<{
   listId: string
 }>()

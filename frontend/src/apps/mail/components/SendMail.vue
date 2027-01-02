@@ -85,7 +85,8 @@
         <div v-show="!minimised" class="flex min-h-0 flex-1 flex-col">
           <LazyComposeMailEditor
             ref="composeMailEditor"
-            v-model="show"
+            :model-value="show"
+            @update:model-value="show = !!$event"
             :mail-details
             :expanded
             :closes-with-page
@@ -112,7 +113,7 @@ import type { ComposeMailData } from '@/apps/mail/types'
 import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import { composeName } from '@/apps/mail/utils/composeName'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const {
   mailDetails,

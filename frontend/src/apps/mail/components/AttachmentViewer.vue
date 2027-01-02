@@ -192,7 +192,7 @@ const overlayLayer = usePortalTarget()
 
 const { isMobile } = useScreenSize()
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const currentIndex = ref(initialIndex || 0)
 const isDownloading = ref(false)
 const previewUrl = ref<string | null>(null)

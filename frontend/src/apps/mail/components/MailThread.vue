@@ -210,9 +210,9 @@
                     :is-in-thread="true"
                     :fills-host="isDraftAlone"
                     @discard-mail="discardLocalDraft(mail.name)"
-                    @reply="reply(getSourceMail(mail.name))"
-                    @reply-all="replyAll(getSourceMail(mail.name))"
-                    @forward="forward(getSourceMail(mail.name))"
+                    @reply="withSourceMail(mail.name, reply)"
+                    @reply-all="withSourceMail(mail.name, replyAll)"
+                    @forward="withSourceMail(mail.name, forward)"
                     @pop-out="(mailDetails: ComposeMailData) => popOutDraft(mailDetails)"
                   />
 
@@ -556,7 +556,7 @@
                       <CalendarInviteBanner
                         v-if="!readonly && !isCollapsed(mail) && icsAttachment(mail)"
                         :key="`invite-${mail.name}`"
-                        :attachment="icsAttachment(mail)"
+                        :attachment="icsAttachment(mail)!"
                         :account="scopeAccountId"
                       />
                       <UndeliveredBanner
@@ -891,6 +891,7 @@ import type {
 } from '@/apps/mail/types'
 import {
   analyzeRemoteAssets,
+  asDraftRecipients,
   commitAfterUndo,
   composeOfDraft,
   copyToClipBoard,
@@ -1054,7 +1055,8 @@ const toggleSenderCard = (mail: Mail, event: MouseEvent) => {
   senderCardWasOpen = false
 }
 const { openSettings } = useSettings()
-const dayjs = inject('$dayjs')
+const dayjs = inject<typeof import('dayjs')>('$dayjs')
+if (!dayjs) throw new Error('Missing required date formatter provider')
 const scope = provideAccountScope(() => account)
 const { accountId: scopeAccountId, identities, screenedAddresses, mailboxIds } = scope
 
@@ -1089,7 +1091,7 @@ if (!user) throw new Error('Missing required user provider')
 const mailsByDay = computed(() => {
   const groups: { date: string; mails: Mail[] }[] = []
   for (const mail of thread.value || []) {
-    const day = dayjs(mail.received_at).format('YYYY-MM-DD')
+    const day = dayjs(mail.received_at || undefined).format('YYYY-MM-DD')
     const last = groups.at(-1)
     if (last && last.date === day) last.mails.push(mail)
     else groups.push({ date: day, mails: [mail] })
@@ -1776,7 +1778,7 @@ watch(foldersIn, (landed) => {
 })
 onMounted(() => loadThread())
 const unblockEmailAddress = useMutation(api.mail.screening.remove)
-function unblockEmailAddressSubmit(email) {
+function unblockEmailAddressSubmit(email: string) {
   const input: InputOf<typeof api.mail.screening.remove> = {
     account: scopeAccountId.value,
     emails: [email],
@@ -1798,10 +1800,11 @@ const handleReload = (isUndo = false) => {
 const ownEmails = computed(
   () => new Set((identities.value.data ?? []).map((identity) => identity.email.toLowerCase())),
 )
-const replyToNewest = () => {
+const withNewestMail = (act: (mail: Mail) => Promise<void>) => {
   const newest = thread.value.at(-1)
-  if (newest) reply(newest)
+  if (newest) return act(newest)
 }
+const replyToNewest = () => void withNewestMail(reply)
 const replyLabel = computed(() => {
   const last = thread.value.at(-1)
   if (!last || ownEmails.value.has(last.from_email.toLowerCase())) return __('Reply')
@@ -1817,20 +1820,20 @@ const replyForwardActions = computed(() =>
     {
       label: __('Reply'),
       tooltip: __('Reply (R)'),
-      onClick: () => reply(thread.value.at(-1)),
+      onClick: () => withNewestMail(reply),
       icon: 'lucide-reply',
     },
     {
       label: __('Reply all'),
       tooltip: __('Reply all (Shift+R)'),
-      onClick: () => replyAll(thread.value.at(-1)),
+      onClick: () => withNewestMail(replyAll),
       icon: 'lucide-reply-all',
-      condition: showReplyAll(thread.value.at(-1)),
+      condition: thread.value.slice(-1).some(showReplyAll),
     },
     {
       label: __('Forward'),
       tooltip: __('Forward (F)'),
-      onClick: () => forward(thread.value.at(-1)),
+      onClick: () => withNewestMail(forward),
       icon: 'lucide-forward',
     },
   ].filter((action) => action.condition !== false),
@@ -1915,9 +1918,7 @@ const lastMessage = computed(() => lastMessageOf(thread.value))
 const isCollapsed = (mail: Mail) => isCollapsedIn(mail, lastMessage.value)
 const showReplyAll = (mail: Mail) =>
   !mail.draft &&
-  mail.groupedRecipients?.to
-    ?.concat(mail.groupedRecipients?.cc)
-    .filter((m) => !isUserEmail(m.email)).length > 0
+  !!mail.groupedRecipients?.to?.concat(mail.groupedRecipients.cc).some((m) => !isUserEmail(m.email))
 const newerOnThisDevice = (id: string) => {
   const name = user.data?.name
   if (!name || beside || readonly) return undefined
@@ -1982,6 +1983,24 @@ const createLocalDraft = (mail: Mail, draftDetails: ComposeMailData) => {
     if (index !== -1 && !draft)
       thread.value.splice(index + 1, 0, {
         ...draftMails[name],
+        name,
+        id: draftDetails.id ?? '',
+        message_id: '',
+        thread_id: '',
+        from_name: '',
+        from_email: draftDetails.from_email ?? '',
+        subject: draftDetails.subject ?? '',
+        preview: '',
+        html_body: draftDetails.html_body ?? '',
+        text_body: '',
+        received_at: '',
+        flagged: 0,
+        seen: 0,
+        junk: 0,
+        mailboxes: [],
+        recipients: [],
+        reply_to: [],
+        attachments: draftDetails.attachments ?? [],
         draft: 1,
         show: true,
       })
@@ -2230,6 +2249,10 @@ watch(
 
 const getSourceMail = (mail: string) =>
   thread.value.find((m: Mail) => m.name === mail.split(':')[1])
+const withSourceMail = (draft: string, act: (mail: Mail) => Promise<void>) => {
+  const source = getSourceMail(draft)
+  if (source) return act(source)
+}
 const getReplyDetails = (mail: Mail) => ({
   from_email: getReplyIdentityEmail(mail),
   subject: mail.subject?.startsWith('Re: ') ? mail.subject : `Re: ${mail.subject}`,
@@ -2240,9 +2263,9 @@ const getReplyDetails = (mail: Mail) => ({
 })
 const getReplyRecipients = (mail: Mail) => ({
   to: isUserEmail(mail.from_email)
-    ? mail.groupedRecipients?.to
+    ? asDraftRecipients(mail.groupedRecipients?.to)
     : mail.reply_to.length
-      ? mail.reply_to
+      ? asDraftRecipients(mail.reply_to)
       : [
           {
             email: mail.from_email,
@@ -2253,22 +2276,23 @@ const getReplyRecipients = (mail: Mail) => ({
 const getReplyAllRecipients = (mail: Mail) => {
   if (isUserEmail(mail.from_email))
     return {
-      to: mail.groupedRecipients?.to,
-      cc: mail.groupedRecipients?.cc,
+      to: asDraftRecipients(mail.groupedRecipients?.to),
+      cc: asDraftRecipients(mail.groupedRecipients?.cc),
     }
   else
     return {
       to: mail.reply_to.length
-        ? mail.reply_to
+        ? asDraftRecipients(mail.reply_to)
         : [
             {
               email: mail.from_email,
               display_name: mail.from_name || undefined,
             },
           ],
-      cc: [...(mail.groupedRecipients?.to ?? []), ...(mail.groupedRecipients?.cc ?? [])].filter(
-        (r) => !isUserEmail(r.email),
-      ),
+      cc: asDraftRecipients([
+        ...(mail.groupedRecipients?.to ?? []),
+        ...(mail.groupedRecipients?.cc ?? []),
+      ]).filter((r) => !isUserEmail(r.email)),
     }
 }
 

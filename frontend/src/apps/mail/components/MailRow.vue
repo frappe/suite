@@ -256,7 +256,7 @@ const {
   locked?: boolean
   unread?: boolean
   hideSender?: boolean
-  avatarLabel: string
+  avatarLabel?: string
   selectLabel: string
   avatarImage?: string
   datetime: string

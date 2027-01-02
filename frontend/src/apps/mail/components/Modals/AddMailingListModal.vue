@@ -33,8 +33,7 @@
         <ErrorMessage
           :message="
             domainsError ||
-            (addList.error &&
-              (addList.error?.messages?.[0] || addList.error?.message || __('Request failed.')))
+            (addList.error ? addList.error.message || __('Request failed.') : undefined)
           "
         />
       </div>
@@ -54,7 +53,7 @@ import { useEnabledDomains } from '@/apps/mail/composables/useEnabledDomains'
 import { isEmail, raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const router = useRouter()
 const emit = defineEmits(['reload'])
 

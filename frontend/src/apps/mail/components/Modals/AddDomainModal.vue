@@ -79,7 +79,7 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { copyToClipBoard, raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const router = useRouter()
 const domainName = ref('')
 const domainDescription = ref('')

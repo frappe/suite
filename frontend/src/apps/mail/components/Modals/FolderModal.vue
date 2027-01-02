@@ -167,7 +167,7 @@ import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { IconPicker } from '@/platform/named-icon'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { mailbox } = defineProps<{
   mailbox?: MailboxData
 }>()
@@ -178,7 +178,7 @@ const activeScript = computed(() => sieveScripts.data?.find((s) => s.active)?._n
 const automationScript = computed(() =>
   sieveScripts.data?.find((s) => s._name === 'frappe_mail_automation'),
 )
-const tab = ref('general')
+const tab = ref<string | number>('general')
 const { isMobile } = useScreenSize()
 
 const TABS = [
@@ -194,13 +194,20 @@ const TABS = [
   },
 ]
 const PHONE_TABS = TABS.map(({ value, label }) => ({ value, label }))
-const DEFAULT_FOLDER = {
+interface FolderDraft {
+  id: string
+  name: string
+  role: string | null
+  parent: string | null
+  icon?: string | null
+  color: NonNullable<MailboxData['color']>
+  disable_push_notification: boolean
+}
+const DEFAULT_FOLDER: FolderDraft = {
   id: '',
   name: '',
-  // SAFETY: These empty defaults are valid nullable mailbox role/id values; the unions retain the types of later edits rather than the literal null.
-  role: null as string | null,
-  // SAFETY: A folder starts without a parent, then accepts a mailbox id or null.
-  parent: null as string | null,
+  role: null,
+  parent: null,
   icon: 'folder',
   color: 'Gray',
   disable_push_notification: false,

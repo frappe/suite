@@ -31,8 +31,7 @@
         <ErrorMessage
           :message="
             domainsError ||
-            (addEmail.error &&
-              (addEmail.error?.messages?.[0] || addEmail.error?.message || __('Request failed.')))
+            (addEmail.error ? addEmail.error.message || __('Request failed.') : undefined)
           "
         />
       </div>
@@ -50,7 +49,7 @@ import { useEnabledDomains } from '@/apps/mail/composables/useEnabledDomains'
 import { raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { memberId } = defineProps<{
   memberId: string
 }>()

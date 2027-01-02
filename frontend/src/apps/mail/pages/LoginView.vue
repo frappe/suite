@@ -16,7 +16,7 @@
       autocomplete="current-password"
       required
     />
-    <div clas="!mt-2">
+    <div class="!mt-2">
       <router-link class="text-sm hover:underline" :to="{ name: 'mail-forgot-password' }">
         {{ __('Forgot password?') }}
       </router-link>

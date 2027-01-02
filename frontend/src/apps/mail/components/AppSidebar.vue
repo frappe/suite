@@ -31,7 +31,7 @@
         :collapsible="section.collapsible"
         :collapsed="isSectionCollapsed(section)"
         class="isolate !mt-0"
-        @update:collapsed="(collapsed) => setSectionCollapsed(section.key, collapsed)"
+        @update:collapsed="setSectionCollapsed(section.key, !!$event)"
       >
         <SidebarItem
           v-for="item in section.items"
@@ -192,7 +192,7 @@ const activeKey = computed(() => {
   if (route.name === 'mail-mailbox' || route.name === 'mail-mail')
     return mailboxIdForParam(route.params.mailbox, mailboxes.data)
   if (isUnified.value) return `unified:${route.params.folder}`
-  return route.name
+  return typeof route.name === 'string' ? route.name : ''
 })
 
 const threadDrag = useThreadDrag()
