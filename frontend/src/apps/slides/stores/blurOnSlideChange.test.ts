@@ -9,7 +9,6 @@ const editorState = vi.hoisted(() => ({ text: '', html: '<p></p>' }))
 
 vi.mock('@/apps/slides/composables/useTextEditor', async () => {
   const { ref } = await import('vue')
-  const activeEditor = ref<any>(null)
   const editor = {
     setEditable: () => {},
     isFocused: false,
@@ -18,6 +17,7 @@ vi.mock('@/apps/slides/composables/useTextEditor', async () => {
     getHTML: () => editorState.html,
     destroy: () => {},
   }
+  const activeEditor = ref<typeof editor | null>(null)
   return {
     useTextEditor: () => ({
       initTextEditor: () => {
@@ -39,13 +39,18 @@ const { setCommandHistory } = await import('./historyMeta')
 
 const text = (id: string) => ({ id, type: 'text', left: 10, top: 10, width: 100, height: 100 })
 
+interface RecordedCommand {
+  execute: (slides: unknown[]) => void
+  jumpToSlideId?: string
+}
+
 describe('leaving a slide while a text element is focused', () => {
-  let recorded: any[]
+  let recorded: RecordedCommand[]
 
   beforeEach(async () => {
     recorded = []
     setCommandHistory({
-      execute: (command: any) => {
+      execute: (command: RecordedCommand) => {
         command.execute(slides.value)
         recorded.push(command)
       },
@@ -75,7 +80,7 @@ describe('leaving a slide while a text element is focused', () => {
 
     expect(slideIndex.value).toBe(1)
     expect(slides.value[0].elements).toEqual([])
-    expect(slides.value[1].elements.map((e: any) => e.id)).toEqual(['t2'])
+    expect(slides.value[1].elements.map((e) => e.id)).toEqual(['t2'])
     expect(recorded.map((c) => c.jumpToSlideId)).toEqual(['A'])
   })
 
@@ -104,7 +109,7 @@ describe('leaving a slide while a text element is focused', () => {
     changeEditorSlide(1)
     for (let i = 0; i < 6; i++) await nextTick()
 
-    expect(slides.value[0].elements.map((e: any) => e.id)).toEqual(['t1'])
+    expect(slides.value[0].elements.map((e) => e.id)).toEqual(['t1'])
   })
 
   it('does not pair magic-move refIds against the slide it navigated to', async () => {

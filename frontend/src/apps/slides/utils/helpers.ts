@@ -4,7 +4,7 @@ const generateUniqueId = () => {
   return Math.random().toString(36).slice(2, 11)
 }
 
-const cloneObj = (obj: any) => JSON.parse(JSON.stringify(obj))
+const cloneObj = <T>(obj: T): T => JSON.parse(JSON.stringify(obj))
 
 interface CardStyles {
   backgroundSize: string
@@ -34,16 +34,16 @@ const isCmdOrCtrl = (e: KeyboardEvent | MouseEvent) => {
 
 const normalizeRotation = (deg: number) => ((deg % 360) + 360) % 360
 
-function throttleToFrame(fn: (...args: any[]) => void) {
+function throttleToFrame<A extends unknown[]>(fn: (...args: A) => void) {
   let frame: number | null = null
-  let latest: any[] | null = null
+  let latest: A | null = null
 
   const flush = () => {
     frame = null
     if (latest) run(...latest)
   }
 
-  const run = (...args: any[]) => {
+  const run = (...args: A) => {
     if (frame) {
       latest = args
       return

@@ -3,7 +3,7 @@ import { createApp, defineComponent, h, ref, toValue, type VNode } from 'vue'
 import { createMemoryHistory, createRouter, RouterView, type HistoryState } from 'vue-router'
 
 import type { DocumentSession } from '@/apps/drive'
-import { GUEST_FRAME_KEY } from '@/platform/contracts'
+import { GUEST_FRAME_KEY, type DocumentTypeDefinition } from '@/platform/contracts'
 import { installPageMeta, mentionedByState, openingTitleState } from '@/platform/page-meta'
 import { translationPlugin } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -160,13 +160,13 @@ afterEach(() => {
 
 describe('DocumentHost', () => {
   it('selects the registered product adapter and the Drive file surface', async () => {
-    const definitions: any = [
-      {
+    const definitions: DocumentTypeDefinition[] = [
+      fromPartial<DocumentTypeDefinition>({
         contentDoctype: 'Writer Document',
         newLabel: () => 'New document',
         icon: 'writer',
         loadSurface: async () => testState.surface,
-      },
+      }),
     ]
     expect(await selectDocumentSurface(session(), definitions)).toBe(testState.surface)
     expect(await selectDocumentSurface(session('File'), definitions)).toBe(testState.preview)

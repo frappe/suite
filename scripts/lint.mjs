@@ -13,9 +13,6 @@ const files = args
   .filter((arg) => !arg.startsWith('--'))
   .map((arg) => relativeToApp(path.resolve(arg)))
 
-const oxlintBaselineRules = new Map([
-  ['typescript(no-explicit-any)', '@typescript-eslint/no-explicit-any'],
-])
 const vueBaselineRules = new Set(['vue/block-lang'])
 const jsSourcePattern = /\.(?:[cm]?[jt]sx?|vue)$/
 
@@ -70,12 +67,7 @@ function runOxlint() {
     const location = span ? `${file}:${span.line}:${span.column}` : file
     const rule = diagnostic.code ?? 'oxlint'
     const detail = `${location} ${diagnostic.message} [${rule}]`
-    const baselineRule = oxlintBaselineRules.get(rule)
-    if (baselineRule) {
-      recordBaselined(`${file}|${baselineRule}`, detail)
-    } else {
-      hardErrors.push(detail)
-    }
+    hardErrors.push(detail)
   }
 
   if (run.status !== 0 && errorCount === 0) {

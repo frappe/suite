@@ -2,9 +2,9 @@ import { io, type Socket } from 'socket.io-client'
 
 export interface SocketLike {
   connected?: boolean
-  on(event: string, handler: (...args: any[]) => void): this
-  off(event: string, handler?: (...args: any[]) => void): this
-  emit(event: string, ...args: any[]): this
+  on<Payload = unknown>(event: string, handler: (payload: Payload) => void): this
+  off<Payload = unknown>(event: string, handler?: (payload: Payload) => void): this
+  emit(event: string, ...args: unknown[]): this
   connect?(): this
   disconnect?(): this
 }

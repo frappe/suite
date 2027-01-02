@@ -17,7 +17,7 @@ import { translate as __ } from '@/platform/translation'
 interface DeletableEvent {
   event_id?: string
   master_id?: string
-  recurrence_id?: string
+  recurrence_id?: string | null
   master_start?: string
   organizer?: string
   participants?: { email: string }[]

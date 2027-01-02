@@ -12,11 +12,13 @@ const { slidesLength } = await import('./presentation')
 
 const slide = (clientId: string) => ({ clientId, elements: [] })
 
-const removeAt = (history: any, index: number) =>
+type CommandHistory = ReturnType<typeof useCommandHistory>
+
+const removeAt = (history: CommandHistory, index: number) =>
   history.execute(removeSlideCommand({ slide: slides.value[index], index, slideIndex: index }))
 
 describe('removing the slide being viewed', () => {
-  let history: any
+  let history: CommandHistory
 
   beforeEach(() => {
     slides.value = [slide('A'), slide('B'), slide('C')]

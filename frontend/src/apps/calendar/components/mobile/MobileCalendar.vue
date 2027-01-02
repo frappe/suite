@@ -80,7 +80,11 @@
 <script setup lang="ts">
 import type { Dayjs } from 'dayjs/esm'
 import { BottomSheet, Button } from 'frappe-ui'
-import { Calendar, calendarDaySpan } from 'frappe-ui/experimental'
+import {
+  Calendar,
+  calendarDaySpan,
+  type CalendarEvent as GridCalendarEvent,
+} from 'frappe-ui/experimental'
 import {
   computed,
   nextTick,
@@ -108,7 +112,7 @@ import { createSwipeGesture, dragHeading, type SwipeOffset } from '@/platform/sw
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
-  events: any[]
+  events: GridCalendarEvent[]
   selected: string
   view: MobileView
   now: Date
@@ -117,7 +121,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   selectDate: [date: string]
-  selectEvent: [event: any, date: string]
+  selectEvent: [event: GridCalendarEvent, date: string]
   selectSlot: [slot: { date: Date | string; time: string; isFullDay: boolean }]
   selectView: [view: MobileView]
 }>()

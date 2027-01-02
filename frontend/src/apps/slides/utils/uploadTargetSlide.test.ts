@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref, shallowRef } from 'vue'
 
-const currentSlide = shallowRef<any>(null)
+const currentSlide = shallowRef<{ clientId: string; elements: unknown[] } | null>(null)
 const addMediaElement = vi.fn()
 const replaceMediaElement = vi.fn()
 

@@ -16,7 +16,7 @@ vi.mock('workbox-range-requests', () => ({
   createPartialResponse: async (_request: Request, response: Response) => response,
 }))
 
-const listeners = new Map<string, (event: any) => void>()
+const listeners = new Map<string, (event: unknown) => void>()
 const pinned = new Map<string, Response>()
 const visited = new Map<string, Response>()
 const storedMedia = new Map<string, Response>()
@@ -29,8 +29,9 @@ let fetches: string[]
 const body = (label: string) =>
   new Response(label, { status: 200, headers: { 'Content-Type': 'image/png' } })
 
-vi.spyOn(self, 'addEventListener').mockImplementation((type: string, listener: any) => {
-  listeners.set(type, listener)
+vi.spyOn(self, 'addEventListener').mockImplementation((type, listener) => {
+  if (typeof listener === 'function')
+    listeners.set(type, fromPartial<(event: unknown) => void>(listener))
 })
 
 await import('./service-worker')
@@ -84,7 +85,7 @@ beforeEach(() => {
   })
 
   respond = (url) => {
-    let responded: any = null
+    let responded: Promise<Response> | null = null
     listeners.get('fetch')!({
       request: new Request(url),
       clientId: 'c1',
@@ -93,7 +94,7 @@ beforeEach(() => {
       },
       waitUntil: () => {},
     })
-    return responded
+    return responded!
   }
 })
 

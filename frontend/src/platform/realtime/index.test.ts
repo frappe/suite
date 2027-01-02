@@ -5,21 +5,22 @@ import { createRealtime, resolveSiteName, resolveSocketUrl, type SocketLike } fr
 
 class FakeSocket implements SocketLike {
   connected = false
-  handlers = new Map<string, Set<(...args: any[]) => void>>()
-  emitted: Array<[string, ...any[]]> = []
+  handlers = new Map<string, Set<(...args: unknown[]) => void>>()
+  emitted: Array<[string, ...unknown[]]> = []
 
-  on(event: string, handler: (...args: any[]) => void) {
+  on<Payload = unknown>(event: string, handler: (payload: Payload) => void) {
     const handlers = this.handlers.get(event) ?? new Set()
-    handlers.add(handler)
+    handlers.add(fromPartial<(...args: unknown[]) => void>(handler))
     this.handlers.set(event, handlers)
     return this
   }
-  off(event: string, handler?: (...args: any[]) => void) {
-    if (handler) this.handlers.get(event)?.delete(handler)
+  off<Payload = unknown>(event: string, handler?: (payload: Payload) => void) {
+    if (handler)
+      this.handlers.get(event)?.delete(fromPartial<(...args: unknown[]) => void>(handler))
     else this.handlers.delete(event)
     return this
   }
-  emit(event: string, ...args: any[]) {
+  emit(event: string, ...args: unknown[]) {
     this.emitted.push([event, ...args])
     return this
   }
@@ -27,7 +28,7 @@ class FakeSocket implements SocketLike {
     this.connected = false
     return this
   }
-  trigger(event: string, ...args: any[]) {
+  trigger(event: string, ...args: unknown[]) {
     for (const handler of this.handlers.get(event) ?? []) handler(...args)
   }
 }

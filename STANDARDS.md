@@ -401,9 +401,9 @@ frontend/src/
   template `suite/translated-text`, skipping every `vue/*` script rule oxlint
   already runs) runs inside `pnpm lint` over `.vue` files only.
 - `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
-  All correctness, `anti-slop`, and untranslated-text rules fail with zero
-  baseline. Remaining legacy debt (2 rules: `no-explicit-any` and
-  `vue/block-lang`) is tracked in `baselines/eslint.json`,
+  All oxlint rules (including correctness, `no-explicit-any`, `anti-slop`, and
+  untranslated-text checks) fail with zero baseline. Remaining legacy debt
+  (1 rule: `vue/block-lang`) is tracked in `baselines/eslint.json`,
   keyed `file|rule`. `pnpm lint:fix` clears fixable findings. The pre-commit
   hook autofixes staged files and compares only their baseline entries; CI runs
   the whole tree. **Target:** an empty `baselines/eslint.json`.
@@ -425,7 +425,7 @@ run from the app directory inside a bench. A count baseline lives under
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
 | Frontend format | `pnpm format:check` | enforced (`oxfmt`) |
-| Frontend lint & untranslated text | `pnpm lint` | `oxlint` + Vue-only ESLint; untranslated/anti-slop/correctness zero baseline; legacy debt in `baselines/eslint.json` |
+| Frontend lint & untranslated text | `pnpm lint` | `oxlint` (zero baseline, including `no-explicit-any`, `anti-slop`, and script translations) + Vue-only ESLint (`vue/block-lang` debt in `baselines/eslint.json`) |
 | Frontend types | `pnpm typecheck` | folders in `tsconfig.typecheck.json` enforced; elsewhere count baseline |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |

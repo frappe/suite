@@ -50,7 +50,7 @@ describe('translation', () => {
     const { installTranslation } = await import('./index')
     const app = {
       config: { globalProperties: fromPartial<Record<string, unknown>>({}) },
-      use(plugin: { install(target: any): void }) {
+      use(plugin: { install(target: unknown): void }) {
         plugin.install(this)
         return this
       },

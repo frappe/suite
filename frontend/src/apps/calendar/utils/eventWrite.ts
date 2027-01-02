@@ -1,5 +1,6 @@
 import type { InputOf } from '@/api'
 import type { api } from '@/apps/calendar/client/api'
+import type { DisplayParticipant } from '@/apps/calendar/types/doctypes'
 import {
   fromEventZone,
   fromWallClock,
@@ -28,8 +29,7 @@ export type FormAlert =
       relative_to?: string
     }
 
-export interface FormParticipant {
-  email: string
+export type FormParticipant = DisplayParticipant & {
   [key: string]: unknown
 }
 

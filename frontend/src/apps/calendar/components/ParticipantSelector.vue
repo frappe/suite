@@ -12,6 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
+import type { DisplayParticipant } from '@/apps/calendar/types/doctypes'
 import { isEmail, newGuest } from '@/apps/calendar/utils'
 import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
@@ -33,7 +34,7 @@ const props = withDefaults(
     account?: string
     label?: string
     placeholder?: string
-    displayParticipants?: any[]
+    displayParticipants?: DisplayParticipant[]
     excludedEmails?: string[]
     inviteeStatus?: Record<string, InviteeStatus>
     variant?: 'dropdown' | 'inline'
@@ -48,7 +49,7 @@ const props = withDefaults(
   },
 )
 
-const participants = defineModel<any[]>({ required: true })
+const participants = defineModel<DisplayParticipant[]>({ required: true })
 
 const visibleParticipants = computed(() => props.displayParticipants || participants.value)
 const normalizedExcludedEmails = computed(() =>

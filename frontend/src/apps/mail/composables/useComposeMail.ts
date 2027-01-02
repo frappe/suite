@@ -71,7 +71,9 @@ interface EditorHost {
     }
     state: {
       doc: {
-        descendants: (fn: (node: any) => void) => void
+        descendants: (
+          fn: (node: { type: { name: string }; attrs: { id?: string } }) => void,
+        ) => void
       }
       selection: { from: number; to: number }
     }

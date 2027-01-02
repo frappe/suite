@@ -18,9 +18,10 @@ import { BottomSheet } from 'frappe-ui'
 import { ref, watch } from 'vue'
 
 import EventDetail from '@/apps/calendar/components/EventDetail.vue'
+import type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 import type { MailRecipient } from '@/apps/mail'
 
-const props = defineProps<{ calendarEvent: any | null }>()
+const props = defineProps<{ calendarEvent: CalendarEventItem | null }>()
 
 const shown = ref(props.calendarEvent)
 

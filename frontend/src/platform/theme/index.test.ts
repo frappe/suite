@@ -55,7 +55,12 @@ describe('theme', () => {
   })
 
   it('reads and writes the Frappe User desk_theme preference', async () => {
-    const request = vi.fn<(operation: any, input: any) => Promise<any>>(async (operation) =>
+    const request = vi.fn<
+      (
+        operation: { id: string },
+        input: Record<string, unknown>,
+      ) => Promise<{ desk_theme?: string | null } | undefined>
+    >(async (operation) =>
       operation.id === 'frappe.user.get_theme' ? { desk_theme: 'Automatic' } : undefined,
     )
     const session = fromPartial<Session>({
@@ -63,7 +68,7 @@ describe('theme', () => {
     })
     const theme = createTheme({
       preferences: {
-        read: () => request({ id: 'frappe.user.get_theme' }, {}),
+        read: async () => (await request({ id: 'frappe.user.get_theme' }, {})) ?? {},
         save: (theme) => request({ id: 'frappe.user.switch_theme' }, { theme }),
       },
       session,

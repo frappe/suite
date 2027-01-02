@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 
 vi.mock('@/apps/slides/stores/presentation', () => ({ slidesLength: ref(0) }))
 vi.mock('@/apps/slides/utils/helpers', () => ({
-  cloneObj: (obj: any) => JSON.parse(JSON.stringify(obj)),
+  cloneObj: <T>(obj: T): T => JSON.parse(JSON.stringify(obj)),
 }))
 
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
@@ -19,11 +19,19 @@ const historyMeta = {
 
 const slideId = 'c1'
 
-let slides: any
+interface TestElement {
+  id: string
+  left?: number
+  zIndex?: number
+  locked?: boolean
+  [key: string]: unknown
+}
+
+let slides: Ref<{ clientId: string; elements: TestElement[] }[]>
 let history: ReturnType<typeof useCommandHistory>
 
 const elements = () => slides.value[0].elements
-const element = (id: string) => elements().find((el: any) => el.id === id)
+const element = (id: string) => elements().find((el) => el.id === id)!
 
 const editLeft = (elementIds: string[], newValue: number) =>
   editElementCommand({ slideId, elementIds, property: 'left', oldValue: 0, newValue })

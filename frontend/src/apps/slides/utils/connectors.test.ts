@@ -127,7 +127,7 @@ describe('routeConnector', () => {
     rotation: 0,
     shapeType: 'rectangle',
   })
-  const line = (connector: any) => ({
+  const line = (connector: Record<string, unknown>) => ({
     left: 0,
     top: 0,
     width: 100,

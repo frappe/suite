@@ -37,8 +37,16 @@ const documentNode = (name: string) => ({
 })
 const code = (index: number) => `S${String(index).padStart(21, '0')}`
 
-function transport(handler: (id: string, input: any) => any): Transport {
-  return { request: (operation, input) => Promise.resolve(handler(operation.id, input)) }
+interface SessionRequestInput {
+  node: string
+  client_id?: string
+  [key: string]: unknown
+}
+
+function transport(handler: (id: string, input: SessionRequestInput) => unknown): Transport {
+  return {
+    request: (operation, input) => Promise.resolve(fromAny(handler(operation.id, fromAny(input)))),
+  }
 }
 
 beforeEach(() => localStorage.clear())

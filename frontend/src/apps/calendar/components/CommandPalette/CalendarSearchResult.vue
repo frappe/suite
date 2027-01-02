@@ -25,15 +25,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import type { CalendarEvent } from '@/apps/calendar/client/generated'
 import DateChip from '@/apps/calendar/components/DateChip.vue'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { eventStartLocal, formatEventWhen, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import HighlightedText from '@/components/HighlightedText.vue'
 
-import type { CalendarSearchResult } from './types'
-
 const props = defineProps<{
-  result: CalendarSearchResult
+  result: Pick<
+    CalendarEvent,
+    | 'title'
+    | 'start'
+    | 'duration'
+    | 'time_zone'
+    | 'show_without_time'
+    | 'organizer'
+    | 'calendars'
+    | 'recurrence_rule'
+  >
   calendarOptions?: { value: string; color?: string }[]
   roomy?: boolean
   term?: string

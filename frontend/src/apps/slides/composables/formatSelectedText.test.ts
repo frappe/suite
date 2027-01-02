@@ -7,8 +7,22 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { DOMParser } = await import('@tiptap/pm/model')
 const { Editor: HeadlessEditor } = await import('@tiptap/core')
+interface TestElement extends Record<string, unknown> {
+  id: string
+  content?: string
+  type?: string
+  left?: number
+  width?: number
+  height?: number
+}
+
+interface TestSlide extends Record<string, unknown> {
+  clientId: string
+  elements: TestElement[]
+}
+
 const { slides: storeSlides, slideIndex } = await import('@/apps/slides/stores/slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<Ref<TestSlide[]>, unknown>(storeSlides)
 const { activeElementIds, focusElementId } = await import('@/apps/slides/stores/element')
 const historyMeta = await import('@/apps/slides/stores/historyMeta')
 const { setCommandHistory } = historyMeta
@@ -33,7 +47,7 @@ const measuredWidth = function (this: HTMLElement) {
   return fromPartial<DOMRect>({ width: fontSize * (this.textContent?.length ?? 0), height: 0 })
 }
 
-const element = (id: string) => slides.value[0].elements.find((el: any) => el.id === id)
+const element = (id: string) => slides.value[0].elements.find((el) => el.id === id)!
 
 const line = (text: string, align = '') =>
   `<p style="${align && `text-align: ${align}; `}line-height: 1.5;">${text}</p>`
@@ -44,7 +58,7 @@ const sized = (px: number, text: string, align = '') =>
 const table = (cell: string) =>
   `<table><tbody><tr><td><p>${cell}</p></td><td><p>${cell}</p></td></tr></tbody></table>`
 
-const select = (...elements: Record<string, any>[]) => {
+const select = (...elements: TestElement[]) => {
   const withDefaults = elements.map((el) => ({ type: 'text', left: 0, ...el }))
   slides.value = [{ clientId: 'c1', elements: withDefaults }]
   slideIndex.value = 0
@@ -127,7 +141,7 @@ describe('a style written to every selected box', () => {
     formatSelectedText('color', 'rgb(1, 2, 3)')
 
     expect(element('a').content).toContain('color: rgb(1, 2, 3)')
-    expect(element('t').content.match(/color: rgb\(1, 2, 3\)/g)).toHaveLength(2)
+    expect(element('t').content?.match(/color: rgb\(1, 2, 3\)/g)).toHaveLength(2)
     expect(element('t').width).toBe(300)
   })
 
@@ -329,9 +343,9 @@ describe('content the live editor leans on plugins for', () => {
     nextFrame()
     formatSelectedText('fontSize', 50)
 
-    const lines = element('a').content.match(/<p[^>]*>.*?<\/p>/g)
+    const lines = element('a').content?.match(/<p[^>]*>.*?<\/p>/g)
     expect(lines).toHaveLength(3)
-    expect(lines[1]).toContain('font-size: 50px')
+    expect(lines?.[1]).toContain('font-size: 50px')
   })
 
   it('gives a font family to cells holding only the placeholder', () => {
@@ -339,7 +353,7 @@ describe('content the live editor leans on plugins for', () => {
 
     formatSelectedText('fontFamily', 'Lora')
 
-    expect(element('t').content.match(/font-family: Lora/g)).toHaveLength(2)
+    expect(element('t').content?.match(/font-family: Lora/g)).toHaveLength(2)
   })
 
   it('wraps two boxes into a list and lifts them back', () => {

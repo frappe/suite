@@ -10,7 +10,10 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { activeElementIds, flushPendingBlur } = await import('./element')
 const { slides: storeSlides, slideIndex } = await import('./slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<
+  Ref<(Record<string, unknown> & { elements: { id: string; [key: string]: unknown }[] })[]>,
+  unknown
+>(storeSlides)
 const { slidesLength } = await import('./presentation')
 const { setCommandHistory } = await import('./historyMeta')
 const { setLiveSeat } = await import('./liveDeck')

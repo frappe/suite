@@ -74,7 +74,9 @@ describe('feedback', () => {
     mocks.prompt.mockImplementationOnce((options) =>
       options.onConfirm({ values: { password: 'open' } }),
     )
-    let registered: ((error: any, retry: () => Promise<unknown>) => Promise<unknown>) | undefined
+    let registered:
+      | ((error: Record<string, unknown>, retry: () => Promise<unknown>) => Promise<unknown>)
+      | undefined
     const cleanup = vi.fn()
     const state = {
       onChallenge: vi.fn((_type, handler) => {
@@ -85,7 +87,7 @@ describe('feedback', () => {
     const resolve = vi.fn()
     const remove = hostChallenge(state, 'DriveLocked', {
       title: 'Unlock link',
-      message: (error) => `Unlock ${error.link}`,
+      message: (error) => `Unlock ${String(error.link)}`,
       fields: [{ name: 'password', type: 'text' }],
       resolve,
     })
@@ -104,7 +106,9 @@ describe('feedback', () => {
 
   it('does not retry a challenge when the prompt is cancelled', async () => {
     mocks.prompt.mockImplementationOnce((options) => options.onCancel())
-    let registered: ((error: any, retry: () => Promise<unknown>) => Promise<unknown>) | undefined
+    let registered:
+      | ((error: Record<string, unknown>, retry: () => Promise<unknown>) => Promise<unknown>)
+      | undefined
     const state = {
       onChallenge: vi.fn((_type, handler) => {
         registered = handler

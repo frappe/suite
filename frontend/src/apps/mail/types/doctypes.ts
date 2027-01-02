@@ -45,9 +45,9 @@ export interface Identity extends DocType {
   email: string
   bcc: EmailAddress[]
   reply_to: EmailAddress[]
-  html_signature?: any
+  html_signature?: string
   text_signature?: string
-  account: any
+  account: string
   user?: string
 }
 
@@ -64,7 +64,7 @@ export interface VacationResponse extends DocType {
   subject?: string
   text_body?: string
   html_body?: string
-  account: any
+  account: string
   user?: string
 }
 
@@ -75,7 +75,7 @@ export interface SieveScript extends DocType {
   active: 0 | 1
   content: string
   read_only: 0 | 1
-  account: any
+  account: string
   user?: string
 }
 
@@ -85,5 +85,5 @@ export interface UserAccount extends DocType {
   is_personal: 0 | 1
   is_read_only: 0 | 1
   id: string
-  capabilities?: any
+  capabilities?: Record<string, unknown>
 }

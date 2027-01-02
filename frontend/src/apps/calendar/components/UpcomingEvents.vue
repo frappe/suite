@@ -38,7 +38,8 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends UpcomingEventItem">
+import type { UpcomingEventItem } from '@/apps/calendar/types/doctypes'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 
@@ -48,18 +49,17 @@ const {
   events,
   isCollapsed,
   isOpen = () => false,
-  eventColor = (event: any) =>
-    event.calendars?.find((c: any) => c.color)?.color || DEFAULT_EVENT_COLOR,
+  eventColor = (event: T) => event.calendars?.find((c) => c.color)?.color || DEFAULT_EVENT_COLOR,
 } = defineProps<{
-  events: any[]
+  events: T[]
   isCollapsed: boolean
-  isOpen?: (event: any) => boolean
-  eventColor?: (event: any) => string
+  isOpen?: (event: T) => boolean
+  eventColor?: (event: T) => string
 }>()
 
-const emit = defineEmits<{ select: [event: any, e: MouseEvent] }>()
+const emit = defineEmits<{ select: [event: T, e: MouseEvent] }>()
 
-const formatEventTime = (event: any) => {
+const formatEventTime = (event: T) => {
   if (isAllDayEvent(event)) return __('All day')
 
   const start = dayjs(event.start)

@@ -96,6 +96,7 @@ import { computed, h, ref, useTemplateRef, watch } from 'vue'
 import CalendarColorDot from '@/apps/calendar/components/CalendarColorDot.vue'
 import CalendarSearchResult from '@/apps/calendar/components/CommandPalette/CalendarSearchResult.vue'
 import type { CalendarSearchFilter } from '@/apps/calendar/composables/useCalendarSearchFilters'
+import type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { sameEvent, type EventIdentity } from '@/apps/calendar/utils/eventIdentity'
 import { SearchPersonSheet } from '@/apps/mail'
@@ -109,7 +110,7 @@ import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
   query: string
-  rows: any[]
+  rows: CalendarEventItem[]
   searching: boolean
   asked: boolean
   filter: CalendarSearchFilter
@@ -121,7 +122,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:query': [string]
   setFilter: [Partial<CalendarSearchFilter>]
-  select: [any]
+  select: [CalendarEventItem]
 }>()
 const setFilter = (patch: Partial<CalendarSearchFilter>) => emit('setFilter', patch)
 
@@ -267,7 +268,7 @@ const select = (row: (typeof props.rows)[number]) => {
   emit('select', row)
 }
 
-const isOpen = (row: any) => sameEvent(props.openEvent, row)
+const isOpen = (row: EventIdentity) => sameEvent(props.openEvent, row)
 
 const emptyMessage = computed(() => {
   if (!props.asked || props.rows.length) return ''

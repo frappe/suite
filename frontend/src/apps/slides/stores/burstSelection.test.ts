@@ -84,7 +84,7 @@ describe('a held-key run of undos', () => {
 
     for (let i = 0; i < 5; i++) await nextTick()
 
-    expect(slides.value[0].elements.map((e: any) => e.id)).toEqual(['1'])
+    expect(slides.value[0].elements.map((e) => e.id)).toEqual(['1'])
     expect(activeElementIds.value).toEqual([])
   })
 

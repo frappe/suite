@@ -1,21 +1,24 @@
 import { effectScope, ref, watch } from 'vue'
 
 import { userStore as calendarUserStore } from '@/apps/calendar/stores/user'
+import type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { userStore } from '@/apps/mail/stores/user'
 
-const selectedEvent = ref<any>(null)
+type UpcomingEvent = CalendarEventItem & { date?: string }
+
+const selectedEvent = ref<UpcomingEvent | null>(null)
 let started = false
 
 export type CardAnchor = { element: Element; side: 'right' | 'bottom' }
 const cardAnchor = ref<CardAnchor | null>(null)
 
-const withInstanceDate = (event: any) => ({
+const withInstanceDate = (event: UpcomingEvent): UpcomingEvent => ({
   ...event,
   date: dayjs(event.start).format('YYYY-MM-DD'),
 })
 
-const openEvent = (event: any, { anchor }: { anchor?: CardAnchor } = {}) => {
+const openEvent = (event: UpcomingEvent, { anchor }: { anchor?: CardAnchor } = {}) => {
   if (anchor) cardAnchor.value = anchor
   selectedEvent.value = withInstanceDate(event)
 }
