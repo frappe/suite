@@ -5,7 +5,7 @@ export function useSheetTabs({
   run,
   currentSheet,
   formats,
-  extras = [],
+  extras = /** @type {object[]} */ ([]),
   getGrid,
   activeCell,
   showInput,

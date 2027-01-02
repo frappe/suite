@@ -26,7 +26,7 @@ import { openNewSync } from '../../sync/editor/start'
 import { showFailure } from './feedback'
 
 export interface CollabRoomOptions {
-  session: CollabSession
+  session: CollabSession | null
   getStores: () => GlueStores
   getSelection: () => Selection | null
   onRemote: (change: RemoteChange) => void
@@ -95,6 +95,7 @@ export function useCollabRoom({
   }
 
   async function openNow(): Promise<OpenedSync['state']> {
+    if (!session) return 'disabled'
     const newSheetOrder = dateOrderIn(userTimeZone(suiteSession))
     waits = 0
     const opened = await open({

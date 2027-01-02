@@ -99,7 +99,7 @@ interface Reply {
   author?: string
   name?: string
   text: string
-  ts?: number
+  ts?: number | null
 }
 
 const props = defineProps<{
@@ -125,7 +125,7 @@ const anchorStyle = computed(() => ({
   height: `${props.cell.height}px`,
 }))
 
-function time(ts: number | undefined) {
+function time(ts: number | null | undefined) {
   if (!ts) return ''
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
   if (s < 60) return __('just now')

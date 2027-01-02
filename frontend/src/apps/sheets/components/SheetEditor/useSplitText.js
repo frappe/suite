@@ -43,7 +43,7 @@ export function useSplitText({
 }) {
   const splitText = reactive({
     open: false,
-    anchor: null,
+    anchor: /** @type {{ x: number, y: number } | null} */ (null),
     range: null,
     choice: 'auto',
     original: null,

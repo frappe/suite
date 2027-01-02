@@ -40,8 +40,8 @@ export function useSortFilter({
   const filterPanel = reactive({
     open: false,
     col: 0,
-    allValues: [],
-    spec: null,
+    allValues: /** @type {string[]} */ ([]),
+    spec: /** @type {import('../../engine/sortFilter').FilterSpec | null} */ (null),
     seq: 0,
   })
 
@@ -338,6 +338,10 @@ export function useSortFilter({
     return (rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1)
   }
 
+  /**
+   * @param {'asc' | 'desc'} dir
+   * @param {number | null} [col]
+   */
   async function sortRange(dir, col = null) {
     const target = await _sortTarget(col)
     if (!target) return
@@ -347,6 +351,7 @@ export function useSortFilter({
     await applySort({ rect: target.rect, col: target.col, dir, ...rows })
   }
 
+  /** @param {number | null} [col] */
   async function openSortDialog(col = null) {
     const target = await _sortTarget(col)
     if (!target) return

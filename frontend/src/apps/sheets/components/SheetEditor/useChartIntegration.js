@@ -15,13 +15,13 @@ import { placeBeside } from '../../utils/place-floating.js'
  *
  * @param {{
  *   chart:          object,                       // createChartEngine()
- *   readRange:      (sheetName: string, rect: object)
+ *   readRange:      (sheetName: string, rect: import('../../engine/types').Rect)
  *                     => Promise<{ displays: string[][], numFmts?: string[][] }>,
  *   currentSheet:   import('vue').Ref<string>,
  *   contextMenu:    { open: boolean },
  *   history:        { push: () => void },
- *   isDirty:        import('vue').Ref<boolean>,
- *   getGrid:        () => object,
+ *   isDirty:        { value: boolean },
+ *   getGrid:        () => object | null,
  *   usedCellIds?:   () => string[],              // the open sheet's non-empty cells
  * }} opts
  */
@@ -38,6 +38,7 @@ export function useChartIntegration({
   const chartDialogOpen = ref(false)
   const chartInitialRange = ref('')
   const chartEditId = ref('')
+  /** @type {import('vue').Ref<import('../../engine/charts').ChartConfig | null>} */
   const chartEditConfig = ref(null)
   const chartVersion = ref(0)
   const chartDataVersion = ref(0)

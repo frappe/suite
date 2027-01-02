@@ -26,6 +26,7 @@ declare global {
     drive_roots?: unknown
     push_relay_server_url?: string
     translatedMessages?: Record<string, string>
+    frappe?: { boot?: { ai_assist_enabled?: boolean; ai_assist_can_configure?: boolean } }
     __?: (message: string, replace?: Array<string | number>) => string
   }
 

@@ -26,8 +26,11 @@ export function usePersistence({
   requestContext,
   isDayFirst,
 }) {
+  /** @type {import('vue').Ref<{ kind: string, message: string } | null>} */
   const loadError = ref(null)
+  /** @type {import('vue').Ref<string | null>} */
   const legacyCurrent = ref(null)
+  /** @type {import('vue').Ref<string | null>} */
   const importedFrom = ref(null)
   const sideStores = [
     merge,
@@ -135,6 +138,7 @@ export function usePersistence({
     return Object.fromEntries(Object.entries(view).map(([k, v]) => [renamed[k] ?? k, v]))
   }
 
+  /** @param {{ sheet: string, cell: string, value: string } | null} [draft] */
   async function workbookJson(draft = null) {
     const bytes = await engine.toBytes()
     const snapshot = {

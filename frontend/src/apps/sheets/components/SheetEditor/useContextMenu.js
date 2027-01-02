@@ -16,7 +16,7 @@ export function focusReturner(back, refocusGrid) {
 }
 
 /**
- * @param {{ getGrid: () => object, getViewport?: () => { width: number, height: number },
+ * @param {{ getGrid: () => object | null, getViewport?: () => { width: number, height: number },
  *   refocusGrid?: () => void }} opts
  */
 export function useContextMenu({
@@ -30,7 +30,7 @@ export function useContextMenu({
     y: 0,
     targetRow: 0,
     targetCol: 0,
-    mode: 'cell',
+    mode: /** @type {'cell' | 'colHeader' | 'rowHeader'} */ ('cell'),
   })
 
   const tabMenu = reactive({ open: false, x: 0, bottom: 0, name: '' })

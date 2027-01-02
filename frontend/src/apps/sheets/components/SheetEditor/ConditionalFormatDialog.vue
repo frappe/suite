@@ -221,33 +221,12 @@ import { Button, Dialog, FormControl, FormLabel } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, reactive } from 'vue'
 
+import type { CfRule, CondFormatEngine as Engine } from '../../engine/cond-format'
+import type { Rect } from '../../engine/types'
 import { colLabel } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
 
-interface CfRange {
-  r0: number
-  c0: number
-  r1: number
-  c1: number
-}
-
-interface CfRule {
-  id: number
-  range: CfRange
-  kind?: string
-  condition?: { type?: string; value?: string; value2?: string }
-  format?: { color?: string; backgroundColor?: string }
-  scale?: { variant?: string; minColor?: string; midColor?: string; maxColor?: string }
-  bar?: { color?: string }
-  icons?: { set?: string }
-}
-
-interface CondFormatEngine {
-  getRules(sheet: string): CfRule[]
-  addRule(rule: Omit<CfRule, 'id'>, sheet: string): unknown
-  updateRule(id: number, rule: Omit<CfRule, 'id'>, sheet: string): unknown
-  removeRule(id: number, sheet: string): unknown
-}
+type CondFormatEngine = Pick<Engine, 'getRules' | 'addRule' | 'updateRule' | 'removeRule'>
 
 const props = withDefaults(
   defineProps<{
@@ -380,7 +359,7 @@ function _coerceHex(v: unknown): string {
   if (typeof v !== 'string') return ''
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''
 }
-function openRule(existingId: number | null, selection: CfRange | null = cfDialog.range) {
+function openRule(existingId: number | null, selection: Rect | null = cfDialog.range) {
   const sel = selection || {
     r0: 0,
     c0: 0,
@@ -433,7 +412,7 @@ function openRule(existingId: number | null, selection: CfRange | null = cfDialo
 }
 defineExpose({ open: openRule })
 
-function _buildCfRule() {
+function _buildCfRule(): Omit<CfRule, 'id'> {
   const range = {
     ...cfDialog.range,
   }

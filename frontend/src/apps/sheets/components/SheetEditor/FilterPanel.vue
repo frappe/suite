@@ -110,7 +110,7 @@ import { translate as __ } from '@/platform/translation'
 import { colLabel } from '../../utils/cells.js'
 import FloatingPanel from './FloatingPanel.vue'
 
-type FilterSpec = { operator: string; value?: string; values?: string[] }
+type FilterSpec = { operator: string; value?: unknown; values?: string[] }
 
 const props = defineProps<{
   col: number
@@ -150,7 +150,7 @@ if (existing?.operator === 'inSet') {
 } else if (existing) {
   panel.mode = 'condition'
   panel.operator = existing.operator || 'contains'
-  panel.value = existing.value || ''
+  panel.value = String(existing.value || '')
   panel.valueSet = new Set(props.allValues)
 } else {
   panel.valueSet = new Set(props.allValues)

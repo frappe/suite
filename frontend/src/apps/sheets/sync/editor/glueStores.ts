@@ -8,6 +8,7 @@ import type { PivotEngine } from '../../engine/pivot'
 import type { ProtectionSnapshot } from '../../engine/protection'
 import type { SheetValues } from '../../engine/sheet-values'
 import type { SlicersSnapshot } from '../../engine/slicers'
+import type { SortFilterSnapshot } from '../../engine/sortFilter'
 import type { ValidationSnapshot } from '../../engine/validation'
 
 export interface Store<S> {
@@ -21,7 +22,7 @@ export interface GlueStores {
   validation?: Store<ValidationSnapshot>
   merge?: Store<MergeSnapshot>
   protection?: Store<ProtectionSnapshot>
-  sortFilter?: Store<Record<string, unknown>>
+  sortFilter?: Store<SortFilterSnapshot>
   view?: Store<Record<string, unknown>>
   hiddenGridlines?: Store<SheetValues<boolean>>
   tabColors?: Store<SheetValues<string>>

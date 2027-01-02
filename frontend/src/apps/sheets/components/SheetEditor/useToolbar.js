@@ -18,6 +18,7 @@ export function useToolbar({
   clearEngineFormats,
   markNumberFormat,
 }) {
+  /** @type {import('vue').Ref<import('../../canvas/types').CellFormat & { numberFormat?: string }>} */
   const activeFormat = ref({})
   const menuMarks = ref(NO_MARKS)
 
