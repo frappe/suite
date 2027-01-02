@@ -38,7 +38,7 @@
     "check:import-boundaries": "node scripts/check-import-boundaries.mjs",
     "check:bundle-budget": "node scripts/check-bundle-budget.mjs",
     "typecheck": "pnpm typecheck:sheets && node scripts/typecheck.mjs",
-    "typecheck:sheets": "tsc --noEmit -p tsconfig.sheets.json",
+    "typecheck:sheets": "node node_modules/@typescript/native/bin/tsc --noEmit -p tsconfig.sheets.json",
     "copy-noise-assets": "node scripts/copy-noise-suppression-assets.mjs",
     "test:e2e": "yarn --cwd e2e test",
     "test:e2e:drive-backed-apps": "yarn --cwd e2e test:drive-backed-apps",
@@ -155,8 +155,10 @@
     "@types/file-saver": "^2.0.7",
     "@types/node": "^26.6.2",
     "@types/turndown": "^5.0.6",
+    "@typescript/native": "npm:typescript@7.1.2",
     "@vitejs/plugin-vue": "^6.0.6",
     "@vitest/coverage-v8": "5.1.2",
+    "@vue/content-mapper": "4.0.0-alpha.22",
     "@vue/eslint-config-typescript": "^14.9.0",
     "autoprefixer": "^10.4.20",
     "entities": "8.0.0",
@@ -177,7 +179,6 @@
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^1.0.1",
     "vitest": "5.1.2",
-    "vue-tsc": "^3.3.11",
     "workbox-range-requests": "7.4.1"
   }
 }

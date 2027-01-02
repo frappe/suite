@@ -236,10 +236,6 @@ export class CameraFramingTracker {
   }
 }
 
-declare global {
-  var FaceDetection: typeof import('@mediapipe/face_detection').FaceDetection | undefined
-}
-
 async function createFaceDetector(): Promise<FaceDetectorLike> {
   // SAFETY: The pinned MediaPipe UMD bundle exposes the declared constructor through either its named export or Vite's CommonJS default-export interop.
   const faceDetectionModule: typeof import('@mediapipe/face_detection') & {

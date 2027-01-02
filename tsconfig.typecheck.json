@@ -21,6 +21,13 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
+  "contentMappers": [
+    {
+      "package": "./tools/vue-mapper",
+      "extensions": [".vue"],
+      "options": { "languageFeatures": false }
+    }
+  ],
   "include": [
     "frontend/src/env.d.ts",
     "frontend/src/build-modules.d.ts",
@@ -75,6 +82,7 @@
     "frontend/src/apps/mail/stores/**/*.vue",
     "frontend/src/apps/mail/types/**/*.ts",
     "frontend/src/apps/mail/types/**/*.vue",
+    "frontend/src/apps/meet/globals.d.ts",
     "frontend/src/apps/meet/data/**/*.ts",
     "frontend/src/apps/meet/data/**/*.vue",
     "frontend/src/apps/meet/utils/diagnostics/**/*.ts",

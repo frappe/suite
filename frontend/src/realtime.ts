@@ -2,13 +2,6 @@ import { io, type Socket } from 'socket.io-client'
 
 import { resolveSiteName } from '@/platform/realtime'
 
-declare global {
-  interface Window {
-    site_name?: string
-    socketio_port?: string
-  }
-}
-
 const socketUrl = () => {
   const host = window.location.hostname
   const siteName = resolveSiteName(window)

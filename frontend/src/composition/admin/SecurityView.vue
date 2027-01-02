@@ -45,9 +45,15 @@
             :description="__('Who must sign in with a passkey or authenticator app.')"
           >
             <TabButtons
-              v-model="selectedPolicy"
+              :model-value="selectedPolicy"
               :options="policyOptions"
               :aria-label="__('Requirement')"
+              @update:model-value="
+                (value) => {
+                  if (value === 'Optional' || value === 'Admins only' || value === 'Everyone')
+                    selectedPolicy = value
+                }
+              "
             />
           </SettingsRow>
 
@@ -57,10 +63,15 @@
             :description="__('Time to set up a method before sign-in is blocked.')"
           >
             <Select
-              v-model="selectedGraceDays"
+              :model-value="selectedGraceDays"
               class="w-36"
               :options="graceOptions"
               :aria-label="__('Grace period')"
+              @update:model-value="
+                (value) => {
+                  if (typeof value === 'string') selectedGraceDays = value
+                }
+              "
             />
           </SettingsRow>
         </div>

@@ -11,7 +11,7 @@ interface LogEntry {
   message: string
 }
 
-interface DiagnosticsStore {
+export interface DiagnosticsStore {
   entries: LogEntry[]
   maxEntries: number
   installed: boolean
@@ -28,12 +28,6 @@ interface ConsoleLogSummary {
 
 interface InstallConsoleBufferOptions {
   maxEntries?: number
-}
-
-declare global {
-  interface Window {
-    [DIAGNOSTICS_KEY]: DiagnosticsStore
-  }
 }
 
 function ensureStore(maxEntries: number = DEFAULT_MAX_ENTRIES): DiagnosticsStore {

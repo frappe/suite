@@ -23,6 +23,8 @@ declare global {
     disable_slides_service_worker?: boolean
     max_file_size?: number
     first_day_of_the_week?: string
+    drive_roots?: unknown
+    push_relay_server_url?: string
     translatedMessages?: Record<string, string>
     __?: (message: string, replace?: Array<string | number>) => string
   }
