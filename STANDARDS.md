@@ -265,9 +265,11 @@ frontend/src/
   `readonly` arrays. Validators are `asserts value is T`.
 - Server shapes come from `client/generated.ts` and `client/types.ts`; a
   component types its props with them, not with a copy.
-- **Target:** every file under strict typecheck with zero baseline.
-  `pnpm typecheck` enforces zero errors across all files checked by
-  `tsconfig.typecheck.json`, `tsconfig.sheets.json`, and `e2e/tsconfig.json`.
+- **Target:** every file under strict typecheck with zero errors.
+  `pnpm typecheck` fails on any error in `tsconfig.typecheck.json`,
+  `tsconfig.sheets.json`, or `e2e/tsconfig.json`. `tsconfig.typecheck.json`
+  covers every `frontend/src/**/*.vue` file, the listed `.ts` folders, and
+  whatever they import; add a `.ts` folder there when it is clean.
 
 ### Vue components
 
@@ -400,7 +402,7 @@ frontend/src/
 - `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
   All oxlint rules (including correctness, `no-explicit-any`, `anti-slop`, and
   untranslated-text checks) and Vue ESLint rules (including `vue/block-lang`
-  and template translations) fail with zero baseline. `pnpm lint:fix` clears
+  and template translations) fail with zero errors. `pnpm lint:fix` clears
   fixable findings. The pre-commit hook autofixes staged files; CI runs the
   whole tree.
 
@@ -419,8 +421,8 @@ run from the app directory inside a bench.
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
 | Frontend format | `pnpm format:check` | enforced (`oxfmt`) |
-| Frontend lint & untranslated text | `pnpm lint` | enforced, zero baseline (`oxlint` + Vue-only ESLint) |
-| Frontend types | `pnpm typecheck` | enforced, zero baseline (`tsconfig.typecheck.json`, `tsconfig.sheets.json`, `e2e/tsconfig.json`) |
+| Frontend lint & untranslated text | `pnpm lint` | enforced, zero errors (`oxlint` + Vue-only ESLint) |
+| Frontend types | `pnpm typecheck` | enforced, zero errors (`tsconfig.typecheck.json`: all `.vue` + listed `.ts` folders; `tsconfig.sheets.json`; `e2e/tsconfig.json`) |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |
 | Frontend tests | `pnpm test`, `pnpm test:unified` | enforced |

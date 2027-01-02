@@ -48,9 +48,10 @@ if (run.status !== 0 && !errors.some((error) => diagnostic.test(error[0]))) {
 }
 
 const fileOf = (error) => error[0].match(diagnostic)?.[1]?.replaceAll('\\', '/')
+const blocksChecking = /: error (?:TS1\d{3}|vue\d+):/
 const projectErrors = errors.filter((error) => {
   const file = fileOf(error)
-  return !file || !file.startsWith('node_modules/')
+  return !file?.startsWith('node_modules/') || blocksChecking.test(error[0])
 })
 
 if (projectErrors.length) {
