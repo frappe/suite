@@ -1,6 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["frappe-ui/**", "flock/**"],
   "ignoreIssues": {
     "e2e/meet/network/run.mjs": ["unlisted"]
   },
@@ -10,11 +9,9 @@
       "entry": [
         "realtime/handlers.js",
         "suite/public/js/ff_integration.bundle.js",
-        "suite/public/js/file.js",
         "frontend/src/apps/mail/sw.ts",
+        "frontend/src/apps/content/client/generated.ts",
         "frontend/src/apps/*/collab/{checker,converter}-entry.ts",
-        "frontend/src/apps/sheets/engine/difftest/compare-engines.js",
-        "frontend/src/apps/sheets/engine/difftest/run.js",
         "scripts/generate-brand-assets.mjs",
         "tools/vue-mapper/start.js"
       ],
@@ -26,13 +23,8 @@
         "tools/vue-mapper/*.js",
         "*.{js,mjs,cjs,ts}"
       ],
-      "ignoreDependencies": [
-        "@typescript/native",
-        "@workadventure/noise-suppression",
-        "@noble/hashes",
-        "hyperformula"
-      ],
-      "ignoreUnresolved": ["~icons/lucide/*", "unplugin-icons/types/vue"],
+      "ignoreBinaries": ["python3"],
+      "ignoreUnresolved": ["~icons/lucide/*"],
       "github-actions": false
     },
     "e2e": {

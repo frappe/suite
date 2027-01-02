@@ -1,5 +1,4 @@
 export {
-  default,
   installTranslation,
   loadTranslations,
   ready,

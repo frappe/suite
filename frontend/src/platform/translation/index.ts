@@ -48,5 +48,3 @@ export function installTranslation(app: App): Promise<void> {
   app.use(translationPlugin)
   return ready
 }
-
-export default translationPlugin

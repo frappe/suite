@@ -77,6 +77,26 @@ repos:
         pass_filenames: false
         files: ^(tools/oxlint/.*|\.oxlintrc\.json|scripts/translation-rule\.mjs|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$
 
+      - id: knip-root
+        name: Knip (root)
+        entry: pnpm knip:root --exclude exports,types --treat-config-hints-as-errors
+        language: system
+        pass_filenames: false
+        files: |
+          (?x)^(
+              frontend/.*|
+              scripts/.*|
+              realtime/.*|
+              tools/vue-mapper/.*|
+              suite/public/js/.*|
+              \.github/scripts/.*|
+              [^/]+\.(js|mjs|cjs|ts)|
+              knip\.json|
+              package\.json|
+              pnpm-lock\.yaml|
+              pnpm-workspace\.yaml
+          )$
+
       - id: knip-e2e
         name: Knip (E2E)
         entry: pnpm knip:e2e
@@ -87,7 +107,8 @@ repos:
               e2e/.*|
               knip\.json|
               package\.json|
-              pnpm-lock\.yaml
+              pnpm-lock\.yaml|
+              pnpm-workspace\.yaml
           )$
 
       - id: comment-policy

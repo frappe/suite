@@ -118,10 +118,12 @@ jobs:
       - name: Reject ordinary code comments
         run: pnpm check:comments
 
-      # Existing findings make this evidence-only until the baseline is clean.
-      - name: Report frontend dead code and unused exports
+      - name: Check root dead code
+        run: pnpm knip:root --exclude exports,types --treat-config-hints-as-errors
+
+      - name: Report unused exports and types
         continue-on-error: true
-        run: pnpm knip:root
+        run: pnpm knip:root --include exports,types
 
       - name: Check E2E dead code
         run: pnpm knip:e2e
