@@ -93,7 +93,7 @@ const copyToClipboard = async (text) => {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(text)
   } else {
-    let input = document.createElement('textarea')
+    const input = document.createElement('textarea')
     document.body.appendChild(input)
     input.value = text
     input.select()

@@ -25,10 +25,13 @@ export interface StoredVersion {
 }
 
 export type VersionBody =
-  { lineage: string; state: Uint8Array } | { html: string; legacy?: LegacyBody }
+  | { lineage: string; state: Uint8Array }
+  | { html: string; legacy?: LegacyBody }
 
 export type ConvertedVersion =
-  { body: VersionBody } | { refused: string | null } | { isPending: true }
+  | { body: VersionBody }
+  | { refused: string | null }
+  | { isPending: true }
 
 export async function readVersion(bytes: Uint8Array): Promise<StoredVersion> {
   const body = await readVersionBody(bytes)

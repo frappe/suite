@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import '@/platform/collab/peers.css'
-
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue'
 
 import { colourStyle } from '@/platform/collab/colours'

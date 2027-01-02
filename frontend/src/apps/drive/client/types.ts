@@ -1,5 +1,12 @@
 export type DriveListingType =
-  'folder' | 'document' | 'spreadsheet' | 'presentation' | 'pdf' | 'image' | 'video' | 'audio'
+  | 'folder'
+  | 'document'
+  | 'spreadsheet'
+  | 'presentation'
+  | 'pdf'
+  | 'image'
+  | 'video'
+  | 'audio'
 
 export const DRIVE_ROLES = {
   read: 10,

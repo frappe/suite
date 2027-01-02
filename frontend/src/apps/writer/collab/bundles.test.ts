@@ -1,17 +1,12 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterAll, describe, expect, it } from 'vitest'
 
 const APP_ROOT = path.resolve(__dirname, '../../../../..')
-const VITE = path.join(
-  path.dirname(createRequire(import.meta.url).resolve('vite/package.json')),
-  'bin/vite.js',
-)
 const BUILD_LIMIT_MS = 180_000
 const built: string[] = []
 
@@ -27,11 +22,10 @@ function build(mode: 'checker' | 'converter') {
   const child = spawnSync(
     process.execPath,
     [
-      VITE,
-      'build',
-      '--config',
-      'vite.checker.config.ts',
-      '--mode',
+      'scripts/build-content.mjs',
+      '--app',
+      'writer',
+      '--kind',
       mode,
       '--outDir',
       outDir,

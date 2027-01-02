@@ -21,7 +21,6 @@
 import { Button } from 'frappe-ui'
 
 import '@/platform/collab/peers.css'
-
 import { colourStyle, type PeerColour } from '@/platform/collab/colours'
 import { translate as __ } from '@/platform/translation'
 

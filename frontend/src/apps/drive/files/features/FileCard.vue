@@ -42,9 +42,7 @@
           <StarredIcon v-if="node.favourite" class="ml-1.5 size-3.5 shrink-0" />
         </span>
         <span class="flex min-w-0 items-center gap-1 text-xs text-ink-gray-5">
-          <slot name="meta"
-            ><span class="truncate">{{ meta }}</span></slot
-          >
+          <slot name="meta"><span class="truncate">{{ meta }}</span></slot>
         </span>
       </span>
       <slot />

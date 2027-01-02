@@ -138,7 +138,8 @@ export const undoOnClick =
 export const afterUndos = { after: () => undoing }
 
 export type ToastTiming<T = unknown> =
-  { onClick: string } | { onAnswer: string | ((result: T) => string) }
+  | { onClick: string }
+  | { onAnswer: string | ((result: T) => string) }
 
 const SLOW_MS = 1500
 export const BACKGROUND_OVER = 200

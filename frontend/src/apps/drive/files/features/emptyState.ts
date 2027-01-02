@@ -2,7 +2,13 @@ import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
 
 export type FilesDestination =
-  'personal' | 'organization' | 'folder' | 'shared' | 'recent' | 'starred' | 'trash'
+  | 'personal'
+  | 'organization'
+  | 'folder'
+  | 'shared'
+  | 'recent'
+  | 'starred'
+  | 'trash'
 
 export interface EmptyStateInput {
   destination: FilesDestination

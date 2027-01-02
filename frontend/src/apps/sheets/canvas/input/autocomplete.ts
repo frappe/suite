@@ -15,7 +15,8 @@ import type { Cell } from '../selection.js'
 import { refForRange, type PickRect, type RangePicker } from './range-picker.js'
 
 export type AcItem =
-  { kind: 'fn' | 'sheet'; name: string } | { kind: 'range'; name: string; rect: PickRect }
+  | { kind: 'fn' | 'sheet'; name: string }
+  | { kind: 'range'; name: string; rect: PickRect }
 
 export interface AutocompleteOptions {
   parent: HTMLElement

@@ -86,7 +86,8 @@ it('sends the archive in chunks, in order, and answers its upload id', async () 
 
 it('sends a chunk lost in transit again, and carries on from what the server holds', async () => {
   server.faults = [undefined, 'lost answer', undefined, 'lost request', 'server error'] satisfies (
-    Fault | undefined
+    | Fault
+    | undefined
   )[]
   const file = archive()
 

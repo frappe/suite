@@ -6,7 +6,14 @@ import type { UserAccount } from '@/apps/mail/types'
 import { useSession } from '@/platform/session'
 
 export type MailboxRole =
-  'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | 'important' | 'snoozed'
+  | 'inbox'
+  | 'sent'
+  | 'drafts'
+  | 'trash'
+  | 'junk'
+  | 'archive'
+  | 'important'
+  | 'snoozed'
 
 export const SECONDARY_MAILBOX_ROLES: readonly string[] = [
   'snoozed',

@@ -4,7 +4,6 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 
 import '../test-workbook'
-
 import { NEW_TAB, type Axis } from '../ids'
 import type { TabLines } from '../lists'
 import { cases, runCase } from './simulation/cases'

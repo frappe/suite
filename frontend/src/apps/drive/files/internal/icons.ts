@@ -5,7 +5,6 @@ import { DOCUMENT_TYPES_KEY, type DocumentTypeDefinition } from '@/platform/cont
 
 import { titleExtension } from './filename'
 import { previewKind, type TextLanguage } from './previewKind'
-
 import './icons.css'
 
 export type FileType =

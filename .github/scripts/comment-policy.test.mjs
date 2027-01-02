@@ -101,3 +101,35 @@ test('inventory catches Vue expression comments and scans conditional Jinja scri
     ['/* binding */', '/* interpolation */', '/* enabled */', '/* disabled */'],
   )
 })
+
+test('check allows targeted oxlint/oxfmt directives but rejects blanket disables and policy bypasses', (t) => {
+  const repo = repository(t, {
+    'frontend/src/ok.ts':
+      '// oxfmt-ignore\n// oxlint-disable-next-line typescript/no-explicit-any -- boundary\nexport const x = 1\n',
+    'frontend/src/bypass-translation.ts':
+      '// oxlint-disable-next-line suite/translated-text\nexport const y = 1\n',
+    'frontend/src/bypass-api.ts':
+      '// oxlint-disable-next-line no-restricted-globals\nexport const z = 1\n',
+    'frontend/src/bypass-blanket.ts':
+      '// oxlint-disable-next-line -- suppress all\nexport const w = 1\n',
+    'frontend/src/bypass-eslint-blanket.vue':
+      '<script setup lang="ts">\n/* eslint-disable */\nexport const v = 1\n</script>\n',
+    'frontend/src/bypass-eslint-config.vue':
+      '<script setup lang="ts">\n/* eslint suite/translated-text: "off" */\nexport const u = 1\n</script>\n',
+    'frontend/src/bypass-license.ts':
+      '// oxlint-disable-next-line -- @license\nexport const t = 1\n',
+  })
+  const result = repo.run('check')
+  assert.equal(result.status, 1)
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      'frontend/src/bypass-api.ts:1: ordinary code comments are prohibited',
+      'frontend/src/bypass-blanket.ts:1: ordinary code comments are prohibited',
+      'frontend/src/bypass-eslint-blanket.vue:2: ordinary code comments are prohibited',
+      'frontend/src/bypass-eslint-config.vue:2: ordinary code comments are prohibited',
+      'frontend/src/bypass-license.ts:1: ordinary code comments are prohibited',
+      'frontend/src/bypass-translation.ts:1: ordinary code comments are prohibited',
+    ],
+  )
+})

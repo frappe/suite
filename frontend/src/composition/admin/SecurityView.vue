@@ -134,9 +134,7 @@
             <ListHeaderCell>{{ __('User') }}</ListHeaderCell>
             <ListHeaderCell class="max-sm:hidden">{{ __('Email') }}</ListHeaderCell>
             <ListHeaderCell>{{ __('Status') }}</ListHeaderCell>
-            <ListHeaderCell
-              ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
-            >
+            <ListHeaderCell><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell>
           </ListHeader>
           <ListRows v-slot="{ item: member }" :items="filteredMembers" row-key="name">
             <ListRow :value="member.name">

@@ -2,7 +2,7 @@ import { expect, type APIRequestContext, type Locator, type Page } from "@playwr
 import { uploadFile } from "../../drive-backed-apps/helpers/drive";
 import type { Credentials } from "../../shared/auth";
 import { frappeData } from "../../shared/frappe";
-import { DEMO_URL, demoUser, identityOf, openDemoScene, setSuiteCloudStandIn } from "../demo";
+import { demoUser, identityOf, openDemoScene, setSuiteCloudStandIn } from "../demo";
 import { defineFlow, setupFlow } from "../flow";
 import { perScene, type BaseScene } from "../scene";
 

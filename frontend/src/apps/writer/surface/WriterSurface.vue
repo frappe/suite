@@ -805,8 +805,7 @@ onBeforeUnmount(() => {
           :href="shownBanner.link.href"
           target="_blank"
           class="underline"
-          >{{ shownBanner.link.label }}</a
-        >{{ shownBanner.after }}
+          >{{ shownBanner.link.label }}</a>{{ shownBanner.after }}
       </p>
       <Button
         v-if="shownBanner.canReload"

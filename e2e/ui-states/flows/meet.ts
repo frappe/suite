@@ -9,7 +9,6 @@ import {
 	hostElsewhere,
 	hostWithMediaBlocked,
 	joinFromPreview,
-	meetingIdFromUrl,
 	openMeetScene,
 	pageAsPerson,
 	removeMeetingLater,

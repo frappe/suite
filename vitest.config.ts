@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 
 import { gzippedAsset } from './scripts/vite-gzipped-asset.mjs'
 
-const frontend = path.resolve(__dirname, 'frontend')
+const frontend = path.resolve(import.meta.dirname, 'frontend')
 const jsdomVmEnvironment = path.resolve(frontend, 'src/test/jsdom-vm-env.mjs')
 
 const UNIFIED_INCLUDES = [

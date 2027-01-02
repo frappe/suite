@@ -55,7 +55,8 @@ interface CellBlock {
 }
 
 export type WriteStep = { op: 'set' | 'paste'; sheet: string; clip?: number; cut?: CutSource } & (
-  { cells: CellEdit[] } | CellBlock
+  | { cells: CellEdit[] }
+  | CellBlock
 )
 
 interface CutSource {

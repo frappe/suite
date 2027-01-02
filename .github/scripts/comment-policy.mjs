@@ -268,8 +268,23 @@ function requiredComment(path, start, text) {
   ) {
     return true
   }
+  const body = text.replace(/^(?:\/\/|#|\/\*+!?)[ \t]*/, '')
+  const protectedRules =
+    /\b(?:vue\/no-bare-strings-in-template|suite\/translated-text|no-restricted-(?:imports|globals|properties))\b/
+  const disableMatch = /^(?:eslint|oxlint)-disable(?:-line|-next-line)?\b([\s\S]*)/.exec(body)
+  if (disableMatch) {
+    const rest = disableMatch[1]
+      .replace(/\*\/\s*$/, '')
+      .replace(/\s+--[\s\S]*$/, '')
+      .trim()
+    return Boolean(rest) && !protectedRules.test(rest)
+  }
+  const eslintConfigMatch = /^eslint\s+([\s\S]*)/.exec(body)
+  if (eslintConfigMatch) {
+    const rest = eslintConfigMatch[1].replace(/\*\/\s*$/, '').trim()
+    return Boolean(rest) && !protectedRules.test(rest)
+  }
   if (text.startsWith('/*!') || /@license\b|SPDX-License-Identifier:/.test(text)) return true
-  const body = text.replace(/^(?:\/\/|#|\/\*+)[ \t]*/, '')
   if (/^(?:Copyright \(c\) |(?:For license information, please see|See) license\.txt)/.test(body)) {
     return true
   }
@@ -282,7 +297,7 @@ function requiredComment(path, start, text) {
   if (/^\/\/\/\s*<reference\s/.test(text)) return true
   if (start <= 2 && /^@vitest-environment\b/.test(body)) return true
   if (
-    /^(?:SAFETY:\s*\S|@ts-(?:expect-error|ignore|check|nocheck)\b|eslint-(?:disable(?:-line|-next-line)?|enable)\b|eslint\s|biome-ignore\b|prettier-ignore\b|[#@]__PURE__\b|@vite-ignore\b|[#@]\s*sourceMappingURL=)/.test(
+    /^(?:SAFETY:\s*\S|@ts-(?:expect-error|ignore|check|nocheck)\b|eslint-enable\b|oxlint-enable\b|oxfmt-ignore\b|biome-ignore\b|prettier-ignore\b|[#@]__PURE__\b|@vite-ignore\b|[#@]\s*sourceMappingURL=)/.test(
       body,
     )
   ) {

@@ -16,12 +16,6 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
-
-import '@/apps/slides/styles/fonts.css'
-import '@/apps/slides/styles/scrollbars.css'
-
 import { api, client } from '@/api'
 import {
   DriveDocumentSidePanel as DocumentSidePanel,
@@ -39,6 +33,8 @@ import {
   type DocumentVersion,
   type MissingImage,
 } from '@/apps/drive'
+import '@/apps/slides/styles/fonts.css'
+import '@/apps/slides/styles/scrollbars.css'
 import LayoutDialog from '@/apps/slides/components/LayoutDialog.vue'
 import NavigationPanel from '@/apps/slides/components/NavigationPanel.vue'
 import OfflineCopyButton from '@/apps/slides/components/OfflineCopyButton.vue'
@@ -109,7 +105,9 @@ import UsersBar from '@/platform/collab/UsersBar.vue'
 import { useHideRail } from '@/platform/rail'
 import { getCookieSessionUser, useSession } from '@/platform/session'
 import { useInteractionWithin } from '@/platform/shortcuts'
+import { translate as __ } from '@/platform/translation'
 import { translate } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
 
 import { createSlidesAccess } from './access'
 import {

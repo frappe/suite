@@ -535,7 +535,8 @@ const combinedBounds = computed(() => bounds(selectedShapes.value))
 let creationLast: Point | undefined
 let rectangleGesture: { pointerId: number; start: Point } | undefined
 let lineGesture:
-  { pointerId: number; start: Point; last: Point; startBinding?: LineBinding } | undefined
+  | { pointerId: number; start: Point; last: Point; startBinding?: LineBinding }
+  | undefined
 let drawPointerId: number | undefined
 let eraserPointerId: number | undefined
 let eraserLastPoint: Point | undefined

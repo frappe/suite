@@ -9,9 +9,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { appSideEffects } from './scripts/vite-app-side-effects.mjs'
 import { gzippedAsset } from './scripts/vite-gzipped-asset.mjs'
 
-const frappeUIPath = path.resolve(__dirname, 'frappe-ui/src/index.ts')
-const frappeUIExperimentalPath = path.resolve(__dirname, 'frappe-ui/experimental.ts')
-const flockSdkPath = path.resolve(__dirname, 'flock/packages/core/src/index.ts')
+const frappeUIPath = path.resolve(import.meta.dirname, 'frappe-ui/src/index.ts')
+const frappeUIExperimentalPath = path.resolve(import.meta.dirname, 'frappe-ui/experimental.ts')
+const flockSdkPath = path.resolve(import.meta.dirname, 'flock/packages/core/src/index.ts')
 const localFlockSdk = process.env.SUITE_FLOCK_SDK === 'local'
 if (localFlockSdk && !fs.existsSync(flockSdkPath)) {
   throw new Error('No Flock checkout at flock/. Run `git submodule update --init flock`.')
@@ -21,15 +21,15 @@ const emitSlidesServiceWorker = () => ({
   name: 'slides-service-worker',
   apply: 'build' as const,
   writeBundle() {
-    const swSource = path.resolve(__dirname, 'frontend/src/apps/slides/service-worker.js')
-    const swOutput = path.resolve(__dirname, 'suite/www/service-worker.js')
+    const swSource = path.resolve(import.meta.dirname, 'frontend/src/apps/slides/service-worker.js')
+    const swOutput = path.resolve(import.meta.dirname, 'suite/www/service-worker.js')
     fs.mkdirSync(path.dirname(swOutput), { recursive: true })
     fs.copyFileSync(swSource, swOutput)
   },
 })
 
 const serveNoiseSuppressionAssets = () => {
-  const noiseDir = path.resolve(__dirname, 'suite/public/noise-suppression')
+  const noiseDir = path.resolve(import.meta.dirname, 'suite/public/noise-suppression')
   return {
     name: 'serve-noise-suppression-assets',
     apply: 'serve' as const,
@@ -56,7 +56,7 @@ const serveNoiseSuppressionAssets = () => {
   }
 }
 
-const benchRoot = path.resolve(__dirname, '../..')
+const benchRoot = path.resolve(import.meta.dirname, '../..')
 const commonSiteConfigPath = path.join(benchRoot, 'sites/common_site_config.json')
 const commonSiteConfig = fs.existsSync(commonSiteConfigPath)
   ? JSON.parse(fs.readFileSync(commonSiteConfigPath, 'utf-8'))
@@ -65,7 +65,7 @@ const defaultSite = commonSiteConfig.default_site || 'localhost'
 const suiteBuild = String(Date.now())
 
 export default defineConfig(({ mode }) => ({
-  root: path.resolve(__dirname, 'frontend'),
+  root: path.resolve(import.meta.dirname, 'frontend'),
   define: {
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
     __SITE_NAME__: JSON.stringify(defaultSite),
@@ -74,7 +74,7 @@ export default defineConfig(({ mode }) => ({
   },
   base: mode === 'production' ? '/assets/suite/frontend/' : '/',
   plugins: [
-    appSideEffects(path.resolve(__dirname, 'frontend/src')),
+    appSideEffects(path.resolve(import.meta.dirname, 'frontend/src')),
     gzippedAsset(),
     lucideIconsPlugin(),
     serveNoiseSuppressionAssets(),
@@ -84,9 +84,9 @@ export default defineConfig(({ mode }) => ({
       lucideIcons: false,
       jinjaBootData: true,
       buildConfig: {
-        outDir: path.resolve(__dirname, 'suite/public/frontend'),
+        outDir: path.resolve(import.meta.dirname, 'suite/public/frontend'),
         baseUrl: '/assets/suite/frontend/',
-        indexHtmlPath: path.resolve(__dirname, 'suite/www/suite.html'),
+        indexHtmlPath: path.resolve(import.meta.dirname, 'suite/www/suite.html'),
         emptyOutDir: true,
         sourcemap: true,
       },
@@ -127,14 +127,14 @@ export default defineConfig(({ mode }) => ({
   },
   resolve: {
     alias: [
-      { find: '@', replacement: path.resolve(__dirname, 'frontend/src') },
+      { find: '@', replacement: path.resolve(import.meta.dirname, 'frontend/src') },
       {
         find: './fonts/Inter/inter.css',
-        replacement: path.resolve(__dirname, 'frontend/src/platform/fonts/inter.css'),
+        replacement: path.resolve(import.meta.dirname, 'frontend/src/platform/fonts/inter.css'),
       },
       {
         find: 'tailwind.config.js',
-        replacement: path.resolve(__dirname, 'tailwind.config.js'),
+        replacement: path.resolve(import.meta.dirname, 'tailwind.config.js'),
       },
       ...(fs.existsSync(frappeUIPath)
         ? [
@@ -181,7 +181,7 @@ export default defineConfig(({ mode }) => ({
         .filter(Boolean),
     ],
     fs: {
-      allow: [__dirname, benchRoot],
+      allow: [import.meta.dirname, benchRoot],
     },
   },
   optimizeDeps: {

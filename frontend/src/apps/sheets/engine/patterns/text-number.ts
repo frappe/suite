@@ -1,7 +1,8 @@
 import type { Detector } from './types.js'
 
 type Token =
-  { kind: 'lit'; value: string } | { kind: 'num'; value: number; pad: number; raw: string }
+  | { kind: 'lit'; value: string }
+  | { kind: 'num'; value: number; pad: number; raw: string }
 
 const _INT_RX = /\d+/g
 

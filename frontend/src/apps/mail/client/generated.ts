@@ -247,7 +247,8 @@ export type Mailbox = {
   id: string
   _name: string
   role:
-    ('inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | 'important' | 'snoozed') | null
+    | ('inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | 'important' | 'snoozed')
+    | null
   total_emails: number
   total_threads: number
   unread_threads: number

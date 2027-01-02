@@ -4,8 +4,6 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-import { checkApiClient } from './check-api-client.mjs'
-
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sourceRoot = path.join(appRoot, 'frontend', 'src')
 const deskScriptRoot = path.join(appRoot, 'suite', 'public', 'js')
@@ -558,7 +556,6 @@ function compare(label, actual, baseline) {
 }
 
 selfTest()
-checkApiClient(sourceRoot)
 const scanned = scan()
 const actualBoundary = keyed(scanned.boundary)
 const actualFrappeUI = keyed(scanned.frappeUI)

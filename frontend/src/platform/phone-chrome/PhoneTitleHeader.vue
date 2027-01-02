@@ -19,9 +19,7 @@
         :class="navArea ? 'ml-1' : 'ml-3'"
         @click="menuArea ? openAreaSidebar(menuArea) : emit('menu')"
       >
-        <span :class="[TITLE, 'text-3xl']"
-          ><slot name="title">{{ title }}</slot></span
-        >
+        <span :class="[TITLE, 'text-3xl']"><slot name="title">{{ title }}</slot></span>
         <span class="lucide-chevron-down text-ink-gray-5 size-5 shrink-0" aria-hidden="true" />
       </button>
       <div class="flex-1" />

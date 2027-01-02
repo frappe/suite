@@ -16,5 +16,6 @@ declare global {
   var FaceDetection: typeof import('@mediapipe/face_detection').FaceDetection | undefined
 
   var SelfieSegmentation:
-    typeof import('@mediapipe/selfie_segmentation').SelfieSegmentation | undefined
+    | typeof import('@mediapipe/selfie_segmentation').SelfieSegmentation
+    | undefined
 }

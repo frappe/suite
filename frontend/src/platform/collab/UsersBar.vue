@@ -96,7 +96,6 @@
 </template>
 <script setup lang="ts">
 import './peers.css'
-
 import { createReusableTemplate } from '@vueuse/core'
 import { Avatar, Dropdown, Tooltip } from 'frappe-ui'
 import { computed, onBeforeUnmount, ref } from 'vue'

@@ -219,11 +219,6 @@ async function tool(page: Page, name: string): Promise<void> {
 	await page.getByRole("toolbar", { name: "Drawing tools" }).getByRole("button", { name, exact: true }).click();
 }
 
-async function moreTool(page: Page, name: string): Promise<void> {
-	await page.getByRole("button", { name: "More tools" }).click();
-	await page.getByRole("menuitem", { name }).click();
-}
-
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();

@@ -24,7 +24,8 @@ afterEach(() => {
 function mount(
   component: typeof ColorPanel | typeof CellColorSwatches,
   props:
-    InstanceType<typeof ColorPanel>['$props'] | InstanceType<typeof CellColorSwatches>['$props'],
+    | InstanceType<typeof ColorPanel>['$props']
+    | InstanceType<typeof CellColorSwatches>['$props'],
 ) {
   const root = document.createElement('div')
   app = createApp({ render: () => h(component, props) })

@@ -11,8 +11,6 @@ on:
       - ".github/workflows/drive-backed-apps-e2e.yml"
       - ".github/workflows/meet-e2e.yml"
       - "pyproject.toml"
-      - "e2e/package.json"
-      - "e2e/yarn.lock"
   pull_request:
     paths:
       - ".github/arc/runner/Dockerfile"
@@ -21,8 +19,6 @@ on:
       - ".github/workflows/drive-backed-apps-e2e.yml"
       - ".github/workflows/meet-e2e.yml"
       - "pyproject.toml"
-      - "e2e/package.json"
-      - "e2e/yarn.lock"
   workflow_dispatch:
     inputs:
       benchmark:

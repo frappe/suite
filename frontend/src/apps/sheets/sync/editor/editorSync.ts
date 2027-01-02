@@ -47,7 +47,8 @@ import { isRecord } from './values'
 
 type Reply = Extract<FromWorker, { kind: 'done' | 'copied' }>
 export type PreparedRestore =
-  { rev: number } | { refused: 'offline' | 'preparing' | 'old' | 'failed' }
+  | { rev: number }
+  | { refused: 'offline' | 'preparing' | 'old' | 'failed' }
 type TabEdit = PageEdit & { op: 'tab' }
 
 interface Memo {

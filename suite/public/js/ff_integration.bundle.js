@@ -39,7 +39,7 @@ function placeLibrarySecond(wrapper) {
     if (lib.parentNode === first.parentNode && first.nextElementSibling !== lib) {
       first.after(lib)
     }
-  } catch (e) {
+  } catch (_e) {
   }
 }
 

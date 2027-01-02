@@ -33,7 +33,6 @@ import { mailServerUnavailable } from '@/boot/config'
 import { useScreenSize } from '@/platform/phone-width'
 import { provideAreaShortcuts } from '@/platform/shortcuts'
 import { useRootStore } from '@/stores/root'
-
 import '@/apps/mail/styles.css'
 
 const { userResource } = userStore()

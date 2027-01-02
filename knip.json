@@ -12,11 +12,7 @@
         "suite/public/js/ff_integration.bundle.js",
         "suite/public/js/file.js",
         "frontend/src/apps/mail/sw.ts",
-        "frontend/src/apps/writer/collab/checker-entry.ts",
-        "frontend/src/apps/sheets/collab/checker-entry.ts",
-        "frontend/src/apps/sheets/collab/converter-entry.ts",
-        "frontend/src/apps/draw/collab/checker-entry.ts",
-        "frontend/src/apps/draw/collab/converter-entry.ts",
+        "frontend/src/apps/*/collab/{checker,converter}-entry.ts",
         "frontend/src/apps/sheets/engine/difftest/compare-engines.js",
         "frontend/src/apps/sheets/engine/difftest/run.js",
         "scripts/generate-brand-assets.mjs",
@@ -25,7 +21,6 @@
       "project": [
         "realtime/**/*.js",
         "suite/public/js/**/*.{js,ts,vue}",
-        "suite/meet/type-policy/**/*.mjs",
         "frontend/src/**/*.{js,ts,tsx,vue}",
         "scripts/**/*.{js,mjs,cjs,ts}",
         "tools/vue-mapper/*.js",
@@ -57,6 +52,7 @@
       "playwright": {
         "config": [
           "{drive-backed-apps,meet}/playwright.config.ts",
+          "meet/alternate-media/playwright.config.ts",
           "unified-frontend/{shell,files}/playwright.config.ts"
         ]
       },

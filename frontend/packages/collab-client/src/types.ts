@@ -93,7 +93,13 @@ export interface RoomPresence {
 export type SaveState = 'clean' | 'saving' | 'unsaved' | 'failed'
 
 export type Blocked =
-  'signed_out' | 'locked' | 'offline' | 'stale_session' | 'other_user' | 'lost_edit' | 'lost_read'
+  | 'signed_out'
+  | 'locked'
+  | 'offline'
+  | 'stale_session'
+  | 'other_user'
+  | 'lost_edit'
+  | 'lost_read'
 
 export type LostAccess = 'lost_edit' | 'lost_read'
 

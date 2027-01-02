@@ -6,7 +6,9 @@ import { convertLegacy, type LegacyDeck } from './conversion'
 import { deckJson } from './deckJson'
 
 type ConverterInput =
-  { legacy: LegacyDeck; maxState: number } | { deck: true } | Record<string, never>
+  | { legacy: LegacyDeck; maxState: number }
+  | { deck: true }
+  | Record<string, never>
 
 const { window } = new JSDOM('')
 function isWindowKey(name: string): name is Extract<keyof typeof window, string> {

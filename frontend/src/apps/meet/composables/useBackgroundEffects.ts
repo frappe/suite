@@ -70,7 +70,8 @@ interface UseBackgroundEffectsOptions {
 
 let selfieSegmentation: SelfieSegmentation | null = null
 let selfieSegmentationCtor:
-  (new (options: { locateFile: (file: string) => string }) => SelfieSegmentation) | null = null
+  | (new (options: { locateFile: (file: string) => string }) => SelfieSegmentation)
+  | null = null
 const backgroundImages = new Map<string, HTMLImageElement>()
 let latestResults: SelfieSegmentationResults | null = null
 let modelInitializationPromise: Promise<SelfieSegmentation> | null = null

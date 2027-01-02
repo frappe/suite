@@ -8,7 +8,9 @@ import type {
 import type { DriveBreadcrumb, DriveNode } from './types'
 
 export type CreateNodeInput =
-  NodeCreateCreateFolderInput | NodeCreateCreateLinkInput | NodeCreateCreateDocumentInput
+  | NodeCreateCreateFolderInput
+  | NodeCreateCreateLinkInput
+  | NodeCreateCreateDocumentInput
 
 export async function createNode(input: CreateNodeInput): Promise<DriveNode> {
   const options = { silent: true }

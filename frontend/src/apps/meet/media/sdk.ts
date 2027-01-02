@@ -37,7 +37,13 @@ export interface MediaPeer {
 }
 
 export type CaptionStatus =
-  'connecting' | 'ready' | 'unavailable' | 'capacity' | 'overloaded' | 'expired' | 'closed'
+  | 'connecting'
+  | 'ready'
+  | 'unavailable'
+  | 'capacity'
+  | 'overloaded'
+  | 'expired'
+  | 'closed'
 
 interface MediaCaptions {
   enabled: boolean

@@ -1,11 +1,17 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { format, resolveConfig } from 'prettier'
+import { format } from 'oxfmt'
 
 import { inputSchemaOf, sendsBytes } from '../frontend/src/platform/transport/operations.ts'
 
-const frontendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../frontend')
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const frontendRoot = path.join(appRoot, 'frontend')
+const {
+  $schema: _schema,
+  ignorePatterns: _ignorePatterns,
+  ...formatConfig
+} = JSON.parse(await fs.readFile(path.join(appRoot, '.oxfmtrc.json'), 'utf8'))
 const validators = `
 import type { Validators } from '@/platform/transport'
 import { contractValidators } from '@/platform/transport/contract'
@@ -25,8 +31,14 @@ for (const source of contracts) {
     ['validators.ts', validators],
   ]) {
     const target = path.join(path.dirname(contractPath), name)
-    const options = { ...(await resolveConfig(target)), filepath: target }
-    const formatted = await format(`// Generated from ${source}. Do not edit.${code}`, options)
+    const { code: formatted, errors } = await format(
+      target,
+      `// Generated from ${source}. Do not edit.${code}`,
+      formatConfig,
+    )
+    if (errors.length) {
+      throw new Error(`${target}: format failed: ${errors.map((e) => e.message).join('; ')}`)
+    }
     if (!checking) await fs.writeFile(target, formatted)
     else if ((await fs.readFile(target, 'utf8').catch(() => '')) !== formatted)
       throw new Error(`${target}: contract drift; run pnpm generate:contract`)

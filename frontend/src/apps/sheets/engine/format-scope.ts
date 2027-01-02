@@ -1,7 +1,9 @@
 import type { Rect } from './types.js'
 
 export type FormatScope =
-  { kind: 'cells' } | { kind: 'cols'; cols: number[] } | { kind: 'rows'; rows: number[] }
+  | { kind: 'cells' }
+  | { kind: 'cols'; cols: number[] }
+  | { kind: 'rows'; rows: number[] }
 
 export function formatScope(
   rect: Rect | null | undefined,

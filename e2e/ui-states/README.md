@@ -10,7 +10,7 @@ Flows run against three sites on one bench:
 
 ## Run
 
-Install once, from `e2e/`: `yarn install`, then `npx playwright install chromium`.
+Install once from the repository root: `pnpm install`, then `pnpm --filter @suite/e2e exec playwright install chromium`.
 
 The bench that serves the site must be running, with `allow_tests`, `storage_v2` and `ignore_csrf` set on the site. One capture at a time, and one flow at a time within it: flows share the provisioned users, so their Trash, Recent and Shared with me would mix.
 

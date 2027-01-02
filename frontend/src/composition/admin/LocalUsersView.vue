@@ -120,9 +120,7 @@
         <ListHeaderCell v-if="storage.data?.has_combined_storage" class="max-sm:hidden">{{
           __('Storage')
         }}</ListHeaderCell>
-        <ListHeaderCell
-          ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
-        >
+        <ListHeaderCell><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell>
       </ListHeader>
       <ListRows v-if="loading" v-slot="{ item }" :items="SKELETON_ROWS" row-key="name">
         <ListRow :value="item.name" class="pointer-events-none" aria-hidden="true" inert>

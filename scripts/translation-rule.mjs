@@ -1,6 +1,22 @@
 const feedbackSources = new Set(['@/platform/feedback', 'frappe-ui'])
 
-export function translationRule(attributes) {
+export const UNTRANSLATED_ATTRIBUTES = [
+  'title',
+  'aria-label',
+  'aria-placeholder',
+  'aria-roledescription',
+  'aria-valuetext',
+  'placeholder',
+  'label',
+  'description',
+  'message',
+  'alt',
+  'tooltip',
+  'default-label',
+]
+
+export function translationRule(attributes = UNTRANSLATED_ATTRIBUTES, options = {}) {
+  const { templateOnly = false, scriptOnly = false } = options
   return {
     meta: {
       schema: [],
@@ -52,7 +68,37 @@ export function translationRule(attributes) {
       }
 
       const dialogKeys = ['title', 'message', 'confirmLabel', 'cancelLabel']
-      const script = {
+      const checkCall = ({ callee, arguments: args }) => {
+        if (callee.type === 'Identifier') {
+          const api = feedback.get(callee.name)
+          if (api === 'confirm' || api === 'prompt') checkOptions(args[0], dialogKeys)
+          if (api === 'toast') {
+            check(args[0])
+            checkOptions(args[1], ['description'])
+          }
+          return
+        }
+        if (
+          callee.type !== 'MemberExpression' ||
+          callee.computed ||
+          callee.object.type !== 'Identifier'
+        )
+          return
+        const api = feedback.get(callee.object.name)
+        const method = callee.property.name
+        if (api === 'dialog') checkOptions(args[0], dialogKeys)
+        if (api !== 'toast') return
+        if (method === 'promise') {
+          checkOptions(args[1], ['loading', 'success', 'error', 'description'])
+        } else if (
+          ['success', 'error', 'info', 'warning', 'message', 'loading', 'custom'].includes(method)
+        ) {
+          check(args[0])
+          checkOptions(args[1], ['description'])
+        }
+      }
+
+      const trackImports = {
         Program(node) {
           for (const statement of node.body) {
             if (
@@ -67,62 +113,38 @@ export function translationRule(attributes) {
             }
           }
         },
-        CallExpression({ callee, arguments: args }) {
-          if (callee.type === 'Identifier') {
-            const api = feedback.get(callee.name)
-            if (api === 'confirm' || api === 'prompt') checkOptions(args[0], dialogKeys)
-            if (api === 'toast') {
-              check(args[0])
-              checkOptions(args[1], ['description'])
-            }
-            return
+      }
+
+      const script = { ...trackImports, CallExpression: checkCall }
+      if (scriptOnly) return script
+
+      const templateVisitor = {
+        CallExpression: checkCall,
+        VExpressionContainer(node) {
+          if (node.parent.type === 'VElement') check(node.expression)
+        },
+        VAttribute(node) {
+          if (!node.directive) return
+          const { name, argument } = node.key
+          if (name.name === 'bind' && !argument) {
+            checkOptions(node.value?.expression, attributes)
           }
           if (
-            callee.type !== 'MemberExpression' ||
-            callee.computed ||
-            callee.object.type !== 'Identifier'
-          )
-            return
-          const api = feedback.get(callee.object.name)
-          const method = callee.property.name
-          if (api === 'dialog') checkOptions(args[0], dialogKeys)
-          if (api !== 'toast') return
-          if (method === 'promise') {
-            checkOptions(args[1], ['loading', 'success', 'error', 'description'])
-          } else if (
-            ['success', 'error', 'info', 'warning', 'message', 'loading', 'custom'].includes(method)
+            name.name === 'text' ||
+            (name.name === 'bind' &&
+              argument?.type === 'VIdentifier' &&
+              attributes.includes(argument.name))
           ) {
-            check(args[0])
-            checkOptions(args[1], ['description'])
+            check(node.value?.expression)
           }
         },
       }
 
       return (
-        context.sourceCode.parserServices.defineTemplateBodyVisitor?.(
-          {
-            CallExpression: script.CallExpression,
-            VExpressionContainer(node) {
-              if (node.parent.type === 'VElement') check(node.expression)
-            },
-            VAttribute(node) {
-              if (!node.directive) return
-              const { name, argument } = node.key
-              if (name.name === 'bind' && !argument) {
-                checkOptions(node.value?.expression, attributes)
-              }
-              if (
-                name.name === 'text' ||
-                (name.name === 'bind' &&
-                  argument?.type === 'VIdentifier' &&
-                  attributes.includes(argument.name))
-              ) {
-                check(node.value?.expression)
-              }
-            },
-          },
-          script,
-        ) ?? script
+        context.sourceCode.parserServices?.defineTemplateBodyVisitor?.(
+          templateVisitor,
+          templateOnly ? trackImports : script,
+        ) ?? (templateOnly ? {} : script)
       )
     },
   }

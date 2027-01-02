@@ -89,7 +89,18 @@ def rebuild(node_path: str) -> None:
         raise RebuildFailed(f"pnpm is not on PATH or in {Path.home() / '.local' / 'bin'}")
 
     env = {**os.environ, "PATH": path, "CI": "true"}
-    run([pnpm, "install", "--frozen-lockfile", "--config.confirmModulesPurge=false"], env, INSTALL_TIMEOUT_S)
+    run(
+        [
+            pnpm,
+            "install",
+            "--frozen-lockfile",
+            "--filter",
+            "!@suite/e2e",
+            "--config.confirmModulesPurge=false",
+        ],
+        env,
+        INSTALL_TIMEOUT_S,
+    )
     run([pnpm, "run", "build:content"], env, BUILD_TIMEOUT_S)
 
 

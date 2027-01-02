@@ -420,9 +420,7 @@ async function pickScreenColor() {
             maxlength="6"
             @update:model-value="updateHex(`#${$event.replace(/^#/, '')}`)"
           >
-            <template #prefix
-              ><span class="hex-prefix">{{ __('#') }}</span></template
-            >
+            <template #prefix><span class="hex-prefix">{{ __('#') }}</span></template>
             <template #suffix>
               <Button
                 size="xs"

@@ -254,8 +254,7 @@
                 :href="collab.banner.value.link.href"
                 target="_blank"
                 class="underline"
-                >{{ collab.banner.value.link.label }}</a
-              >{{ collab.banner.value.after }}
+                >{{ collab.banner.value.link.label }}</a>{{ collab.banner.value.after }}
             </p>
             <Button
               v-if="collab.banner.value.canReload"

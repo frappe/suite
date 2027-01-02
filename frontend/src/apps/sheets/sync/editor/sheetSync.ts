@@ -129,4 +129,5 @@ export interface SheetSync {
 }
 
 export type OpenedSync =
-  { state: 'live'; sync: SheetSync } | { state: 'disabled' | 'old' | 'failed' | 'unmoved' }
+  | { state: 'live'; sync: SheetSync }
+  | { state: 'disabled' | 'old' | 'failed' | 'unmoved' }

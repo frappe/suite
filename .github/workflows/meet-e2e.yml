@@ -21,7 +21,6 @@ on:
       - "e2e/meet/**"
       - "e2e/shared/**"
       - "e2e/package.json"
-      - "e2e/yarn.lock"
       - "e2e/tsconfig.json"
       - "frontend/src/apps/meet/**"
       - "frontend/src/apps/calendar/**"
@@ -66,7 +65,6 @@ on:
       - "e2e/meet/**"
       - "e2e/shared/**"
       - "e2e/package.json"
-      - "e2e/yarn.lock"
       - "e2e/tsconfig.json"
       - "frontend/src/apps/meet/**"
       - "frontend/src/apps/calendar/**"
@@ -154,7 +152,7 @@ jobs:
           node-version: "24.12.0"
 
       - name: Setup Yarn
-        # Frappe and the e2e package use Yarn 1. Frappe builds Suite with pnpm.
+        # Flock uses Yarn 1.
         run: corepack enable && corepack prepare yarn@1.22.22 --activate
 
       - name: Setup pnpm
@@ -173,9 +171,8 @@ jobs:
             run: SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh
 
           - name: Install E2E dependencies
-            working-directory: e2e
             run: |
-              yarn install --frozen-lockfile --non-interactive
+              pnpm install --frozen-lockfile --filter @suite/e2e
               google-chrome --version
 
           - name: Compute E2E cache keys
@@ -265,28 +262,26 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
-          key: meet-playwright-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/yarn.lock') }}
+          key: meet-playwright-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright Firefox
         if: github.event_name != 'pull_request'
-        working-directory: ${{ github.workspace }}/e2e
         run: |
           if [[ "${{ steps.firefox-cache.outputs.cache-hit }}" != "true" ]] || ! compgen -G "${HOME}/.cache/ms-playwright/firefox-*" >/dev/null; then
-            yarn playwright install firefox
+            pnpm --filter @suite/e2e exec playwright install firefox
           fi
-          yarn playwright install-deps firefox
+          pnpm --filter @suite/e2e exec playwright install-deps firefox
 
       - name: Save Playwright Firefox cache
         if: steps.firefox-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
-          key: meet-playwright-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/yarn.lock') }}
+          key: meet-playwright-firefox-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright Chromium system dependencies
         if: runner.environment == 'github-hosted'
-        working-directory: ${{ github.workspace }}/e2e
-        run: yarn playwright install-deps chromium
+        run: pnpm --filter @suite/e2e exec playwright install-deps chromium
 
       - name: Save Flock caches
         if: steps.flock-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
@@ -331,8 +326,7 @@ jobs:
             --kwargs "$(jq -nc --arg url http://127.0.0.1:7880 --arg proj "$project_id" --arg sec "$project_secret" '{flock_url:$url,flock_project:$proj,flock_secret:$sec}')"
 
       - name: Run E2E Tests
-        working-directory: ${{ github.workspace }}/e2e
-        run: yarn test:meet ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
+        run: pnpm --filter @suite/e2e test:meet ${{ github.event_name == 'pull_request' && '--project=chromium' || '' }}
         env:
           BASE_URL: http://meet.localhost:8000
           FLOCK_URL: http://127.0.0.1:7880
