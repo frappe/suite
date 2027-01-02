@@ -21,7 +21,7 @@
               :label="__('Sheet')"
               :model-value="form.sheet"
               :options="sheetOptions"
-              @update:model-value="(v) => (form.sheet = v)"
+              @update:model-value="(v: string) => (form.sheet = v)"
             />
             <FormControl
               v-model="form.range"
@@ -102,24 +102,44 @@
   </Dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Dialog, dialog, ErrorMessage, FormControl } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-const props = defineProps({
-  modelValue: { type: Boolean, default: false },
-  namedRanges: { type: Object, required: true },
-  sheetNames: { type: Array, default: () => [] },
-  currentSheet: { type: String, default: '' },
-})
-const emit = defineEmits(['update:modelValue', 'changed'])
+import type { NamedRange, NamedRangeResult } from '../../engine/named-ranges.js'
+
+interface NamedRangesStore {
+  setOnChange?: (cb: () => void) => void
+  list: () => NamedRange[]
+  add: (payload: NamedRange) => NamedRangeResult | undefined
+  update: (name: string, payload: NamedRange) => NamedRangeResult | undefined
+  remove: (name: string) => void
+}
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: boolean
+    namedRanges: NamedRangesStore
+    sheetNames?: string[]
+    currentSheet?: string
+  }>(),
+  {
+    modelValue: false,
+    sheetNames: () => [],
+    currentSheet: '',
+  },
+)
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  changed: []
+}>()
 
 const show = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  set: (v: boolean) => emit('update:modelValue', v),
 })
 
 const _version = ref(0)
@@ -137,7 +157,7 @@ const sheetOptions = computed(() => {
   return [{ label: '(current)', value: '' }, ...opts]
 })
 
-const editing = ref(null)
+const editing = ref<string | null>(null)
 const form = reactive({ name: '', sheet: '', range: '' })
 const formError = ref('')
 
@@ -157,7 +177,7 @@ function _resetForm() {
   formError.value = ''
 }
 
-function _edit(e) {
+function _edit(e: NamedRange) {
   editing.value = e.name
   form.name = e.name
   form.sheet = e.sheet || ''
@@ -165,7 +185,7 @@ function _edit(e) {
   formError.value = ''
 }
 
-function _delete(e) {
+function _delete(e: NamedRange) {
   dialog.danger({
     title: __('Delete named range "{0}"?', [e.name]),
     message: __('Formulas that use this name will show #NAME?.'),
@@ -179,13 +199,10 @@ function _delete(e) {
 
 function _submit() {
   const payload = { name: form.name.trim(), sheet: form.sheet || '', range: form.range.trim() }
-  let result
-  if (editing.value) {
-    result = props.namedRanges.update(editing.value, payload)
-  } else {
-    result = props.namedRanges.add(payload)
-  }
-  if (result?.error) {
+  const result = editing.value
+    ? props.namedRanges.update(editing.value, payload)
+    : props.namedRanges.add(payload)
+  if (result && 'error' in result) {
     formError.value = result.error
     return
   }

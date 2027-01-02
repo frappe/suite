@@ -65,27 +65,48 @@
   </Transition>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Avatar } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
-const props = defineProps({
-  isCaptionsEnabled: Boolean,
-  lines: {
-    type: Array,
-    default: () => [],
-  },
-  participants: {
-    type: Object,
-    default: () => ({}),
-  },
-  currentUser: {
-    type: Object,
-    default: null,
-  },
-})
+import { translate as __ } from '@/platform/translation'
 
-const getParticipant = (participantId) => {
+interface CaptionLine {
+  id: string
+  participantId: string
+  participantName: string
+  text: string
+  isFinal?: boolean
+}
+
+interface CaptionParticipant {
+  user_name?: string
+  full_name?: string
+  avatar?: string
+}
+
+interface CaptionCurrentUser {
+  user_id?: string
+  full_name?: string
+  name?: string
+  avatar?: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    isCaptionsEnabled?: boolean
+    lines?: CaptionLine[]
+    participants?: Record<string, CaptionParticipant>
+    currentUser?: CaptionCurrentUser | null
+  }>(),
+  {
+    lines: () => [],
+    participants: () => ({}),
+    currentUser: null,
+  },
+)
+
+const getParticipant = (participantId: string) => {
   if (props.currentUser?.user_id === participantId) {
     return {
       name: props.currentUser.full_name || props.currentUser.name || __('You'),
@@ -100,7 +121,7 @@ const getParticipant = (participantId) => {
   }
 }
 
-const scrollContainer = ref(null)
+const scrollContainer = ref<HTMLElement | null>(null)
 const canScrollUp = ref(false)
 const canScrollDown = ref(false)
 

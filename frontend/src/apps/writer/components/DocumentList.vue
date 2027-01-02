@@ -18,72 +18,84 @@
         <div class="truncate max-w-56">
           {{ item.file_name }}
         </div>
-        <div class="text-xs text-ink-gray-6">{{ __('Edited {0}', [item.relativeModified]) }}</div>
+        <div class="text-xs text-ink-gray-6">
+          {{ __('Edited {0}', [item.relativeModified ?? '']) }}
+        </div>
       </button>
       <span v-if="loading" class="text-xs text-ink-gray-5 p-1">{{ __('Loading…') }}</span>
     </div>
   </div>
 </template>
 
-<script>
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+
 import { translate as __ } from '@/platform/translation/translate'
 
-export default {
-  props: {
-    items: {
-      type: Array,
-      required: true,
-    },
-    editor: {
-      type: Object,
-      required: true,
-    },
-    loading: Boolean,
-  },
-  data() {
-    return {
-      selectedIndex: 0,
-    }
-  },
-  watch: {
-    items() {
-      this.selectedIndex = 0
-    },
-  },
-  methods: {
-    __,
-    onKeyDown({ event }) {
-      if (event.key === 'ArrowUp') {
-        this.upHandler()
-        return true
-      }
-      if (event.key === 'ArrowDown') {
-        this.downHandler()
-        return true
-      }
-      if (event.key === 'Enter') {
-        this.enterHandler()
-        return true
-      }
-      return false
-    },
-    upHandler() {
-      this.selectedIndex = (this.selectedIndex + this.items.length - 1) % this.items.length
-    },
-    downHandler() {
-      this.selectedIndex = (this.selectedIndex + 1) % this.items.length
-    },
-    enterHandler() {
-      this.selectItem(this.selectedIndex)
-    },
-    selectItem(index) {
-      const item = this.items[index]
-      if (item) {
-        this.editor.commands.embedDocument(item)
-      }
-    },
-  },
+interface DocumentListItem {
+  name: string
+  file_name?: string
+  relativeModified?: string
+  [key: string]: unknown
 }
+
+interface DocumentListEditor {
+  commands: {
+    embedDocument: (item: DocumentListItem) => void
+  }
+}
+
+const props = defineProps<{
+  items: DocumentListItem[]
+  editor: DocumentListEditor
+  loading?: boolean
+}>()
+
+const selectedIndex = ref(0)
+
+watch(
+  () => props.items,
+  () => {
+    selectedIndex.value = 0
+  },
+)
+
+function upHandler() {
+  selectedIndex.value = (selectedIndex.value + props.items.length - 1) % props.items.length
+}
+
+function downHandler() {
+  selectedIndex.value = (selectedIndex.value + 1) % props.items.length
+}
+
+function selectItem(index: number) {
+  const item = props.items[index]
+  if (item) {
+    props.editor.commands.embedDocument(item)
+  }
+}
+
+function enterHandler() {
+  selectItem(selectedIndex.value)
+}
+
+function onKeyDown({ event }: { event: KeyboardEvent }) {
+  if (event.key === 'ArrowUp') {
+    upHandler()
+    return true
+  }
+  if (event.key === 'ArrowDown') {
+    downHandler()
+    return true
+  }
+  if (event.key === 'Enter') {
+    enterHandler()
+    return true
+  }
+  return false
+}
+
+defineExpose({ onKeyDown })
 </script>
 
 <style>

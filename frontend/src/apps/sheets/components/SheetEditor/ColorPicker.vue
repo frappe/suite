@@ -100,8 +100,8 @@
                 type="color"
                 :aria-label="__('Custom colour')"
                 :value="nativeValue()"
-                @input="choose($event.target.value, null, false)"
-                @change="rememberColour($event.target.value)"
+                @input="onNativeColorInput"
+                @change="onNativeColorChange"
               />
             </label>
           </Tooltip>
@@ -111,7 +111,7 @@
   </Popover>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Popover, TextInput, Tooltip } from 'frappe-ui'
 import { ref, watch } from 'vue'
 
@@ -222,24 +222,39 @@ const PALETTE = {
 }
 const COLORS = Object.values(PALETTE).flat()
 
-const props = defineProps({
-  modelValue: { type: String, default: '' },
-  allowDefault: { type: Boolean, default: false },
-  defaultValue: { type: String, default: '' },
-  defaultLabel: { type: String, default: '' },
-  title: { type: String, default: '' },
-  fallback: { type: String, default: '#000000' },
-})
-const emit = defineEmits(['update:modelValue', 'done', 'open', 'close'])
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string
+    allowDefault?: boolean
+    defaultValue?: string
+    defaultLabel?: string
+    title?: string
+    fallback?: string
+  }>(),
+  {
+    modelValue: '',
+    allowDefault: false,
+    defaultValue: '',
+    defaultLabel: '',
+    title: '',
+    fallback: '#000000',
+  },
+)
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  done: []
+  open: []
+  close: []
+}>()
 
 function onOpen() {
   refreshRecentColours()
   emit('open')
 }
 
-const isHex = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
-const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCase()
-const norm = (s) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
+const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v)
+const eqHex = (a: string, b: string) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCase()
+const norm = (s: string) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
 
 const nativeValue = () =>
   isHex(props.modelValue)
@@ -254,7 +269,7 @@ watch(
   },
 )
 
-function choose(v, close, remember = true) {
+function choose(v: string, close: (() => void) | null | undefined, remember = true) {
   if (remember) rememberColour(v)
   emit('update:modelValue', v)
   if (!close) return
@@ -262,7 +277,15 @@ function choose(v, close, remember = true) {
   emit('done')
 }
 
-function commitHex(close) {
+function onNativeColorInput(e: Event) {
+  if (e.target instanceof HTMLInputElement) choose(e.target.value, null, false)
+}
+
+function onNativeColorChange(e: Event) {
+  if (e.target instanceof HTMLInputElement) rememberColour(e.target.value)
+}
+
+function commitHex(close?: (() => void) | null) {
   const h = hexBody.value
   if (h.length !== 3 && h.length !== 6) return
   const full =
@@ -276,7 +299,7 @@ function commitHex(close) {
   choose(v, close, Boolean(close) || !eqHex(v, props.modelValue))
 }
 
-function contrast(hex) {
+function contrast(hex: string) {
   if (!isHex(hex)) return '#1F2937'
   const n = parseInt(hex.slice(1), 16)
   const r = (n >> 16) & 255,

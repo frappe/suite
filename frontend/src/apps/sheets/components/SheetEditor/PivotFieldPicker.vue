@@ -20,17 +20,21 @@
   </Combobox>
 </template>
 
-<script setup>
-import { Combobox } from 'frappe-ui'
+<script setup lang="ts">
+import { Combobox, type ComboboxOption } from 'frappe-ui'
 import { onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
-defineProps({
-  fields: { type: Array, required: true },
-})
-const emit = defineEmits(['select', 'opened', 'closed'])
+defineProps<{
+  fields: ComboboxOption[]
+}>()
+const emit = defineEmits<{
+  select: [field: string]
+  opened: []
+  closed: []
+}>()
 
 const open = ref(false)
-const wrap = useTemplateRef('wrap')
+const wrap = useTemplateRef<HTMLElement>('wrap')
 
 function focusLost() {
   const el = document.activeElement
@@ -38,15 +42,16 @@ function focusLost() {
 }
 
 watch(open, (isOpen) => {
-  emit(isOpen ? 'opened' : 'closed')
+  if (isOpen) emit('opened')
+  else emit('closed')
   if (isOpen) return
   setTimeout(() => {
     if (focusLost()) wrap.value?.querySelector('button')?.focus({ preventScroll: true })
   })
 })
 
-function onPick(f) {
-  if (f != null) emit('select', f)
+function onPick(f: string | number | null | undefined) {
+  if (f != null) emit('select', String(f))
 }
 
 onBeforeUnmount(() => {

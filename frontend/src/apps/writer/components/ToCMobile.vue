@@ -8,27 +8,28 @@
       <TabButtons
         :model-value="activeTabId"
         :options="tabs.map((k) => ({ label: k.label, value: k.id }))"
-        @update:model-value="selectTab"
+        @update:model-value="(id) => selectTab(String(id))"
       />
     </div>
   </div>
 </template>
-<script setup>
+<script setup lang="ts">
+import type { Editor } from '@tiptap/core'
 import { TabButtons } from 'frappe-ui'
 import { computed, onBeforeUnmount, ref, watchEffect } from 'vue'
 
 import { useDocumentTabs } from './useDocumentTabs'
 
-const props = defineProps({
-  editor: Object,
-})
+const props = defineProps<{
+  editor: Editor
+}>()
 
-const bar = ref(null)
+const bar = ref<HTMLElement | null>(null)
 
-const setBarHeight = (height) =>
+const setBarHeight = (height: number) =>
   document.documentElement.style.setProperty('--writer-tab-bar-height', `${height}px`)
 
-let observer
+let observer: ResizeObserver | undefined
 
 watchEffect(() => {
   observer?.disconnect()

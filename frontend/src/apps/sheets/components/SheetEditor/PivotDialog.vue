@@ -217,7 +217,7 @@
   </Dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Dialog, Dropdown, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
@@ -229,32 +229,51 @@ import {
   parseRangeRect,
   pivotFieldNames,
   rangeReader,
+  type PivotSpec,
+  type PivotValue,
 } from '../../engine/pivot.js'
+import type { Rect } from '../../engine/types.js'
 import PivotFieldPicker from './PivotFieldPicker.vue'
 
-const props = defineProps({
-  modelValue: { type: Boolean, default: false },
-  readRange: { type: Function, required: true },
-  sheetNames: { type: Array, default: () => [] },
-  currentSheet: { type: String, default: '' },
-  initialRange: { type: String, default: '' },
-  pivotId: { type: String, default: '' },
-  existingConfig: { type: Object, default: null },
-})
+type PivotValueField = Required<PivotValue>
+type PivotBucket = 'rows' | 'cols' | 'values'
 
-const emit = defineEmits(['update:modelValue', 'confirm'])
+const props = withDefaults(
+  defineProps<{
+    modelValue?: boolean
+    readRange: (sheet: string, rect: Rect) => Promise<unknown[][] | null> | unknown[][] | null
+    sheetNames?: string[]
+    currentSheet?: string
+    initialRange?: string
+    pivotId?: string
+    existingConfig?: PivotSpec | null
+  }>(),
+  {
+    modelValue: false,
+    sheetNames: () => [],
+    currentSheet: '',
+    initialRange: '',
+    pivotId: '',
+    existingConfig: null,
+  },
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  confirm: [config: PivotSpec & { id?: string }]
+}>()
 
 const show = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  set: (v: boolean) => emit('update:modelValue', v),
 })
 
 const rangeInput = ref('')
 const rangeError = ref('')
-const availableFields = ref([])
-const rowFields = ref([])
-const colFields = ref([])
-const valueFields = ref([])
+const availableFields = ref<string[]>([])
+const rowFields = ref<string[]>([])
+const colFields = ref<string[]>([])
+const valueFields = ref<PivotValueField[]>([])
 const hasHeader = ref(true)
 let headerSetByHand = false
 
@@ -275,7 +294,7 @@ watch(show, (open) => {
     rangeInput.value = c.sourceRange || ''
     rowFields.value = [...(c.rows || [])]
     colFields.value = [...(c.cols || [])]
-    valueFields.value = (c.values || []).map((v) => ({ ...v }))
+    valueFields.value = (c.values || []).map((v) => ({ field: v.field, agg: v.agg || 'sum' }))
     sourceSheetInput.value = _pickSourceSheet(c)
     detectFields()
   } else {
@@ -290,14 +309,14 @@ watch(show, (open) => {
   }
 })
 
-function _pickSourceSheet(cfg) {
+function _pickSourceSheet(cfg: PivotSpec | null) {
   const saved = cfg?.sourceSheet
   if (saved && saved !== cfg?.outputSheet) return saved
   const all = sheetOptions.value.map((o) => o.value)
   return all.find((n) => n !== cfg?.outputSheet) || saved || props.currentSheet || ''
 }
 
-const source = ref(null)
+const source = ref<{ key: string; read: ReturnType<typeof rangeReader> } | null>(null)
 const _sourceKey = () => `${sourceSheetInput.value}\0${rangeInput.value.trim()}`
 
 async function _parseFields() {
@@ -310,14 +329,14 @@ async function _parseFields() {
   const key = _sourceKey()
   const data = rect ? await props.readRange(sourceSheetInput.value, rect) : null
   if (key !== _sourceKey()) return false
-  if (!data || !data[0]) {
+  if (!rect || !data || !data[0]) {
     rangeError.value = 'Could not read range.'
     return false
   }
   rangeError.value = ''
   source.value = { key, read: rangeReader(rect, data) }
   if (!props.existingConfig && !headerSetByHand) hasHeader.value = guessHasHeader(data)
-  const names = pivotFieldNames(data[0], hasHeader.value)
+  const names: string[] = pivotFieldNames(data[0], hasHeader.value)
   availableFields.value = names.filter((_, i) =>
     hasHeader.value ? data[0][i] !== '' : data.some((row) => row[i] !== '' && row[i] != null),
   )
@@ -347,7 +366,7 @@ function detectFields() {
   })
 }
 
-function pickableFields(bucket) {
+function pickableFields(bucket: PivotBucket) {
   const taken =
     bucket === 'rows'
       ? new Set(rowFields.value)
@@ -357,21 +376,21 @@ function pickableFields(bucket) {
   return availableFields.value.filter((f) => !taken.has(f))
 }
 
-function addTo(bucket, f) {
+function addTo(bucket: PivotBucket, f: string) {
   if (bucket === 'rows' && !rowFields.value.includes(f)) rowFields.value.push(f)
   if (bucket === 'cols' && !colFields.value.includes(f)) colFields.value.push(f)
   if (bucket === 'values' && !valueFields.value.some((v) => v.field === f))
     valueFields.value.push({ field: f, agg: 'sum' })
 }
 
-function removeFrom(bucket, f) {
+function removeFrom(bucket: PivotBucket, f: string) {
   if (bucket === 'rows') rowFields.value = rowFields.value.filter((x) => x !== f)
   if (bucket === 'cols') colFields.value = colFields.value.filter((x) => x !== f)
   if (bucket === 'values') valueFields.value = valueFields.value.filter((v) => v.field !== f)
 }
 
-function aggOpts(v) {
-  return AGG_OPTIONS.map((o) => ({
+function aggOpts(v: PivotValueField) {
+  return AGG_OPTIONS.map((o: { label: string; value: string }) => ({
     label: o.label,
     onClick: () => {
       v.agg = o.value
@@ -379,7 +398,7 @@ function aggOpts(v) {
   }))
 }
 
-function onAggDropdownToggle(open) {
+function onAggDropdownToggle(open: boolean) {
   pickerOpenCount.value += open ? 1 : -1
 }
 

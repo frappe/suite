@@ -55,29 +55,49 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { computed, defineAsyncComponent } from 'vue'
 
-import { chartBox } from '../../engine/charts.js'
+import { chartBox, type ChartConfig } from '../../engine/charts.js'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
-const props = defineProps({
-  charts: { type: Array, default: () => [] },
-  currentSheet: { type: String, required: true },
-  getSource: { type: Function, required: true },
-  dataVersion: { type: Number, default: 0 },
-  selectedId: { type: String, default: '' },
-  suppressed: { type: Boolean, default: false },
-})
-const emit = defineEmits(['select', 'edit', 'delete', 'refresh', 'move', 'resize'])
+interface ChartSource {
+  matrix: unknown[][]
+  numFmts?: (string | null | undefined)[][] | null
+}
+
+const props = withDefaults(
+  defineProps<{
+    charts?: ChartConfig[]
+    currentSheet: string
+    getSource: (sheet: string, range: string) => ChartSource
+    dataVersion?: number
+    selectedId?: string
+    suppressed?: boolean
+  }>(),
+  {
+    charts: () => [],
+    dataVersion: 0,
+    selectedId: '',
+    suppressed: false,
+  },
+)
+const emit = defineEmits<{
+  select: [id: string]
+  edit: [id: string]
+  delete: [id: string]
+  refresh: [id: string]
+  move: [id: string, pos: { x: number; y: number }]
+  resize: [id: string, size: { width: number; height: number }]
+}>()
 
 const chartsForSheet = computed(() =>
   props.charts.filter((c) => c.position?.sheet === props.currentSheet),
 )
 
-function _hostStyle(chart) {
+function _hostStyle(chart: ChartConfig) {
   const p = chartBox(chart.position)
   return {
     transform: `translate(${p.x}px, ${p.y}px)`,
@@ -86,19 +106,22 @@ function _hostStyle(chart) {
   }
 }
 
-const _sourceCache = new Map()
-function _sourceFor(chart) {
-  const key = `${chart.sourceSheet}\x00${chart.sourceRange}\x00${props.dataVersion}`
+const _sourceCache = new Map<string, { key: string; source: ChartSource }>()
+function _sourceFor(chart: ChartConfig): ChartSource {
+  const sheet = chart.sourceSheet ?? ''
+  const range = chart.sourceRange ?? ''
+  const key = `${sheet}\x00${range}\x00${props.dataVersion}`
   const hit = _sourceCache.get(chart.id)
   if (hit && hit.key === key) return hit.source
-  const source = props.getSource(chart.sourceSheet, chart.sourceRange)
+  const source = props.getSource(sheet, range)
   _sourceCache.set(chart.id, { key, source })
   return source
 }
 
-let _drag = null
+let _drag: { id: string; startX: number; startY: number; origX: number; origY: number } | null =
+  null
 
-function _startDrag(chart, e) {
+function _startDrag(chart: ChartConfig, e: MouseEvent) {
   emit('select', chart.id)
   _drag = {
     id: chart.id,
@@ -111,7 +134,7 @@ function _startDrag(chart, e) {
   document.addEventListener('mouseup', _onDragEnd)
 }
 
-function _onDragMove(e) {
+function _onDragMove(e: MouseEvent) {
   if (!_drag) return
   const nx = Math.max(0, _drag.origX + (e.clientX - _drag.startX))
   const ny = Math.max(0, _drag.origY + (e.clientY - _drag.startY))
@@ -124,9 +147,10 @@ function _onDragEnd() {
   _drag = null
 }
 
-let _resize = null
+let _resize: { id: string; startX: number; startY: number; origW: number; origH: number } | null =
+  null
 
-function _startResize(chart, e) {
+function _startResize(chart: ChartConfig, e: MouseEvent) {
   emit('select', chart.id)
   _resize = {
     id: chart.id,
@@ -139,7 +163,7 @@ function _startResize(chart, e) {
   document.addEventListener('mouseup', _onResizeEnd)
 }
 
-function _onResizeMove(e) {
+function _onResizeMove(e: MouseEvent) {
   if (!_resize) return
   const nw = Math.max(200, _resize.origW + (e.clientX - _resize.startX))
   const nh = Math.max(160, _resize.origH + (e.clientY - _resize.startY))
@@ -152,8 +176,8 @@ function _onResizeEnd() {
   _resize = null
 }
 
-function _onLayerMousedown(e) {
-  if (e.target.closest('.co-host')) return
+function _onLayerMousedown(e: MouseEvent) {
+  if (e.target instanceof Element && e.target.closest('.co-host')) return
   emit('select', '')
 }
 </script>
