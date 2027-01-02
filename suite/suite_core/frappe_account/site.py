@@ -100,7 +100,7 @@ def _said(body: bytes) -> str:
     try:
         messages = json.loads(json.loads(body)["_server_messages"])
         said = [json.loads(message).get("message") or "" for message in messages]
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except ValueError, KeyError, TypeError, AttributeError:
         return ""
     plain = convert_html_to_text(" ".join(said)).strip()[:500]
     return plain.replace("<", "&lt;").replace(">", "&gt;")

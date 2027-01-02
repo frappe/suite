@@ -156,7 +156,7 @@ def first_screens(workbook: str) -> dict:
     try:
         packed = json.loads(workbook).get("sheet") or {}
         sheets = packed.get("sheets") or {}
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return {"tabs": []}
 
     tabs = []

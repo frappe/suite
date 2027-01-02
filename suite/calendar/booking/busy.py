@@ -227,7 +227,7 @@ def _zone_or(name: str | None, fallback: ZoneInfo) -> ZoneInfo:
 
     try:
         return ZoneInfo(name) if name else fallback
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         return fallback
 
 

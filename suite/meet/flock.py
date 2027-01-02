@@ -269,7 +269,7 @@ def _register_webhook(connection: Connection) -> None:
     url = frappe.utils.get_url("/api/method/suite.meet.api.media.platform_event")
     try:
         FlockClient(connection).call("webhooks", {"url": url, "secret": secret})
-    except (frappe.ValidationError, frappe.PermissionError):
+    except frappe.ValidationError, frappe.PermissionError:
         _log("The Meet recording webhook could not be registered")
 
 

@@ -149,7 +149,7 @@ def open_upstream(head: bytes) -> socket.socket | None:
         return None
     try:
         addresses = get_public_addresses(request[1].decode("ascii").strip("[]"), port)
-    except (UnicodeError, LookupFailedError, PrivateAddressError):
+    except UnicodeError, LookupFailedError, PrivateAddressError:
         return None
     for family, kind, protocol, _name, address in addresses:
         upstream = socket.socket(family, kind, protocol)

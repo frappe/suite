@@ -48,7 +48,7 @@ class Sheet(drive.DriveContent, Document):
             )
         try:
             json.loads(decode_sheets_data(self.sheets_data))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             frappe.throw("sheets_data is not valid JSON")
 
     def on_update(self):

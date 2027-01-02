@@ -476,7 +476,7 @@ def xlsx(node: str) -> tuple[str, bytes]:
     except downloads.DownloadRefused as refused:
         remember_refusal(refused_key, head, refused.reason)
         raise SheetsRefused(download_words(refused.reason)) from None
-    except (node_child.NodeFailed, sync_agent.NoPlace, CopyFailed):
+    except node_child.NodeFailed, sync_agent.NoPlace, CopyFailed:
         raise no_answer() from None
 
 
@@ -588,7 +588,7 @@ def synced(
         return sync_agent.ask(doc.id, kind, timeout_s, request=request)
     except sync_agent.CellsRefused as refused:
         refuse(refused.refused)
-    except (sync_agent.NoPlace, CopyFailed):
+    except sync_agent.NoPlace, CopyFailed:
         raise no_answer() from None
 
 
@@ -735,14 +735,14 @@ def push_synced(
         refuse(refused.refused)
     except sync_agent.SaveRefused as refused:
         raise WriteRefused(str(refused)) from None
-    except (sync_agent.Busy, content.Refusal):
+    except sync_agent.Busy, content.Refusal:
         raise WriteBusy("busy") from None
     except node_child.NodeFailed as failed:
         if timeout_s is not None and isinstance(failed, node_child.NodeTimedOut | node_child.NodeOutOfMemory):
             raise SortTooHeavy from None
 
         raise no_answer() from None
-    except (sync_agent.NoPlace, CopyFailed):
+    except sync_agent.NoPlace, CopyFailed:
         raise no_answer() from None
 
 

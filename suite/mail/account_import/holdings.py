@@ -74,7 +74,7 @@ def forget_source(name: str) -> None:
                 path=deleting,
                 ignore_errors=True,
             )
-        except (RedisError, frappe.QueueOverloaded):
+        except RedisError, frappe.QueueOverloaded:
             frappe.log_error(title="Mail account import files left for the hourly clean-up")
     else:
         delete = functools.partial(shutil.rmtree, deleting, ignore_errors=True)

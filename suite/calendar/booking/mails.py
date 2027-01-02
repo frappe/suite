@@ -244,7 +244,7 @@ def _when(stored, zone_name: str | None) -> str:
     instant = instant.replace(tzinfo=UTC) if instant.tzinfo is None else instant
     try:
         zone = ZoneInfo(zone_name or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         zone = ZoneInfo("UTC")
     return instant.astimezone(zone).strftime("%A, %d %b %Y, %I:%M %p")
 

@@ -173,7 +173,7 @@ def checked_shas(header_shas: list) -> list[bytes]:
     """Decode a push's per-seq shas, refusing any that is not `SHA_BYTES` of hex."""
     try:
         shas = [bytes.fromhex(sha) for sha in header_shas]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise Refusal(400, "malformed") from None
 
     if any(len(sha) != stage.SHA_BYTES for sha in shas):

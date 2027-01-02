@@ -391,7 +391,7 @@ class _Platform:
                         output.write(chunk)
                 if size == expected:
                     return size
-        except (requests.RequestException, ValueError):
+        except requests.RequestException, ValueError:
             pass
         finally:
             credential = None

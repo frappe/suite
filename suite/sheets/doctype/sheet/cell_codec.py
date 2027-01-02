@@ -33,7 +33,7 @@ def _unpack_rows(rows: dict) -> dict:
             continue
         try:
             row = int(r)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         if not isinstance(arr, list):
             continue

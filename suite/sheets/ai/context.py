@@ -50,7 +50,7 @@ def _selection_a1(sel: dict) -> dict:
     try:
         r0, c0 = int(sel.get("r0", 0)), int(sel.get("c0", 0))
         r1, c1 = int(sel.get("r1", r0)), int(sel.get("c1", c0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         r0 = c0 = r1 = c1 = 0
     lo_r, hi_r = sorted((r0, r1))
     lo_c, hi_c = sorted((c0, c1))

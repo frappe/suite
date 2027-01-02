@@ -165,7 +165,7 @@ def run(name: str) -> None:
         stop_if_cancelled(doc)
     except Cancelled:
         outcome = None
-    except (subprocess.TimeoutExpired, TimeoutError):
+    except subprocess.TimeoutExpired, TimeoutError:
         outcome = Outcome(failure="Timed Out")
     except disk.NoRoomError as refusal:
         outcome = Outcome(failure="No Room", log=str(refusal))

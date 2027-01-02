@@ -43,7 +43,7 @@ def search(
 
     try:
         zone = ZoneInfo(time_zone or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         zone = ZoneInfo("UTC")
 
     def wall_clock(value: str) -> datetime | None:

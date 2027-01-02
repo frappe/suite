@@ -87,7 +87,7 @@ def _rect(sel):
     try:
         r0, c0 = int(sel.get("r0", 0)), int(sel.get("c0", 0))
         r1, c1 = int(sel.get("r1", r0)), int(sel.get("c1", c0))
-    except (TypeError, ValueError, AttributeError):
+    except TypeError, ValueError, AttributeError:
         return None
     lo_r, hi_r = sorted((r0, r1))
     lo_c, hi_c = sorted((c0, c1))

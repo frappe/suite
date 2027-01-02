@@ -29,5 +29,5 @@ def execute() -> None:
 def read_secret() -> str | None:
     try:
         return get_decrypted_password(SETTINGS, SETTINGS, SECRET, raise_exception=False)
-    except (frappe.ValidationError, ValueError):
+    except frappe.ValidationError, ValueError:
         return None

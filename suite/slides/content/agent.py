@@ -892,7 +892,7 @@ def run(
     """Convert `rows` as an old deck's, and answer None when the converter gave no answer."""
     try:
         return converter.run({**legacy_deck(frappe.generate_hash(), rows, held), "collab": 0})
-    except (checker.CheckerBusy, convert.ConverterChanged):
+    except checker.CheckerBusy, convert.ConverterChanged:
         return None
 
 

@@ -642,7 +642,7 @@ def _elements(fragment):
 def _readable():
     try:
         yield
-    except (KeyboardInterrupt, SystemExit, UnreadableBody):
+    except KeyboardInterrupt, SystemExit, UnreadableBody:
         raise
     except BaseException as unreadable:
         raise UnreadableBody from unreadable

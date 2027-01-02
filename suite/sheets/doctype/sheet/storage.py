@@ -78,7 +78,7 @@ def _bounded_decompress(b64_payload: str) -> bytes:
         _throw_bomb()
     try:
         compressed = base64.b64decode(b64_payload, validate=True)
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         _throw_bomb(reason="invalid base64 in sheets_data envelope")
     if len(compressed) > _MAX_COMPRESSED_BYTES:
         _throw_bomb()
@@ -87,7 +87,7 @@ def _bounded_decompress(b64_payload: str) -> bytes:
             out = gz.read(MAX_SHEETS_DATA_BYTES)
             if gz.read(1):
                 _throw_bomb()
-    except (OSError, EOFError):
+    except OSError, EOFError:
         _throw_bomb(reason="malformed gzip envelope in sheets_data")
     return out
 
@@ -110,7 +110,7 @@ def _try_parse_envelope(stored: str) -> dict | None:
     """Return the envelope dict iff `stored` matches our wire format."""
     try:
         obj = json.loads(stored)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     if isinstance(obj, dict) and obj.get(_GZ_MARKER) == _GZ_KIND and isinstance(obj.get(_DATA_KEY), str):
         return obj

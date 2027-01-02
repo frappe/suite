@@ -597,7 +597,7 @@ def refusal(code: int, reason: str, body: bytes) -> SheetsError:
     if not message and answer.get("_server_messages"):
         try:
             message = json.loads(json.loads(answer["_server_messages"])[0]).get("message", "")
-        except (ValueError, TypeError, KeyError, IndexError):
+        except ValueError, TypeError, KeyError, IndexError:
             message = ""
     if code in (401, 403) and not kind:
         kind, message = "Forbidden", message or "the API key or secret is wrong, or the call is not permitted"

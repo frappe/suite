@@ -125,7 +125,7 @@ def converted(html: str) -> convert.Converted:
     legacy = {"content": None, "html": html, "collab": 0, "ycomments": None}
     try:
         answer = converter.run(legacy)
-    except (checker.CheckerBusy, convert.ConverterChanged):
+    except checker.CheckerBusy, convert.ConverterChanged:
         answer = None
 
     if isinstance(answer, convert.Converted):

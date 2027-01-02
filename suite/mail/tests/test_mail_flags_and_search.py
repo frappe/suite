@@ -187,11 +187,13 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
         assert self.send_mail(self.receiver, self.sender.email, subject=outgoing)["status"] == "Submitted"
         with self.set_user(self.receiver.email):
             self.wait_until(
-                lambda: any(
-                    r["subject"] == outgoing
-                    for r in search_mails(self.account, filter={"text": outgoing}, limit=5)["rows"]
-                )
-                or None,
+                lambda: (
+                    any(
+                        r["subject"] == outgoing
+                        for r in search_mails(self.account, filter={"text": outgoing}, limit=5)["rows"]
+                    )
+                    or None
+                ),
                 timeout=60,
                 message="The mail to the sender never reached the account's Sent.",
             )

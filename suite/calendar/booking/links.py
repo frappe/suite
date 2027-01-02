@@ -35,7 +35,7 @@ def booking_of(token: str) -> str | None:
         if not hmac.compare_digest(signature, _signature(body)):
             return None
         payload = json.loads(_decode(body))
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     if not isinstance(payload, dict) or payload.get("p") != PURPOSE or not isinstance(payload.get("b"), str):
         return None
