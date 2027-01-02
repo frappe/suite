@@ -16,7 +16,7 @@
     </div>
   </Tooltip>
 </template>
-<script setup>
+<script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -24,12 +24,14 @@ import { toggleLock } from '@/apps/slides/stores/element'
 import { slideBounds } from '@/apps/slides/stores/slide'
 import { getStemHandleStyles, lockColor } from '@/apps/slides/utils/constants'
 
-defineProps({
-  rotation: {
-    type: Number,
-    default: 0,
+withDefaults(
+  defineProps<{
+    rotation?: number
+  }>(),
+  {
+    rotation: 0,
   },
-})
+)
 
 const styles = computed(() => getStemHandleStyles(slideBounds.scale, lockColor))
 </script>

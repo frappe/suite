@@ -20,18 +20,20 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { inject, ref } from 'vue'
 
-const sectionInert = inject('sectionInert', false)
+const sectionInert = inject<boolean>('sectionInert', false)
 
-const props = defineProps({
-  label: String,
-  initialState: {
-    type: Boolean,
-    default: true,
+const props = withDefaults(
+  defineProps<{
+    label?: string
+    initialState?: boolean
+  }>(),
+  {
+    initialState: true,
   },
-})
+)
 
 const showContent = ref(props.initialState)
 

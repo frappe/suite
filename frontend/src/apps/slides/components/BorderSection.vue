@@ -42,7 +42,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
 import ColorPicker from '@/apps/slides/components/controls/ColorPicker.vue'
@@ -52,6 +52,7 @@ import PropertyRow from '@/apps/slides/components/controls/PropertyRow.vue'
 import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
+import type { SlideElementData } from '@/apps/slides/types'
 import { defaultBorderColor, MAX_BORDER_RADIUS } from '@/apps/slides/utils/constants'
 
 const defaultBorderWidth = 1
@@ -72,35 +73,39 @@ const displayStyle = computed(() => firstEditableElement.value.borderStyle || 'n
 
 const borderProperties = ['borderColor', 'borderWidth', 'borderStyle']
 
-const useBorderProperty = (property, setWithBorder) => {
+const useBorderProperty = <T>(
+  property: 'borderColor' | 'borderWidth' | 'borderStyle',
+  setWithBorder: (el: SlideElementData, value: T) => void,
+) => {
   const elementProperty = useElementProperty(property)
 
   return {
     ...elementProperty,
-    set: (value) => elementProperty.setEach((el) => setWithBorder(el, value)),
+    set: (value: T) => elementProperty.setEach((el: SlideElementData) => setWithBorder(el, value)),
     begin: () => elementProperty.begin(borderProperties),
   }
 }
 
-const hasVisibleStyle = (el) => el.borderStyle && el.borderStyle !== 'none'
+const hasVisibleStyle = (el: SlideElementData) => el.borderStyle && el.borderStyle !== 'none'
 
-const borderColor = useBorderProperty('borderColor', (el, value) => {
+const borderColor = useBorderProperty<string>('borderColor', (el, value) => {
   el.borderColor = value
   if (!hasVisibleStyle(el)) el.borderStyle = 'solid'
   if (!Number(el.borderWidth)) el.borderWidth = defaultBorderWidth
 })
 
-const borderWidth = useBorderProperty('borderWidth', (el, value) => {
+const borderWidth = useBorderProperty<number>('borderWidth', (el, value) => {
   el.borderWidth = value
   if (Number(value) && !hasVisibleStyle(el)) el.borderStyle = 'solid'
 })
 
-const borderStyle = useBorderProperty('borderStyle', (el, style) => {
+const borderStyle = useBorderProperty<string>('borderStyle', (el, style) => {
   el.borderStyle = style
   el.borderWidth = style === 'none' ? 0 : Number(el.borderWidth) || defaultBorderWidth
 })
 
-const setBorderStyle = (style) => {
+const setBorderStyle = (style: string | undefined) => {
+  if (!style) return
   borderStyle.begin()
   borderStyle.set(style)
   borderStyle.commit()

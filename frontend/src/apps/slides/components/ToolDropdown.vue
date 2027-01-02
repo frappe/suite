@@ -19,16 +19,17 @@
   </Dropdown>
 </template>
 
-<script setup>
-import { Dropdown, Tooltip } from 'frappe-ui'
+<script setup lang="ts">
+import { Dropdown, Tooltip, type DropdownOptions } from 'frappe-ui'
+import type { Component } from 'vue'
 
-defineProps({
-  tooltip: { type: String, required: true },
-  icon: { type: [Object, String], required: true },
-  options: { type: Array, required: true },
-})
+defineProps<{
+  tooltip: string
+  icon: Component | string
+  options: DropdownOptions
+}>()
 
-const triggerClass = (open) => [
+const triggerClass = (open: boolean) => [
   'flex cursor-pointer items-center gap-1 rounded-4 py-2 pl-2 pr-1 hover:bg-surface-gray-3',
   { 'bg-surface-gray-3': open },
 ]

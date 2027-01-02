@@ -4,37 +4,50 @@
     variant="ghost"
     :options="options"
     class="-me-1"
-    @update:modelValue="(value) => emit('update:modelValue', value)"
+    @update:modelValue="
+      (value) => emit('update:modelValue', value != null ? String(value) : undefined)
+    "
   >
     <template #trigger="{ selectedOption }">
       <span v-if="selectedOption?.value === 'none'" :class="noneLabelClasses">{{
         __('None')
       }}</span>
-      <ArrowheadPreview v-else :head="selectedOption?.value" :mirrored="mirrored" />
+      <ArrowheadPreview
+        v-else
+        :head="selectedOption?.value != null ? String(selectedOption.value) : undefined"
+        :mirrored="mirrored"
+      />
       <span :class="chevronClasses" />
     </template>
     <template #item-label="{ item }">
       <span v-if="item.value === 'none'" :class="noneLabelClasses">{{ __('None') }}</span>
-      <ArrowheadPreview v-else :head="item.value" :mirrored="mirrored" />
+      <ArrowheadPreview v-else :head="String(item.value)" :mirrored="mirrored" />
     </template>
   </Select>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Select } from 'frappe-ui'
 import { h } from 'vue'
 
 import { chevronClasses } from '@/apps/slides/utils/constants'
 import { getMarkerShape, MARKER_STYLES } from '@/apps/slides/utils/lineMarkers'
 
-defineProps({
-  modelValue: { type: String, default: 'none' },
-  mirrored: { type: Boolean, default: false },
-})
+withDefaults(
+  defineProps<{
+    modelValue?: string
+    mirrored?: boolean
+  }>(),
+  {
+    modelValue: 'none',
+    mirrored: false,
+  },
+)
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits<{ 'update:modelValue': [value: string | undefined] }>()
 
-const options = MARKER_STYLES.map((value) => ({
+const markerStyles: readonly string[] = MARKER_STYLES
+const options = markerStyles.map((value) => ({
   value,
   label: value.charAt(0).toUpperCase() + value.slice(1),
 }))
@@ -43,8 +56,9 @@ const PREVIEW_WIDTH = 40
 const PREVIEW_HEIGHT = 12
 const PREVIEW_STROKE = 1.5
 
-const ArrowheadPreview = ({ head, mirrored }) => {
+const ArrowheadPreview = ({ head, mirrored }: { head?: string; mirrored?: boolean }) => {
   const shape = getMarkerShape(head, PREVIEW_STROKE)
+  if (!shape) return null
   const y = PREVIEW_HEIGHT / 2
   const vertexX = PREVIEW_WIDTH - shape.inset
   return h(

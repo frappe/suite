@@ -46,8 +46,11 @@ const findSlideElement = (id) => currentSlide.value?.elements.find((el) => el.id
 const activeElementIds = ref([])
 /** @type {import('vue').Ref<string | null>} */
 const focusElementId = ref(null)
+/** @type {import('vue').Ref<string | null>} */
 const pairElementId = ref(null)
+/** @type {import('vue').Ref<string | null>} */
 const pendingShapeType = ref(null)
+/** @type {import('vue').Ref<Record<string, unknown>>} */
 const pendingShapePreset = ref({})
 
 const dragOccurred = ref(false)
@@ -322,6 +325,11 @@ const getShapeDefaults = (shapeType) => {
   }
 }
 
+/**
+ * @param {string | null} shapeType
+ * @param {import('@/apps/slides/types').ShapeBounds | null} [bounds]
+ * @param {Record<string, unknown>} [overrides]
+ */
 const addShapeElement = async (shapeType, bounds = null, overrides = {}) => {
   if (!shapeType) return
 

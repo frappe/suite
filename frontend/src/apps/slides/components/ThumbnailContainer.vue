@@ -11,7 +11,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
 import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
@@ -19,16 +19,24 @@ import TransitionIcon from '@/apps/slides/icons/TransitionIcon.vue'
 import { recentlyRestored } from '@/apps/slides/stores/historyMeta'
 import { presentationDoc } from '@/apps/slides/stores/presentation'
 import { focusedSlide, slides } from '@/apps/slides/stores/slide'
+import type { SlideData } from '@/apps/slides/types'
 import { isBackgroundColorDark } from '@/apps/slides/utils/color'
 
-const props = defineProps({
-  slide: { type: Object, required: true },
-  isActive: { type: Boolean, default: false },
-  scale: { type: Number, default: 160 / 960 },
-  height: { type: Number, default: 90 },
-})
+const props = withDefaults(
+  defineProps<{
+    slide: SlideData
+    isActive?: boolean
+    scale?: number
+    height?: number
+  }>(),
+  {
+    isActive: false,
+    scale: 160 / 960,
+    height: 90,
+  },
+)
 
-const getGradientOverlayStyles = (slide) => {
+const getGradientOverlayStyles = (slide: SlideData) => {
   const hasDarkBg = isBackgroundColorDark(slide.background)
   const textColor = hasDarkBg ? '#ffffff' : '#00000090'
   const background = hasDarkBg
@@ -69,7 +77,7 @@ const getThumbnailClasses = () => {
 
   const isActive = props.isActive
 
-  let outlineClasses = []
+  const outlineClasses: string[] = []
   if (isActive && recentlyRestored.value) {
     outlineClasses.push(focusedRing, 'scale-[1.02]')
   } else if (isFocused.value) {
@@ -83,7 +91,7 @@ const getThumbnailClasses = () => {
   return [...baseClasses, ...outlineClasses].join(' ')
 }
 
-const getThumbnailStyles = (s) => {
+const getThumbnailStyles = (s: SlideData) => {
   return {
     backgroundColor: s.background || '#ffffff',
     height: `${props.height}px`,

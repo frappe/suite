@@ -1,5 +1,6 @@
 import { deleteSlide, duplicateSlide } from '@/apps/slides/stores/slide'
 
+/** @returns {import('frappe-ui').DropdownOption[]} */
 export const buildSlideContextOptions = ({ index, openLayoutDialog }) => [
   {
     label: 'New',

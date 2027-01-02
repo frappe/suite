@@ -27,11 +27,12 @@ import { addSlideCommand, editSlideCommand, removeSlideCommand } from './command
 import { inSlideShowMode } from './slideshow'
 import { drawTemplateLayouts } from './templateLayouts'
 
-/** @type {import('vue').Ref<Record<string, unknown>[]>} */
+/** @type {import('vue').Ref<import('@/apps/slides/types').SlideData[]>} */
 const slides = ref([])
 
 /** @type {import('vue').Ref<number>} */
 const slideIndex = ref()
+/** @type {import('vue').Ref<number | null>} */
 const focusedSlide = ref(null)
 
 const currentSlide = computed(() => slides.value[slideIndex.value])

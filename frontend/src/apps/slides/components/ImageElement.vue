@@ -11,7 +11,7 @@
       <FileUploader
         :file-types="allowedImageFileTypes"
         doctype="Presentation"
-        :docname="presentationId"
+        :docname="presentationId ?? undefined"
         :upload-endpoint="MEDIA_UPLOAD_ENDPOINT"
         private
         @success="replaceTemplateImage"
@@ -26,36 +26,38 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { FileUploader } from 'frappe-ui'
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, type CSSProperties, type Ref } from 'vue'
 
 import { useMediaUrl } from '@/apps/slides/composables/useMediaUrl'
 import { useBoxShadow } from '@/apps/slides/composables/useShadow'
 import { activeElement, activeElementIds } from '@/apps/slides/stores/element'
 import { startCrop } from '@/apps/slides/stores/imageCrop'
 import { presentationId } from '@/apps/slides/stores/presentation'
+import type { SlideElementData } from '@/apps/slides/types'
 import { allowedImageFileTypes, defaultBorderColor } from '@/apps/slides/utils/constants'
 import { getCroppedImageBox } from '@/apps/slides/utils/cropGeometry'
 import { MEDIA_UPLOAD_ENDPOINT } from '@/apps/slides/utils/mediaUploads'
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+  }>(),
+  {
+    mode: 'editor',
   },
+)
+
+const element = defineModel<SlideElementData>('element', {
+  required: true,
 })
 
-const element = defineModel('element', {
-  type: Object,
-  default: null,
-})
-
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const inSlideShowMode = inject('inSlideShowMode', ref(false))
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const inSlideShowMode = inject<Ref<boolean>>('inSlideShowMode', ref(false))
 const mediaUrl = useMediaUrl()
 
-const handleDoubleClick = (e) => {
+const handleDoubleClick = (e: MouseEvent) => {
   if (props.mode != 'editor' || inReadonlyMode.value || inSlideShowMode.value) return
 
   e.stopPropagation()
@@ -71,7 +73,7 @@ const showReplaceImageButton = computed(() => {
     props.mode == 'editor' &&
     element.value.useTemplateDimensions &&
     activeElement.value?.id == element.value.id &&
-    element.value.src.includes('placeholder') &&
+    element.value.src?.includes('placeholder') &&
     !element.value.locked
   )
 })
@@ -92,7 +94,7 @@ const isGifImage = computed(() => {
 
 const boxShadow = useBoxShadow(element)
 
-const maskStyle = computed(() => ({
+const maskStyle = computed<CSSProperties>(() => ({
   position: 'relative',
   overflow: 'hidden',
   width: '100%',
@@ -110,7 +112,7 @@ const imageClasses = computed(() => ({
   'object-cover': !element.value.crop,
 }))
 
-const imageStyle = computed(() => {
+const imageStyle = computed<CSSProperties>(() => {
   if (!element.value.height) {
     return { width: '100%', userSelect: 'none' }
   }
@@ -127,12 +129,12 @@ const imageStyle = computed(() => {
   }
 })
 
-const replaceTemplateImage = (file) => {
+const replaceTemplateImage = (file: { file_url: string; name?: string }) => {
   element.value.src = file.file_url
-  element.value.attachmentName = file.name
+  if (file.name) element.value.attachmentName = file.name
 }
 
-const gradientOverlayStyles = computed(() => ({
+const gradientOverlayStyles = computed<CSSProperties>(() => ({
   borderRadius: `${element.value.borderRadius}px`,
 }))
 </script>

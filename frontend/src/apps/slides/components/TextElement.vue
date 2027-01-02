@@ -1,7 +1,7 @@
 <template>
   <EditorContent
     v-if="showEditor"
-    :editor="activeEditor"
+    :editor="activeEditor ?? undefined"
     :style="editorStyles"
     class="textElement"
     :class="isAutoWidth ? 'text-auto-width' : 'text-fixed-width'"
@@ -18,9 +18,9 @@
   ></div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { EditorContent } from '@tiptap/vue-3'
-import { computed, inject, onBeforeMount, ref } from 'vue'
+import { computed, inject, onBeforeMount, ref, type CSSProperties, type Ref } from 'vue'
 
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import {
@@ -30,33 +30,33 @@ import {
   setEditableState,
 } from '@/apps/slides/stores/element'
 import { oldBodyHTML } from '@/apps/slides/stores/tiptapSetup'
+import type { SlideElementData } from '@/apps/slides/types'
 import { sanitizeSlideHTML } from '@/apps/slides/utils/sanitizeSlideHTML'
 
 const { activeEditor } = useTextEditor()
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+    embedded?: boolean
+  }>(),
+  {
+    mode: 'editor',
+    embedded: false,
   },
-  embedded: {
-    type: Boolean,
-    default: false,
-  },
-})
+)
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const inSlideShowMode = inject('inSlideShowMode', ref(false))
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const inSlideShowMode = inject<Ref<boolean>>('inSlideShowMode', ref(false))
+
+const element = defineModel<SlideElementData>('element', {
+  required: true,
+})
 
 const showEditor = computed(() => {
   if (props.mode != 'editor') return false
   if (props.embedded) return focusElementId.value == element.value.id && !!activeEditor.value
   return activeElement.value?.id == element.value.id
-})
-
-const element = defineModel('element', {
-  type: Object,
-  default: null,
 })
 
 const isEditable = computed(() => focusElementId.value == element.value.id)
@@ -65,26 +65,26 @@ const flipTransform = computed(
   () => `scale(${element.value?.invertX || 1}, ${element.value?.invertY || 1})`,
 )
 
-const elementLineHeightStyle = computed(() => {
-  const styles = { transform: flipTransform.value }
+const elementLineHeightStyle = computed<CSSProperties>(() => {
+  const styles: CSSProperties = { transform: flipTransform.value }
   const lh = element.value?.lineHeight
-  if (lh) styles['--el-line-height'] = lh
+  if (lh) styles['--el-line-height'] = String(lh)
   return styles
 })
 
-const editorStyles = computed(() => ({
+const editorStyles = computed<CSSProperties>(() => ({
   ...elementLineHeightStyle.value,
   cursor: isEditable.value ? 'text' : '',
   userSelect: isEditable.value ? 'text' : 'none',
 }))
 
-const handleMouseDown = (e) => {
+const handleMouseDown = (e: MouseEvent) => {
   if (!isEditable.value || inReadonlyMode.value) return
 
   e.stopPropagation()
 }
 
-const handleDoubleClick = (e) => {
+const handleDoubleClick = (e: MouseEvent) => {
   e.stopPropagation()
   if (inSlideShowMode.value || isEditable.value || inReadonlyMode.value || element.value.locked)
     return
@@ -107,7 +107,7 @@ const normalizeContent = () => {
 const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content || ''))
 
 const isAutoWidth = computed(() => {
-  return !element.value.width || element.value.width == 'auto'
+  return !element.value.width || String(element.value.width) === 'auto'
 })
 
 onBeforeMount(() => normalizeContent())

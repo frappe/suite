@@ -10,8 +10,8 @@
     <LockBadge v-if="isSelectionLocked" :rotation="selectionRotation" />
   </div>
 </template>
-<script setup>
-import { computed, nextTick } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, type CSSProperties } from 'vue'
 
 import LockBadge from '@/apps/slides/components/LockBadge.vue'
 import SelectionControls from '@/apps/slides/components/SelectionControls.vue'
@@ -27,12 +27,14 @@ import { interactionOffset, rotationDelta } from '@/apps/slides/stores/interacti
 import { selectionBounds, slideBounds } from '@/apps/slides/stores/slide'
 import { lockColor, selectionColor } from '@/apps/slides/utils/constants'
 
-const props = defineProps({
-  isDragging: {
-    type: Boolean,
-    default: false,
+const props = withDefaults(
+  defineProps<{
+    isDragging?: boolean
+  }>(),
+  {
+    isDragging: false,
   },
-})
+)
 
 const showControls = computed(() => {
   return (
@@ -48,10 +50,11 @@ const isLine = computed(() => activeElement.value?.shapeType == 'line')
 const outline = computed(() => {
   if (activeElementIds.value.length != 1) return 'none'
 
-  if (isSelectionLocked.value) return `${lockColor} dashed ${1.5 / slideBounds.scale}px`
+  const scale = slideBounds.scale || 1
+  if (isSelectionLocked.value) return `${lockColor} dashed ${1.5 / scale}px`
 
   if (isLine.value) return 'none'
-  return `${selectionColor} solid ${1.5 / slideBounds.scale}px`
+  return `${selectionColor} solid ${1.5 / scale}px`
 })
 
 const isRotatable = computed(() => {
@@ -63,7 +66,7 @@ const selectionRotation = computed(() => {
   return (activeElement.value.rotation || 0) + rotationDelta.value
 })
 
-const boxStyles = computed(() => {
+const boxStyles = computed<CSSProperties>(() => {
   const offsetLeft = interactionOffset.left
   const offsetTop = interactionOffset.top
 
@@ -75,7 +78,7 @@ const boxStyles = computed(() => {
     position: 'absolute',
     backgroundColor: activeElementIds.value.length == 1 ? '' : `${selectionColor}25`,
     outline: outline.value,
-    outlineOffset: `-${0.75 / slideBounds.scale}px`,
+    outlineOffset: `-${0.75 / (slideBounds.scale || 1)}px`,
     width: `${selectionBounds.width}px`,
     height: `${selectionBounds.height}px`,
     left: `${selectionBounds.left - offsetLeft}px`,
@@ -88,7 +91,7 @@ const boxStyles = computed(() => {
   }
 })
 
-const handleSelectionChange = (elementIds) => {
+const handleSelectionChange = (elementIds: Array<string | number>) => {
   if (!elementIds.length) return
   nextTick(() => cropSelectionToFitContent(elementIds))
 }

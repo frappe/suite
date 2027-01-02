@@ -13,7 +13,7 @@
           @click="toggleLock()"
         >
           <span v-if="isSelectionLocked" class="lucide-lock size-3.5" aria-hidden="true" />
-          <span-open v-else class="lucide-lock size-3.5" aria-hidden="true" />
+          <span v-else class="lucide-lock-open size-3.5" aria-hidden="true" />
         </button>
       </div>
       <hr class="border-t" />
@@ -71,7 +71,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, provide } from 'vue'
 
 import {
@@ -109,8 +109,9 @@ const isEditingShapeText = computed(
   () => activeElement.value?.type === 'shape' && focusElementId.value === activeElement.value?.id,
 )
 
-const isSelectionOf = (...types) =>
-  Boolean(firstEditableElement.value) && activeElements.value.every((el) => types.includes(el.type))
+const isSelectionOf = (...types: string[]) =>
+  Boolean(firstEditableElement.value) &&
+  activeElements.value.every((el: { type?: string }) => !!el.type && types.includes(el.type))
 
 const showFont = computed(() => isSelectionOf('text', 'table') || isEditingShapeText.value)
 const isShapeSelection = computed(() => isSelectionOf('shape'))
@@ -129,8 +130,8 @@ const lockClasses = computed(() => [
   isSelectionLocked.value ? 'bg-surface-gray-3 text-ink-gray-7' : 'text-ink-gray-6',
 ])
 
-const keepEditorFocus = (e) => {
-  if (e.target.closest('input, textarea')) return
+const keepEditorFocus = (e: MouseEvent) => {
+  if (e.target instanceof Element && e.target.closest('input, textarea')) return
   e.preventDefault()
 }
 </script>

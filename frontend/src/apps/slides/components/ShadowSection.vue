@@ -59,7 +59,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
 import ColorPicker from '@/apps/slides/components/controls/ColorPicker.vue'
@@ -68,6 +68,7 @@ import PropertyRow from '@/apps/slides/components/controls/PropertyRow.vue'
 import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
+import type { SlideElementData } from '@/apps/slides/types'
 import { defaultShadowColor } from '@/apps/slides/utils/constants'
 
 const defaultShadowBlur = 10
@@ -76,17 +77,20 @@ const hasShadow = computed(() =>
   Boolean(firstEditableElement.value.shadowBlur || firstEditableElement.value.shadowOffset),
 )
 
-const useShadowProperty = (property) => {
+const useShadowProperty = <K extends 'shadowColor' | 'shadowOpacity' | 'shadowAngle'>(
+  property: K,
+) => {
   const elementProperty = useElementProperty(property)
 
-  const setWithShadow = (el, value) => {
+  const setWithShadow = (el: SlideElementData, value: NonNullable<SlideElementData[K]>) => {
     el[property] = value
     if (!el.shadowBlur && !el.shadowOffset) el.shadowBlur = defaultShadowBlur
   }
 
   return {
     ...elementProperty,
-    set: (value) => elementProperty.setEach((el) => setWithShadow(el, value)),
+    set: (value: NonNullable<SlideElementData[K]>) =>
+      elementProperty.setEach((el: SlideElementData) => setWithShadow(el, value)),
     begin: () => elementProperty.begin([property, 'shadowBlur']),
   }
 }

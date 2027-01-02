@@ -20,11 +20,13 @@ const interactionOffset = reactive({ left: 0, top: 0, width: 0, height: 0 })
 
 const rotationDelta = ref(0)
 
+/** @type {import('vue').Ref<import('@/apps/slides/types').ConnectorEnd | null>} */
 const bindPreview = ref(null)
 
-/** @type {import('vue').Ref<{ route: string, start: { elementId: string, anchor: string } | null, end: { elementId: string, anchor: string } | null } | null>} */
+/** @type {import('vue').Ref<import('@/apps/slides/types').ConnectorConfig | null>} */
 const pendingConnector = ref(null)
 
+/** @type {import('vue').Ref<Array<{ x: number, y: number }> | null>} */
 const pendingPoints = ref(null)
 
 const isRotatable = (element) => ['shape', 'image'].includes(element.type)
@@ -70,7 +72,7 @@ const hasLiveGesture = () =>
   rotationDelta.value
 
 const followerGeometry = computed(() => {
-  /** @type {Record<string, object>} */
+  /** @type {Record<string, import('@/apps/slides/types').RoutedConnectorBox>} */
   const geometry = {}
   if (!hasLiveGesture()) return geometry
 

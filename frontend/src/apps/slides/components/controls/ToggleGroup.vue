@@ -25,31 +25,40 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Tooltip } from 'frappe-ui'
+import type { Component } from 'vue'
 
 import { labelClasses } from '@/apps/slides/utils/constants'
 
-const model = defineModel({ default: () => [] })
+interface ToggleGroupOption {
+  value: string
+  label: string
+  icon: Component | string
+}
 
-defineProps({
-  label: String,
-  options: {
-    type: Array,
-    default: () => [],
+const model = defineModel<string[]>({ default: () => [] })
+
+withDefaults(
+  defineProps<{
+    label?: string
+    options?: readonly ToggleGroupOption[]
+  }>(),
+  {
+    options: () => [],
   },
-})
+)
 
-const isActive = (value) => model.value.includes(value)
+const isActive = (value: string) => model.value.includes(value)
 
-const getButtonClass = (value) => [buttonClasses, isActive(value) && activeClasses]
+const getButtonClass = (value: string) => [buttonClasses, isActive(value) && activeClasses]
 
-const getIconClass = (value) => [
+const getIconClass = (value: string) => [
   iconClasses,
   isActive(value) ? 'text-ink-gray-7' : 'text-ink-gray-6',
 ]
 
-const toggle = (value) => {
+const toggle = (value: string) => {
   if (model.value.includes(value)) {
     model.value = model.value.filter((item) => item !== value)
   } else {

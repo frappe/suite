@@ -47,32 +47,32 @@
 
       <rect
         v-if="element.shapeType == 'rectangle'"
-        :x="element.strokeWidth / 2"
-        :y="element.strokeWidth / 2"
-        :width="`calc(100% - ${element.strokeWidth}px)`"
-        :height="`calc(100% - ${element.strokeWidth}px)`"
+        :x="(element.strokeWidth ?? 0) / 2"
+        :y="(element.strokeWidth ?? 0) / 2"
+        :width="`calc(100% - ${element.strokeWidth ?? 0}px)`"
+        :height="`calc(100% - ${element.strokeWidth ?? 0}px)`"
         :fill="element.fillColor"
         :stroke="element.strokeColor"
-        :stroke-width="`${element.strokeWidth}px`"
+        :stroke-width="`${element.strokeWidth ?? 0}px`"
         :stroke-dasharray="strokeDashArray"
         :stroke-linecap="strokeLineCap"
         :rx="element.borderRadius"
         :ry="element.borderRadius"
-        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : null"
+        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : undefined"
       />
 
       <ellipse
         v-else-if="element.shapeType == 'oval'"
         cx="50%"
         cy="50%"
-        :rx="'calc(50% - ' + element.strokeWidth / 2 + 'px)'"
-        :ry="'calc(50% - ' + element.strokeWidth / 2 + 'px)'"
+        :rx="'calc(50% - ' + (element.strokeWidth ?? 0) / 2 + 'px)'"
+        :ry="'calc(50% - ' + (element.strokeWidth ?? 0) / 2 + 'px)'"
         :fill="element.fillColor"
         :stroke="element.strokeColor"
-        :stroke-width="`${element.strokeWidth}px`"
+        :stroke-width="`${element.strokeWidth ?? 0}px`"
         :stroke-dasharray="strokeDashArray"
         :stroke-linecap="strokeLineCap"
-        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : null"
+        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : undefined"
       />
 
       <polygon
@@ -80,15 +80,15 @@
         :points="polygonPoints"
         :fill="element.fillColor"
         :stroke="element.strokeColor"
-        :stroke-width="`${element.strokeWidth}px`"
+        :stroke-width="`${element.strokeWidth ?? 0}px`"
         :stroke-dasharray="strokeDashArray"
         :stroke-linecap="strokeLineCap"
-        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : null"
+        :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : undefined"
       />
 
       <g v-else-if="elbowPath" pointer-events="auto">
         <path
-          v-if="element.strokeWidth < 10"
+          v-if="(element.strokeWidth ?? 0) < 10"
           :d="elbowPath"
           fill="none"
           stroke="transparent"
@@ -98,38 +98,38 @@
           :d="elbowPath"
           fill="none"
           :stroke="`${element.strokeColor}`"
-          :stroke-width="`${element.strokeWidth}px`"
+          :stroke-width="`${element.strokeWidth ?? 0}px`"
           :stroke-dasharray="strokeDashArray"
           :stroke-linecap="strokeLineCap"
           stroke-linejoin="round"
-          :marker-start="startMarker ? `url(#${markerStartId})` : null"
-          :marker-end="endMarker ? `url(#${markerEndId})` : null"
-          :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : null"
+          :marker-start="startMarker ? `url(#${markerStartId})` : undefined"
+          :marker-end="endMarker ? `url(#${markerEndId})` : undefined"
+          :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : undefined"
         />
       </g>
 
       <g v-else-if="element.shapeType == 'line'">
         <line
-          v-if="element.strokeWidth < 10"
+          v-if="(element.strokeWidth ?? 0) < 10"
           :x1="0"
           :x2="'100%'"
-          :y1="element.strokeWidth / 2"
-          :y2="element.strokeWidth / 2"
+          :y1="(element.strokeWidth ?? 0) / 2"
+          :y2="(element.strokeWidth ?? 0) / 2"
           stroke="transparent"
           stroke-width="16"
         />
         <line
           :x1="lineSpan.x1"
           :x2="lineSpan.x2"
-          :y1="element.strokeWidth / 2"
-          :y2="element.strokeWidth / 2"
+          :y1="(element.strokeWidth ?? 0) / 2"
+          :y2="(element.strokeWidth ?? 0) / 2"
           :stroke="`${element.strokeColor}`"
-          :stroke-width="`${element.strokeWidth}px`"
+          :stroke-width="`${element.strokeWidth ?? 0}px`"
           :stroke-dasharray="strokeDashArray"
           :stroke-linecap="strokeLineCap"
-          :marker-start="startMarker ? `url(#${markerStartId})` : null"
-          :marker-end="endMarker ? `url(#${markerEndId})` : null"
-          :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : null"
+          :marker-start="startMarker ? `url(#${markerStartId})` : undefined"
+          :marker-end="endMarker ? `url(#${markerEndId})` : undefined"
+          :filter="shadow.hasShadow ? `url(#${shadowFilterId})` : undefined"
         />
       </g>
     </svg>
@@ -140,8 +140,8 @@
   </div>
 </template>
 
-<script setup>
-import { computed, inject, ref } from 'vue'
+<script setup lang="ts">
+import { computed, inject, ref, type CSSProperties, type Ref } from 'vue'
 
 import TextElement from '@/apps/slides/components/TextElement.vue'
 import { useSvgShadow } from '@/apps/slides/composables/useShadow'
@@ -151,26 +151,28 @@ import {
   interactionOffset,
   pendingPoints,
 } from '@/apps/slides/stores/interaction'
+import type { SlideElementData } from '@/apps/slides/types'
 import { getElbowPathData } from '@/apps/slides/utils/connectors'
 import { getMarkerShape, getMarkerSize, normalizeMarker } from '@/apps/slides/utils/lineMarkers'
 import { getPolygonVertices, isPolygonShape } from '@/apps/slides/utils/shapeGeometry'
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+  }>(),
+  {
+    mode: 'editor',
   },
+)
+
+const element = defineModel<SlideElementData>('element', {
+  required: true,
 })
 
-const element = defineModel('element', {
-  type: Object,
-  default: null,
-})
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const inSlideShowMode = inject<Ref<boolean>>('inSlideShowMode', ref(false))
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const inSlideShowMode = inject('inSlideShowMode', ref(false))
-
-const wrapperStyles = {
+const wrapperStyles: CSSProperties = {
   position: 'relative',
   width: '100%',
   height: '100%',
@@ -186,12 +188,12 @@ const polygonPoints = computed(() => {
   const isActiveInEditor = isActive.value && props.mode == 'editor'
   const offsetWidth = isActiveInEditor ? interactionOffset.width : 0
   const offsetHeight = isActiveInEditor ? interactionOffset.height : 0
-  const width = (element.value?.width ?? 0) + offsetWidth
+  const width = Number(element.value?.width ?? 0) + offsetWidth
   const height = (element.value?.height ?? 0) + offsetHeight
   const strokeInset = (element.value?.strokeWidth ?? 0) / 2
 
   return getPolygonVertices(element.value.shapeType, width, height, strokeInset)
-    .map((v) => `${v.x},${v.y}`)
+    .map((v: { x: number; y: number }) => `${v.x},${v.y}`)
     .join(' ')
 })
 
@@ -200,7 +202,7 @@ const hasText = computed(() => !!element.value?.content)
 const isActive = computed(() => activeElementIds.value.includes(element.value?.id))
 const isEditable = computed(() => focusElementId.value === element.value?.id)
 
-const TEXT_OVERLAY_BASE = {
+const TEXT_OVERLAY_BASE: CSSProperties = {
   position: 'absolute',
   inset: '0',
   display: 'flex',
@@ -211,12 +213,12 @@ const TEXT_OVERLAY_BASE = {
   boxSizing: 'border-box',
 }
 
-const textOverlayStyles = computed(() => ({
+const textOverlayStyles = computed<CSSProperties>(() => ({
   ...TEXT_OVERLAY_BASE,
   pointerEvents: isEditable.value ? 'all' : 'none',
 }))
 
-const handleDoubleClick = (e) => {
+const handleDoubleClick = (e: MouseEvent) => {
   e.stopPropagation()
   if (dragOccurred.value) return
   if (
@@ -245,13 +247,13 @@ const hasMarkers = computed(() => !!(startMarker.value || endMarker.value))
 
 const markerSize = computed(() => getMarkerSize(element.value?.strokeWidth ?? 0))
 
-const markerPathAttrs = (marker) => ({
+const markerPathAttrs = (marker: NonNullable<ReturnType<typeof getMarkerShape>>) => ({
   d: marker.d,
   fill: marker.filled ? element.value.strokeColor : 'none',
   stroke: marker.filled ? 'none' : element.value.strokeColor,
   'stroke-width': element.value.strokeWidth,
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
+  'stroke-linecap': 'round' as const,
+  'stroke-linejoin': 'round' as const,
 })
 
 const follower = computed(() =>
@@ -262,7 +264,7 @@ const lineSpan = computed(() => {
   const isActiveInEditor = isActive.value && props.mode == 'editor'
   const length =
     follower.value?.width ??
-    (element.value?.width ?? 0) + (isActiveInEditor ? interactionOffset.width : 0)
+    Number(element.value?.width ?? 0) + (isActiveInEditor ? interactionOffset.width : 0)
   const startInset = Math.min(startMarker.value?.inset ?? 0, length / 2)
   const endInset = Math.min(endMarker.value?.inset ?? 0, length / 2)
   return { x1: startInset, x2: length - endInset }
@@ -290,21 +292,20 @@ const strokeDashArray = computed(() => {
   const style = element.value?.strokeStyle
   if (style === 'dashed') return `${w * 3} ${w * 2}`
   if (style === 'dotted') return `${w} ${w * 1.5}`
-  return null
+  return undefined
 })
 
-const strokeLineCap = computed(() => (element.value?.strokeStyle === 'dotted' ? 'round' : null))
+const strokeLineCap = computed<'round' | undefined>(() =>
+  element.value?.strokeStyle === 'dotted' ? 'round' : undefined,
+)
 
-const shapeStyles = computed(() => {
-  const styles = {
-    width: '100%',
-    height: '100%',
-    opacity: (element.value?.opacity ?? 100) / 100,
-    overflow: hasMarkers.value || shadow.value.hasShadow || isLine.value ? 'visible' : '',
-    transform: element.value?.points
-      ? ''
-      : `scale(${element.value?.invertX || 1}, ${element.value?.invertY || 1})`,
-  }
-  return styles
-})
+const shapeStyles = computed<CSSProperties>(() => ({
+  width: '100%',
+  height: '100%',
+  opacity: (element.value?.opacity ?? 100) / 100,
+  overflow: hasMarkers.value || shadow.value.hasShadow || isLine.value ? 'visible' : '',
+  transform: element.value?.points
+    ? ''
+    : `scale(${element.value?.invertX || 1}, ${element.value?.invertY || 1})`,
+}))
 </script>

@@ -1,8 +1,16 @@
 <template>
   <div v-if="isDrawing" :style="marqueeStyles"></div>
 </template>
-<script setup>
-import { computed, inject, onBeforeUnmount, onMounted } from 'vue'
+<script setup lang="ts">
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  type CSSProperties,
+  type Ref,
+} from 'vue'
 
 import { useDrawRect } from '@/apps/slides/composables/useDrawRect'
 import {
@@ -15,18 +23,38 @@ import {
 } from '@/apps/slides/stores/element'
 import { getElementDiv } from '@/apps/slides/stores/elementRegistry'
 import { currentSlide } from '@/apps/slides/stores/slide'
+import type { SlideElementData } from '@/apps/slides/types'
 import { selectionColor } from '@/apps/slides/utils/constants'
 
-const slideDiv = inject('slideDiv')
-const slideContainerDiv = inject('slideContainerDiv')
+interface Point {
+  x: number
+  y: number
+}
 
-const emit = defineEmits(['setIsSelecting'])
+interface Bounds {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+interface DrawRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+const slideDiv = inject<Ref<HTMLElement | null>>('slideDiv', ref(null))
+const slideContainerDiv = inject<Ref<HTMLElement | null>>('slideContainerDiv', ref(null))
+
+const emit = defineEmits<{ setIsSelecting: [selecting: boolean] }>()
 
 const SELECTION_START_THRESHOLD = 4
 
 const { isDrawing, drawRect, startDrawing, cancelDrawing } = useDrawRect()
 
-const marqueeStyles = computed(() => ({
+const marqueeStyles = computed<CSSProperties>(() => ({
   position: 'absolute',
   backgroundColor: `${selectionColor}25`,
   width: `${drawRect.width}px`,
@@ -38,12 +66,17 @@ const marqueeStyles = computed(() => ({
   pointerEvents: 'none',
 }))
 
-const getRotatedRectCorners = (center, halfWidth, halfHeight, rotation) => {
+const getRotatedRectCorners = (
+  center: Point,
+  halfWidth: number,
+  halfHeight: number,
+  rotation: number,
+): Point[] => {
   const radians = (rotation * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
 
-  const cornerAt = (x, y) => ({
+  const cornerAt = (x: number, y: number): Point => ({
     x: center.x + x * cos - y * sin,
     y: center.y + x * sin + y * cos,
   })
@@ -56,26 +89,27 @@ const getRotatedRectCorners = (center, halfWidth, halfHeight, rotation) => {
   ]
 }
 
-const getRectCorners = (bounds) => [
+const getRectCorners = (bounds: Bounds): Point[] => [
   { x: bounds.left, y: bounds.top },
   { x: bounds.right, y: bounds.top },
   { x: bounds.right, y: bounds.bottom },
   { x: bounds.left, y: bounds.bottom },
 ]
 
-const getProjectedSpan = (corners, axis) => {
+const getProjectedSpan = (corners: Point[], axis: Point) => {
   const distances = corners.map((corner) => corner.x * axis.x + corner.y * axis.y)
   return { min: Math.min(...distances), max: Math.max(...distances) }
 }
 
-const spansOverlap = (a, b) => a.min <= b.max && b.min <= a.max
+const spansOverlap = (a: { min: number; max: number }, b: { min: number; max: number }) =>
+  a.min <= b.max && b.min <= a.max
 
-const rectsOverlap = (cornersA, cornersB, axes) =>
+const rectsOverlap = (cornersA: Point[], cornersB: Point[], axes: Point[]) =>
   axes.every((axis) =>
     spansOverlap(getProjectedSpan(cornersA, axis), getProjectedSpan(cornersB, axis)),
   )
 
-const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
+const isRotatedElementWithinMarquee = (element: SlideElementData, marqueeBounds: Bounds) => {
   const div = getElementDiv(element.id)
   if (!div) return false
 
@@ -85,15 +119,16 @@ const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
     y: (boundingBox.top + boundingBox.bottom) / 2,
   }
 
+  const rotation = element.rotation || 0
   const elementCorners = getRotatedRectCorners(
     center,
     div.offsetWidth / 2,
     div.offsetHeight / 2,
-    element.rotation,
+    rotation,
   )
   const marqueeCorners = getRectCorners(marqueeBounds)
 
-  const radians = (element.rotation * Math.PI) / 180
+  const radians = (rotation * Math.PI) / 180
   const elementAxis = { x: Math.cos(radians), y: Math.sin(radians) }
   const axes = [
     { x: 1, y: 0 },
@@ -105,10 +140,12 @@ const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
   return rectsOverlap(elementCorners, marqueeCorners, axes)
 }
 
-const isElbowWithinMarquee = (element, marqueeBounds) => {
-  const points = element.points.map((point) => ({
-    x: element.left + point.x,
-    y: element.top + point.y,
+const isElbowWithinMarquee = (element: SlideElementData, marqueeBounds: Bounds) => {
+  const baseLeft = element.left || 0
+  const baseTop = element.top || 0
+  const points = (element.points ?? []).map((point) => ({
+    x: baseLeft + point.x,
+    y: baseTop + point.y,
   }))
   return points.slice(1).some((point, i) => {
     const previous = points[i]
@@ -121,40 +158,40 @@ const isElbowWithinMarquee = (element, marqueeBounds) => {
   })
 }
 
-const isElementWithinMarquee = (element, marqueeBounds) => {
+const isElementWithinMarquee = (element: SlideElementData, marqueeBounds: Bounds) => {
   if (element.points) return isElbowWithinMarquee(element, marqueeBounds)
   if (element.rotation) return isRotatedElementWithinMarquee(element, marqueeBounds)
   return isWithinOverlappingBounds(marqueeBounds, getElementPosition(element.id))
 }
 
-const getElementsWithinMarquee = (rect) => {
-  const marqueeBounds = {
+const getElementsWithinMarquee = (rect: DrawRect) => {
+  const marqueeBounds: Bounds = {
     left: rect.left,
     top: rect.top,
     right: rect.left + rect.width,
     bottom: rect.top + rect.height,
   }
 
-  return currentSlide.value.elements
-    .filter((element) => !element.locked)
-    .filter((element) => isElementWithinMarquee(element, marqueeBounds))
-    .map((element) => element.id)
+  const elements: SlideElementData[] = currentSlide.value.elements
+  return elements.flatMap((element) =>
+    !element.locked && isElementWithinMarquee(element, marqueeBounds) ? [element.id] : [],
+  )
 }
 
-const initSelection = (e) => {
+const initSelection = (e: MouseEvent) => {
   activeElementIds.value = []
   emit('setIsSelecting', true)
-  startDrawing(e, (finalRect) => {
+  startDrawing(e, (finalRect: DrawRect) => {
     emit('setIsSelecting', false)
     const selectedElements = getElementsWithinMarquee(finalRect)
     if (selectedElements.length) setActiveElements(selectedElements)
   })
 }
 
-let cancelSelectionIntent = null
+let cancelSelectionIntent: (() => void) | null = null
 
-const watchForSelectionIntent = (downEvent) => {
-  const detectSelection = (moveEvent) => {
+const watchForSelectionIntent = (downEvent: MouseEvent) => {
+  const detectSelection = (moveEvent: MouseEvent) => {
     if (!moveEvent.buttons) return cancelSelectionIntent?.()
 
     const dx = moveEvent.clientX - downEvent.clientX
@@ -166,7 +203,7 @@ const watchForSelectionIntent = (downEvent) => {
     initSelection(downEvent)
   }
 
-  const deselectOnRelease = (upEvent) => {
+  const deselectOnRelease = (upEvent: MouseEvent) => {
     cancelSelectionIntent?.()
     selectSlide(upEvent)
   }
@@ -181,17 +218,19 @@ const watchForSelectionIntent = (downEvent) => {
   document.addEventListener('mouseup', deselectOnRelease)
 }
 
-const handleMouseDown = (e) => {
+const handleMouseDown = (e: MouseEvent) => {
   if (pendingShapeType.value) return
+  const target = e.target instanceof Element ? e.target : null
   const onBlankSurface =
-    [slideDiv.value, slideContainerDiv.value].includes(e.target) ||
-    e.target?.matches?.('[data-slide-surface]')
+    target === slideDiv.value ||
+    target === slideContainerDiv.value ||
+    Boolean(target?.matches('[data-slide-surface]'))
   if (!onBlankSurface) return
 
   watchForSelectionIntent(e)
 }
 
-const selectSlide = (e) => {
+const selectSlide = (e: MouseEvent) => {
   e.preventDefault()
   e.stopPropagation()
   resetFocus()

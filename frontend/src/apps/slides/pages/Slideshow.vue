@@ -42,7 +42,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { useKeyboardShortcut } from 'frappe-ui'
 import { computed, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue'
 
@@ -78,19 +78,27 @@ import {
   transitionNames,
 } from '@/apps/slides/stores/slideshow'
 import { getTransitionKey } from '@/apps/slides/stores/transition'
+import type { SlideElementData } from '@/apps/slides/types'
 import { usePageTitle } from '@/platform/page-meta'
 
-const props = defineProps({
-  activeSlideId: {
-    type: Number,
-    required: true,
-  },
-})
+type TransitionHook = 'beforeEnter' | 'enter' | 'beforeLeave' | 'leave'
 
-const root = ref(null)
+interface TransitionHookStyle {
+  transform?: string | [string, string]
+  transition?: string
+  opacity?: number
+}
+
+type TransitionDefinition = Record<TransitionHook, TransitionHookStyle>
+
+const props = defineProps<{
+  activeSlideId: number
+}>()
+
+const root = ref<HTMLDivElement | null>(null)
 const transition = ref('none')
 const transform = ref('')
-const opacity = ref(1)
+const opacity = ref<number | undefined>(1)
 const windowWidth = ref(window.innerWidth)
 const windowHeight = ref(window.innerHeight)
 
@@ -101,9 +109,9 @@ const clipPath = computed(() => {
   return `inset(${inset}px 0px ${inset}px 0px)`
 })
 
-const getElementKey = (element) => getTransitionKey(element)
+const getElementKey = (element: SlideElementData) => getTransitionKey(element)
 
-function morphStyle(element) {
+function morphStyle(element: SlideElementData) {
   return {
     viewTransitionName: transitionNames.value.get(element.id),
     viewTransitionClass: element.type,
@@ -130,7 +138,10 @@ const slideStyles = computed(() => {
   }
 })
 
-const transitionMap = computed(() => {
+const transitionMap = computed<{
+  'Slide In'?: TransitionDefinition
+  Fade?: TransitionDefinition
+}>(() => {
   if (!currentSlide.value) return {}
   return {
     'Slide In': {
@@ -166,8 +177,10 @@ const transitionMap = computed(() => {
   }
 })
 
-const applyTransitionStyles = (hook) => {
-  const styles = transitionMap.value?.[currentSlide.value.transition]?.[hook]
+const applyTransitionStyles = (hook: TransitionHook) => {
+  const name = currentSlide.value?.transition
+  if (name !== 'Slide In' && name !== 'Fade') return
+  const styles = transitionMap.value[name]?.[hook]
   if (!styles) return
 
   let transformVal = styles.transform
@@ -180,7 +193,7 @@ const applyTransitionStyles = (hook) => {
   opacity.value = styles.opacity
 }
 
-const beforeSlideEnter = (_el) => {
+const beforeSlideEnter = (_el: Element) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     return
   }
@@ -188,18 +201,18 @@ const beforeSlideEnter = (_el) => {
   applyTransitionStyles('beforeEnter')
 }
 
-const slideEnter = (el, done) => {
+const slideEnter = (el: Element, done: () => void) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     done()
     return
   }
 
-  void el.offsetWidth
+  if (el instanceof HTMLElement) void el.offsetWidth
   applyTransitionStyles('enter')
   done()
 }
 
-const beforeSlideLeave = (_el) => {
+const beforeSlideLeave = (_el: Element) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     return
   }
@@ -207,7 +220,7 @@ const beforeSlideLeave = (_el) => {
   applyTransitionStyles('beforeLeave')
 }
 
-const slideLeave = (el, done) => {
+const slideLeave = (_el: Element, done: () => void) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     done()
     return
@@ -218,7 +231,7 @@ const slideLeave = (el, done) => {
 }
 
 const CURSOR_IDLE_DELAY = 3000
-let cursorTimer = null
+let cursorTimer: ReturnType<typeof setTimeout> | undefined
 
 const resetCursorVisibility = () => {
   cursorHidden.value = false
@@ -270,7 +283,7 @@ const initFullscreenMode = async () => {
   handleFullScreenChange()
 }
 
-function clickThroughMorph(event) {
+function clickThroughMorph(event: MouseEvent) {
   if (event.target == document.documentElement) {
     changeSlideInSlideshow(slideIndex.value + 1)
   }
@@ -281,7 +294,7 @@ document.documentElement.style.viewTransitionName = 'none'
 
 const takeFocus = () => root.value?.focus({ preventScroll: true })
 
-const takeFocusBack = (event) => {
+const takeFocusBack = (event: FocusEvent) => {
   if (!event.relatedTarget)
     setTimeout(() => document.activeElement === document.body && takeFocus())
 }

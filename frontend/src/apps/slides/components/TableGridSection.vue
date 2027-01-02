@@ -23,7 +23,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import ColorPicker from '@/apps/slides/components/controls/ColorPicker.vue'
 import NumberControl from '@/apps/slides/components/controls/NumberControl.vue'
 import PropertyRow from '@/apps/slides/components/controls/PropertyRow.vue'

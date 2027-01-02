@@ -63,7 +63,7 @@
               class="max-w-[94px] border-none text-sm"
               @input="markHexTyped"
               @change="applyTypedHex"
-              @keydown.enter.prevent.stop="(e) => e.target.blur()"
+              @keydown.enter.prevent.stop="handleEnterKey"
               @click="handleColorInputClick"
             />
 
@@ -94,7 +94,7 @@
   </Popover>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { useElementBounding, useEyeDropper } from '@vueuse/core'
 import { Button, TextInput as Input, Popover } from 'frappe-ui'
 import tinycolor from 'tinycolor2'
@@ -104,8 +104,8 @@ import opacityCheckered from '@/apps/slides/assets/opacityCheckered.png'
 import EyeDropper from '@/apps/slides/icons/EyeDropper.vue'
 import { copyToClipboard } from '@/apps/slides/stores/copyPaste'
 
-const shadeSlider = useTemplateRef('shadeSlider')
-const colorSlider = useTemplateRef('colorSlider')
+const shadeSlider = useTemplateRef<HTMLDivElement>('shadeSlider')
+const colorSlider = useTemplateRef<HTMLDivElement>('colorSlider')
 
 const colorRect = useElementBounding(colorSlider)
 const shadeRect = useElementBounding(shadeSlider)
@@ -120,19 +120,32 @@ const sliderClasses = 'h-1/5 rounded-4 cursor-pointer'
 const sliderCursorClasses =
   'relative size-[0.8rem] rounded-4 shadow border bg-white hover:scale-[1.1] transition-transform duration-200 ease-in-out'
 
-const currentColor = defineModel()
+const props = defineProps<{
+  modelValue?: string | null
+}>()
 
-const emit = defineEmits(['colordown', 'colorup', 'update:modelValue'])
+const emit = defineEmits<{
+  colordown: []
+  colorup: []
+  'update:modelValue': [value: string]
+}>()
 
-const currentHue = ref()
-const currentOpacity = ref()
+const currentColor = computed({
+  get: () => props.modelValue ?? undefined,
+  set: (value: string | undefined) => {
+    if (value !== undefined) emit('update:modelValue', value)
+  },
+})
+
+const currentHue = ref<tinycolor.Instance>()
+const currentOpacity = ref(1)
 
 const revertKey = ref(0)
 const hexTyped = ref(false)
 
 const colorHue = ref(0)
-const colorSaturation = ref()
-const colorValue = ref()
+const colorSaturation = ref(0)
+const colorValue = ref(0)
 
 const shadeStyles = computed(() => {
   return {
@@ -168,7 +181,7 @@ const shadeRectStyles = computed(() => {
   }
 })
 
-const handleUpdateHue = (e) => {
+const handleUpdateHue = (e: MouseEvent) => {
   emit('colordown')
   updateHue(e)
   window.addEventListener('mousemove', updateHue)
@@ -191,7 +204,7 @@ const shadeCursorTop = computed(() => {
   return `${(1 - colorValue.value) * SHADE_RECT_HEIGHT - 6}px`
 })
 
-const updateHue = (e) => {
+const updateHue = (e: MouseEvent) => {
   e.preventDefault()
   const clientX = e.clientX - unref(colorRect.left)
 
@@ -216,14 +229,14 @@ const endUpdateHue = () => {
   window.removeEventListener('mouseup', endUpdateHue)
 }
 
-const handleUpdateShade = (e) => {
+const handleUpdateShade = (e: MouseEvent) => {
   emit('colordown')
   updateShade(e)
   window.addEventListener('mousemove', updateShade)
   window.addEventListener('mouseup', endUpdateShade)
 }
 
-const updateShade = (e) => {
+const updateShade = (e: MouseEvent) => {
   e.preventDefault()
 
   const clientX = e.clientX - unref(shadeRect.left)
@@ -249,14 +262,14 @@ const endUpdateShade = () => {
   window.removeEventListener('mouseup', endUpdateShade)
 }
 
-const handleUpdateOpacity = (e) => {
+const handleUpdateOpacity = (e: MouseEvent) => {
   emit('colordown')
   updateOpacity(e)
   window.addEventListener('mousemove', updateOpacity)
   window.addEventListener('mouseup', endUpdateOpacity)
 }
 
-const updateOpacity = (e) => {
+const updateOpacity = (e: MouseEvent) => {
   e.preventDefault()
 
   const clientX = e.clientX - unref(colorRect.left)
@@ -298,7 +311,7 @@ watch(sRGBHex, (newColor) => {
   }
 })
 
-const setColor = (newColor) => {
+const setColor = (newColor: string) => {
   const parsed = tinycolor(newColor)
   if (!parsed.isValid()) {
     revertKey.value++
@@ -326,18 +339,22 @@ function markHexTyped() {
   hexTyped.value = true
 }
 
-function applyTypedHex(event) {
-  if (hexTyped.value) {
+function applyTypedHex(event: Event) {
+  if (hexTyped.value && event.target instanceof HTMLInputElement) {
     hexTyped.value = false
     setColor(event.target.value)
   }
 }
 
-function dropTypedHex(event) {
-  if (hexTyped.value && event.target.tagName !== 'INPUT') {
+function dropTypedHex(event: MouseEvent) {
+  if (hexTyped.value && event.target instanceof Element && event.target.tagName !== 'INPUT') {
     hexTyped.value = false
     revertKey.value++
   }
+}
+
+const handleEnterKey = (event: KeyboardEvent) => {
+  if (event.target instanceof HTMLElement) event.target.blur()
 }
 
 const getDisplayColor = () => {
@@ -349,8 +366,8 @@ const handleClipboardCopy = () => {
   copyToClipboard(getDisplayColor())
 }
 
-const handleColorInputClick = (e) => {
-  e.target.select()
+const handleColorInputClick = (e: MouseEvent) => {
+  if (e.target instanceof HTMLInputElement) e.target.select()
 }
 
 watch(

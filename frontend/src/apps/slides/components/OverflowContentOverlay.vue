@@ -2,7 +2,7 @@
   <div :class="overlayClasses" />
 </template>
 
-<script setup>
+<script setup lang="ts">
 const overlayClasses = [
   'pointer-events-none absolute -inset-px z-[9998] rounded-4',
   'shadow-[0_0_0_200vmax_var(--overlay-color)]',

@@ -5,8 +5,8 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { labelClasses } from '@/apps/slides/utils/constants'
 
-defineProps({ label: String })
+defineProps<{ label?: string }>()
 </script>

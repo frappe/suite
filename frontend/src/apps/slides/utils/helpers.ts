@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'vue'
+
 import { getAttachmentUrl } from './mediaUploads'
 
 const generateUniqueId = () => {
@@ -6,14 +8,8 @@ const generateUniqueId = () => {
 
 const cloneObj = <T>(obj: T): T => JSON.parse(JSON.stringify(obj))
 
-interface CardStyles {
-  backgroundSize: string
-  backgroundPosition: string
-  backgroundImage?: string
-}
-
-const getThumbnailCardStyles = (thumbnail: string) => {
-  const styles: CardStyles = { backgroundSize: 'cover', backgroundPosition: 'center' }
+const getThumbnailCardStyles = (thumbnail: string): CSSProperties => {
+  const styles: CSSProperties = { backgroundSize: 'cover', backgroundPosition: 'center' }
   if (thumbnail) {
     styles.backgroundImage = `url(${getAttachmentUrl(thumbnail)})`
   }

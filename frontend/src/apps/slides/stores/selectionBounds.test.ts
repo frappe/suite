@@ -11,7 +11,7 @@ describe('cropSelectionToFitContent during a live gesture', () => {
     slides.value = [
       {
         clientId: 'c1',
-        elements: [{ id: 1, type: 'text', left: 100, top: 50, width: 200, height: 40 }],
+        elements: [{ id: '1', type: 'text', left: 100, top: 50, width: 200, height: 40 }],
       },
     ]
     slideIndex.value = 0
@@ -20,7 +20,7 @@ describe('cropSelectionToFitContent during a live gesture', () => {
   })
 
   it('leaves the box on the element when nothing is in flight', () => {
-    cropSelectionToFitContent([1])
+    cropSelectionToFitContent(['1'])
 
     expect(selectionBounds.left).toBe(100)
     expect(selectionBounds.top).toBe(50)
@@ -30,7 +30,7 @@ describe('cropSelectionToFitContent during a live gesture', () => {
     interactionOffset.left = -64
     interactionOffset.top = 12
 
-    cropSelectionToFitContent([1])
+    cropSelectionToFitContent(['1'])
 
     expect(selectionBounds.left).toBe(36)
     expect(selectionBounds.top).toBe(62)

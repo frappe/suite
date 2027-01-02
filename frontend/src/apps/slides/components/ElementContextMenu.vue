@@ -6,9 +6,9 @@
   </ContextMenu>
 </template>
 
-<script setup>
-import { ContextMenu } from 'frappe-ui'
-import { computed, inject, ref } from 'vue'
+<script setup lang="ts">
+import { ContextMenu, type DropdownOption, type DropdownOptions } from 'frappe-ui'
+import { computed, inject, ref, type Ref } from 'vue'
 
 import AlignBottom from '@/apps/slides/icons/AlignBottom.vue'
 import AlignCenter from '@/apps/slides/icons/AlignCenter.vue'
@@ -44,20 +44,22 @@ import {
 import { inCropMode, startCrop } from '@/apps/slides/stores/imageCrop'
 import { alignElement, arrangeElements } from '@/apps/slides/stores/placement'
 import { currentSlide, slideIndex } from '@/apps/slides/stores/slide'
+import type { SlideElementData } from '@/apps/slides/types'
 import { buildSlideContextOptions } from '@/apps/slides/utils/slideMenu'
 import { buildTableContextOptions } from '@/apps/slides/utils/tableMenu'
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const openLayoutDialog = inject('openLayoutDialog', () => {})
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const openLayoutDialog = inject<() => void>('openLayoutDialog', () => {})
 
-const contextMenuOptions = ref([])
+const contextMenuOptions = ref<DropdownOptions>([])
 
 const isEditingTable = computed(
   () => activeElement.value?.type === 'table' && focusElementId.value == activeElement.value.id,
 )
 
-const handleContextMenu = (e) => {
-  if (e.target?.isContentEditable) {
+const handleContextMenu = (e: MouseEvent) => {
+  const target = e.target instanceof HTMLElement ? e.target : null
+  if (target?.isContentEditable) {
     if (!isEditingTable.value) return e.stopPropagation()
     contextMenuOptions.value = buildTableContextOptions()
     return
@@ -65,15 +67,14 @@ const handleContextMenu = (e) => {
 
   if (inReadonlyMode.value || inCropMode.value) return e.preventDefault()
 
-  const elementNode = e.target?.closest?.('[data-index]')
+  const elementNode = target?.closest<HTMLElement>('[data-index]')
   if (elementNode) {
-    const element = currentSlide.value?.elements.find(
-      (el) => String(el.id) === elementNode.dataset.index,
-    )
+    const elements: SlideElementData[] = currentSlide.value?.elements ?? []
+    const element = elements.find((el) => String(el.id) === elementNode.dataset.index)
     if (!element || focusElementId.value == element.id) return e.preventDefault()
     setActiveElements([element.id])
     contextMenuOptions.value = buildElementContextOptions()
-  } else if (e.target?.closest?.('[data-selection-box]')) {
+  } else if (target?.closest('[data-selection-box]')) {
     contextMenuOptions.value = buildElementContextOptions()
   } else {
     resetFocus()
@@ -135,7 +136,7 @@ const buildElementContextOptions = () => {
     },
   ]
 
-  const transformOptions = []
+  const transformOptions: DropdownOption[] = []
   if (!isSelectionLocked.value) {
     if (hasBoundConnector.value) {
       transformOptions.push({
@@ -152,7 +153,9 @@ const buildElementContextOptions = () => {
       })
     }
 
-    const isOnlyLines = activeElements.value.every((el) => el.shapeType === 'line')
+    const isOnlyLines = activeElements.value.every(
+      (el: SlideElementData) => el.shapeType === 'line',
+    )
     if (!isOnlyLines) {
       transformOptions.push(
         {
@@ -169,7 +172,7 @@ const buildElementContextOptions = () => {
     )
   }
 
-  const objectOptions = [
+  const objectOptions: DropdownOption[] = [
     isSelectionLocked.value
       ? { label: 'Unlock', icon: 'lucide-lock-open', onClick: () => toggleLock() }
       : { label: 'Lock', icon: 'lucide-lock', onClick: () => toggleLock() },

@@ -11,6 +11,7 @@ import {
 import { currentId } from '@/apps/slides/stores/liveDeck'
 import { changeEditorSlide, slideIndex, slides } from '@/apps/slides/stores/slide'
 
+/** @type {import('@/apps/slides/types').CommandHistory | null} */
 let commandHistory = null
 
 const setCommandHistory = (history) => {

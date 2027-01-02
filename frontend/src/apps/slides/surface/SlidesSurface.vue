@@ -95,6 +95,7 @@ import {
 } from '@/apps/slides/stores/templateLayouts'
 import { cancelVisit, rememberVisit } from '@/apps/slides/stores/visitedCopies'
 import { stopVisitedMedia, storeVisitedMedia } from '@/apps/slides/stores/visitedMedia'
+import type { SlideData } from '@/apps/slides/types'
 import { drawnFontsLoaded, warmBundledFonts } from '@/apps/slides/utils/bundledFonts'
 import { isMediaOwner } from '@/apps/slides/utils/mediaUploads'
 import { collectMediaSources } from '@/apps/slides/utils/pinTargets'
@@ -854,21 +855,29 @@ async function showConvertedSlides(run: number) {
   }
 }
 
-function normalizeCompositeSlide(value: unknown) {
+function normalizeCompositeSlide(value: unknown): SlideData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { elements: [] }
-  const slide: Record<string, unknown> = {}
+  const slide: SlideData = { elements: [] }
   Object.assign(slide, value)
   if (typeof slide.elements === 'string') {
     try {
-      slide.elements = JSON.parse(slide.elements)
+      const parsed: unknown = JSON.parse(slide.elements)
+      slide.elements = Array.isArray(parsed) ? parsed : []
     } catch {
       slide.elements = []
     }
   }
-  slide.elements ??= []
-  slide.clientId = slide.client_id || slide.clientId || slide.name
-  slide.transitionDuration = slide.transition_duration ?? slide.transitionDuration ?? 0
-  slide.fadeUnmatchedElements = slide.fade_unmatched_elements ?? slide.fadeUnmatchedElements ?? 0
+  if (!Array.isArray(slide.elements)) slide.elements = []
+  const clientId = slide.client_id || slide.clientId || slide.name
+  if (typeof clientId === 'string') slide.clientId = clientId
+  const transitionDuration = slide.transition_duration ?? slide.transitionDuration ?? 0
+  if (typeof transitionDuration === 'number' || typeof transitionDuration === 'string') {
+    slide.transitionDuration = transitionDuration
+  }
+  const fadeUnmatched = slide.fade_unmatched_elements ?? slide.fadeUnmatchedElements ?? 0
+  if (typeof fadeUnmatched === 'boolean' || typeof fadeUnmatched === 'number') {
+    slide.fadeUnmatchedElements = fadeUnmatched
+  }
   return slide
 }
 function placeholderSlide(entry: { reference: string; index: number; status: string }) {

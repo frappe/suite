@@ -158,6 +158,7 @@ const reconcileEditorContent = (html) => {
   })
 }
 
+/** @type {import('@/apps/slides/types').EditorStyles} */
 const editorStyles = reactive({
   textAlign: null,
   lineHeight: null,

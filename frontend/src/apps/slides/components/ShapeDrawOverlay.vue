@@ -11,13 +11,13 @@
       :points="previewPoints"
       fill="none"
       :stroke="`${selectionColor}92`"
-      :stroke-width="2 / slideBounds.scale"
+      :stroke-width="2 / (slideBounds.scale || 1)"
     />
   </svg>
   <div v-else-if="isDrawing" :style="previewStyles" />
 </template>
-<script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 
 import { useDrawRect } from '@/apps/slides/composables/useDrawRect'
 import {
@@ -29,6 +29,7 @@ import {
 } from '@/apps/slides/stores/element'
 import { bindPreview, getBindableAt, getTargetBox } from '@/apps/slides/stores/interaction'
 import { slideBounds } from '@/apps/slides/stores/slide'
+import type { ShapeBounds } from '@/apps/slides/types'
 import {
   getConnectorEndpoints,
   getLineBox,
@@ -38,10 +39,27 @@ import {
 import { selectionColor } from '@/apps/slides/utils/constants'
 import { snapToNearest45 } from '@/apps/slides/utils/resize'
 
+interface Point {
+  x: number
+  y: number
+}
+
+interface DrawRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+interface BindRef {
+  elementId: string
+  anchor: string
+}
+
 const { isDrawing, isShiftLocked, drawRect, startPoint, endPoint, startDrawing, cancelDrawing } =
   useDrawRect()
 
-const overlayStyles = {
+const overlayStyles: CSSProperties = {
   position: 'absolute',
   inset: '0',
   cursor: 'crosshair',
@@ -54,24 +72,28 @@ const PORT_SNAP_RADIUS = 14
 const isConnector = computed(() => pendingShapeType.value === 'connector')
 const isLine = computed(() => pendingShapeType.value === 'line' || isConnector.value)
 
-const hoverBind = ref(null)
-let startBind = null
+const hoverBind = ref<BindRef | null>(null)
+let startBind: BindRef | null = null
 
-const toSlideCoords = (e) => ({
-  x: (e.clientX - slideBounds.left) / slideBounds.scale,
-  y: (e.clientY - slideBounds.top) / slideBounds.scale,
-})
+const toSlideCoords = (e: MouseEvent): Point => {
+  const scale = slideBounds.scale || 1
+  return {
+    x: (e.clientX - (slideBounds.left ?? 0)) / scale,
+    y: (e.clientY - (slideBounds.top ?? 0)) / scale,
+  }
+}
 
-const findBind = (e) => {
+const findBind = (e: MouseEvent): BindRef | null => {
   if (e.metaKey || e.ctrlKey) return null
   const point = toSlideCoords(e)
   const target = getBindableAt(point, [startBind?.elementId])
   if (!target) return null
-  const anchor = snapToPort(target.box, point, PORT_SNAP_RADIUS / slideBounds.scale) || 'auto'
+  const anchor =
+    snapToPort(target.box, point, PORT_SNAP_RADIUS / (slideBounds.scale || 1)) || 'auto'
   return { elementId: target.elementId, anchor }
 }
 
-const handleMouseMove = (e) => {
+const handleMouseMove = (e: MouseEvent) => {
   if (isConnector.value) hoverBind.value = findBind(e)
 }
 
@@ -86,10 +108,11 @@ watch(pendingShapeType, (type) => {
   if (!type) pendingShapePreset.value = {}
 })
 
-const routeDrawn = (start, end, strokeWidth) => {
-  const route = pendingShapePreset.value.route ?? 'straight'
+const routeDrawn = (start: Point, end: Point, strokeWidth: number) => {
+  const route =
+    typeof pendingShapePreset.value.route === 'string' ? pendingShapePreset.value.route : 'straight'
   const connector = { route, start: startBind, end: hoverBind.value }
-  const boxFor = (bind) => bind && getTargetBox(bind.elementId)
+  const boxFor = (bind: BindRef | null) => bind && getTargetBox(bind.elementId)
   const line = { ...getLineBox(start, end, strokeWidth), strokeWidth, connector }
   const box = routeConnector(line, boxFor(connector.start), boxFor(connector.end))
   return { box, connector }
@@ -104,27 +127,27 @@ const previewBorderRadius = computed(() => {
   return '0'
 })
 
-const PREVIEW_CLIP_PATHS = {
-  diamond: 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)',
-  triangle: 'polygon(50% 0%, 100% 100%, 0% 100%)',
-  pentagon: 'polygon(50% 0%, 100% 38%, 81% 100%, 19% 100%, 0% 38%)',
-}
-
-const previewClipPath = computed(() => PREVIEW_CLIP_PATHS[pendingShapeType.value] ?? null)
+const previewClipPath = computed<string | undefined>(() => {
+  if (pendingShapeType.value === 'diamond') return 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
+  if (pendingShapeType.value === 'triangle') return 'polygon(50% 0%, 100% 100%, 0% 100%)'
+  if (pendingShapeType.value === 'pentagon')
+    return 'polygon(50% 0%, 100% 38%, 81% 100%, 19% 100%, 0% 38%)'
+  return undefined
+})
 
 const previewPoints = computed(() => {
-  let points = [startPoint, activeEndPoint.value]
+  let points: Point[] = [startPoint, activeEndPoint.value]
   if (isConnector.value) {
     const { box } = routeDrawn(startPoint, activeEndPoint.value, 1)
     const { start, end } = getConnectorEndpoints({ ...box, strokeWidth: 1 })
     points = box.points
-      ? box.points.map((p) => ({ x: box.left + p.x, y: box.top + p.y }))
+      ? box.points.map((p: Point) => ({ x: box.left + p.x, y: box.top + p.y }))
       : [start, end]
   }
   return points.map((p) => `${p.x},${p.y}`).join(' ')
 })
 
-const linePreviewStyles = {
+const linePreviewStyles: CSSProperties = {
   position: 'absolute',
   inset: '0',
   width: '100%',
@@ -134,7 +157,7 @@ const linePreviewStyles = {
   pointerEvents: 'none',
 }
 
-const previewStyles = computed(() => {
+const previewStyles = computed<CSSProperties>(() => {
   const { left, top, width, height } = drawRect
 
   return {
@@ -152,22 +175,30 @@ const previewStyles = computed(() => {
   }
 })
 
-const getLineBounds = (start, end) => ({ x1: start.x, y1: start.y, x2: end.x, y2: end.y })
+const getLineBounds = (start: Point, end: Point) => ({
+  x1: start.x,
+  y1: start.y,
+  x2: end.x,
+  y2: end.y,
+})
 
-const isLineLongEnough = (start, end) => Math.hypot(end.x - start.x, end.y - start.y) >= MIN_SIZE
+const isLineLongEnough = (start: Point, end: Point) =>
+  Math.hypot(end.x - start.x, end.y - start.y) >= MIN_SIZE
 
-const isRectBigEnough = (rect) => rect.width >= MIN_SIZE && rect.height >= MIN_SIZE
+const isRectBigEnough = (rect: DrawRect) => rect.width >= MIN_SIZE && rect.height >= MIN_SIZE
 
-const getDefaultBounds = (point) => {
-  const { width, height } = getShapeDefaults(pendingShapeType.value)
+const getDefaultBounds = (point: Point): ShapeBounds => {
+  const defaults = getShapeDefaults(pendingShapeType.value)
+  const width = defaults.width ?? 0
+  const height = defaults.height ?? 0
   if (isLine.value) {
     return { x1: point.x - width / 2, y1: point.y, x2: point.x + width / 2, y2: point.y }
   }
   return { left: point.x - width / 2, top: point.y - height / 2, width, height }
 }
 
-const addConnector = (start, end) => {
-  const { strokeWidth } = getShapeDefaults('connector')
+const addConnector = (start: Point, end: Point) => {
+  const strokeWidth = getShapeDefaults('connector').strokeWidth ?? 1
   const { box, connector } = routeDrawn(start, end, strokeWidth)
   const isBound = connector.start && connector.end
   if (!isBound && !isLineLongEnough(start, end)) return
@@ -180,19 +211,19 @@ const presetOverrides = () => {
   return overrides
 }
 
-const placeText = (e) => {
+const placeText = (e: MouseEvent) => {
   const point = toSlideCoords(e)
   pendingShapeType.value = null
   addTextElement(undefined, { left: point.x, top: point.y })
 }
 
-const handleMouseDown = (e) => {
+const handleMouseDown = (e: MouseEvent) => {
   if (pendingShapeType.value === 'text') return placeText(e)
   startBind = null
   if (isConnector.value) startBind = findBind(e)
   hoverBind.value = null
 
-  startDrawing(e, (rect, start, end) => {
+  startDrawing(e, (rect: DrawRect, start: Point, end: Point) => {
     if (isShiftLocked.value && isLine.value) end = snapToNearest45(start, end)
 
     if (isConnector.value) {
@@ -203,7 +234,7 @@ const handleMouseDown = (e) => {
 
     const drawnAsLine = isLine.value
     const isBigEnough = drawnAsLine ? isLineLongEnough(start, end) : isRectBigEnough(rect)
-    const drawnBounds = drawnAsLine ? getLineBounds(start, end) : rect
+    const drawnBounds: ShapeBounds = drawnAsLine ? getLineBounds(start, end) : rect
 
     addShapeElement(
       pendingShapeType.value,
@@ -214,7 +245,7 @@ const handleMouseDown = (e) => {
   })
 }
 
-const handleKeyDown = (e) => {
+const handleKeyDown = (e: KeyboardEvent) => {
   if (e.key === 'Shift' && isDrawing.value) {
     isShiftLocked.value = true
   }
@@ -224,7 +255,7 @@ const handleKeyDown = (e) => {
   }
 }
 
-const handleKeyUp = (e) => {
+const handleKeyUp = (e: KeyboardEvent) => {
   if (e.key === 'Shift') isShiftLocked.value = false
 }
 
