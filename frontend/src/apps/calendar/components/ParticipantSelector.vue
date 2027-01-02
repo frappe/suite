@@ -291,7 +291,7 @@ const removeParticipant = (email: string) => {
           @click="selectSuggestion(option)"
         >
           <Avatar
-            :image="option.user_image"
+            :image="option.user_image ?? undefined"
             :label="option.description || option.label"
             size="lg"
           />

@@ -1,6 +1,6 @@
 <template>
   <component
-    :is="isMobile ? BottomSheet : Dialog"
+    :is="surface"
     :title="__('Custom alert')"
     :open="open"
     @update:open="(value: boolean) => (open = value)"
@@ -82,7 +82,7 @@
 
 <script setup lang="ts">
 import { BottomSheet, Button, Dialog, FormControl, TabButtons } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
@@ -100,6 +100,7 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ save: [alert: FormAlert] }>()
 
 const { isMobile } = useScreenSize()
+const surface = computed((): Component => (isMobile.value ? BottomSheet : Dialog))
 const draft = ref<FormAlert | null>(null)
 watch(open, (isOpen) => {
   if (isOpen) draft.value = alert ? { ...alert } : null
@@ -111,7 +112,7 @@ const WHEN_BUTTONS = [
 ]
 const when = computed({
   get: () => (draft.value?.type === 'AbsoluteTrigger' ? 'date' : 'relative'),
-  set: (picked: string) => {
+  set: (picked: string | number) => {
     const action = draft.value?.action ?? 'Display'
     draft.value =
       picked === 'date'

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { BottomSheet, Button, Dialog, FormControl, TabButtons } from 'frappe-ui'
-import { computed, inject, reactive, watch } from 'vue'
+import { computed, inject, reactive, watch, type Component } from 'vue'
 
 import WeekdayPills from '@/apps/calendar/components/WeekdayPills.vue'
 import { getRepeatMessage, type RecurrenceRule } from '@/apps/calendar/utils/format'
 import { useScreenSize } from '@/composables/useScreenSize'
 import { PHONE_ACTION } from '@/platform/phone-width'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { startDate, rRule } = defineProps<{
   startDate: string
   rRule?: Partial<RecurrenceRule> | null
@@ -169,6 +169,7 @@ const END_OPTIONS = [
 ]
 
 const { isMobile } = useScreenSize()
+const surface = computed((): Component => (isMobile.value ? BottomSheet : Dialog))
 
 const DIALOG_OPTIONS = { title: __('Repeat') }
 
@@ -180,7 +181,7 @@ const apply = () => {
 
 <template>
   <component
-    :is="isMobile ? BottomSheet : Dialog"
+    :is="surface"
     v-bind="DIALOG_OPTIONS"
     :open="show"
     @update:open="(value: boolean) => (show = value)"

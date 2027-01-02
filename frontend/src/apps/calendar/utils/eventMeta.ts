@@ -1,16 +1,17 @@
-import { getRepeatMessage } from '@/apps/calendar/utils/format'
+import { getRepeatMessage, type RecurrenceRule } from '@/apps/calendar/utils/format'
 
 interface MetaEvent {
+  id?: string | number
   status?: string
   locations?: Array<{ _name?: string }>
-  links?: Array<{ href?: string }>
-  recurrence_rule?: { frequency?: string }
+  links?: Array<{ href?: string | null }>
+  recurrence_rule?: string | Partial<RecurrenceRule> | null
   organizer?: string
   participants?: Array<{
     participation_status?: string
     email?: string
-    _name?: string
-    user_image?: string
+    _name?: string | null
+    user_image?: string | null
   }>
 }
 
@@ -19,11 +20,6 @@ export const eventPlace = (event: MetaEvent): string => {
   if (place) return place
   if (event.links?.some((l) => l?.href?.includes('/meet/'))) return __('Frappe Meet')
   return ''
-}
-
-const eventRepeat = (event: MetaEvent): string => {
-  if (!event.recurrence_rule?.frequency) return ''
-  return getRepeatMessage(event.recurrence_rule) || ''
 }
 
 const people = (event: MetaEvent) => event.participants ?? []
@@ -43,7 +39,7 @@ export const eventPeople = (event: MetaEvent): string => {
 }
 
 export const eventDescription = (event: MetaEvent): string =>
-  [eventRepeat(event), eventPlace(event)].filter(Boolean).join(' · ')
+  [getRepeatMessage(event.recurrence_rule), eventPlace(event)].filter(Boolean).join(' · ')
 
 export const eventRowDescription = (event: MetaEvent, daySpan?: string | null): string =>
   [eventDescription(event), daySpan].filter(Boolean).join(' · ')

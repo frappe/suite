@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useNow, useStorage } from '@vueuse/core'
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { computed, inject, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
@@ -76,7 +76,7 @@ const setSectionCollapsed = (key: string, collapsed: boolean) =>
 const ownerName = (calendar: CalendarRow) =>
   calendar.account === store.accountId
     ? ''
-    : (user.data.all_accounts.find((a) => a.id === calendar.account)?._name ?? '')
+    : (user.data?.all_accounts.find((a) => a.id === calendar.account)?._name ?? '')
 
 const now = useNow({ interval: 30_000 })
 
@@ -93,12 +93,12 @@ const route = useRoute()
 const router = useRouter()
 const store = userStore()
 
-const user = inject('$user')
+const { userResource: user } = store
 
 const subtitle = computed(() => {
-  const currentAccount = user.data.accounts.find((a) => a.id === store.accountId)
-  if (!currentAccount || currentAccount.is_personal) return user.data.full_name
-  return currentAccount._name
+  const currentAccount = user.data?.accounts.find((a) => a.id === store.accountId)
+  if (!currentAccount || currentAccount.is_personal) return user.data?.full_name ?? ''
+  return currentAccount._name ?? ''
 })
 
 const calendarActions = useCalendarActions()
@@ -151,7 +151,7 @@ const selectView = (view: MobileView) => {
   >
     <AccountSwitcher
       v-if="!isMobile"
-      :accounts="user.data.accounts"
+      :accounts="user.data?.accounts ?? []"
       :active-id="store.accountId"
       :label="subtitle"
       @select="switchAccount"
@@ -245,7 +245,7 @@ const selectView = (view: MobileView) => {
           :collapsible="group.key !== 'mine'"
           :collapsed="group.key !== 'mine' && collapsedSections.includes(group.key)"
           class="!mt-0"
-          @update:collapsed="(collapsed) => setSectionCollapsed(group.key, collapsed)"
+          @update:collapsed="(collapsed) => setSectionCollapsed(group.key, collapsed === true)"
         >
           <SidebarItem
             v-for="calendar in group.calendars"

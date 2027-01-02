@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { useEventListener, useMediaQuery, useMutationObserver, useNow } from '@vueuse/core'
-import { Button, Dropdown, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
+import type { Dayjs } from 'dayjs/esm'
+import {
+  Button,
+  Dropdown,
+  TabButtons,
+  toast,
+  useKeyboardShortcut,
+  type KeyboardShortcutCombo,
+} from 'frappe-ui'
 import {
   Calendar,
   CalendarActiveEvent,
@@ -10,7 +18,6 @@ import {
 } from 'frappe-ui/experimental'
 import {
   computed,
-  inject,
   nextTick,
   onMounted,
   onScopeDispose,
@@ -23,7 +30,12 @@ import {
 import { useRoute, useRouter, type LocationQueryValue } from 'vue-router'
 
 import { api, useMutation, useQuery } from '@/api'
-import type { SearchCalendarEventsWithSharedInput } from '@/apps/calendar/client/generated'
+import type {
+  CalendarEvent,
+  EventCalendar,
+  FrappeEvent,
+  SearchCalendarEventsWithSharedInput,
+} from '@/apps/calendar/client/generated'
 import AppSidebar from '@/apps/calendar/components/AppSidebar.vue'
 import DatesFirstDialog from '@/apps/calendar/components/DatesFirst/DatesFirstDialog.vue'
 import type { DatesFirstStart, Kind } from '@/apps/calendar/components/DatesFirst/kinds'
@@ -62,9 +74,14 @@ import {
   onShownCalendar,
 } from '@/apps/calendar/utils/calendars'
 import { draggedDuration, fromEventZone, shiftedMasterStart } from '@/apps/calendar/utils/datetime'
-import calendarDayjs from '@/apps/calendar/utils/dayjs'
+import dayjs from '@/apps/calendar/utils/dayjs'
 import { monthGridSpan } from '@/apps/calendar/utils/dayRange'
-import { eventRowId, sameEvent, serverEventId } from '@/apps/calendar/utils/eventIdentity'
+import {
+  eventRowId,
+  sameEvent,
+  serverEventId,
+  type EventIdentity,
+} from '@/apps/calendar/utils/eventIdentity'
 import {
   awaitsReply,
   eventPeople,
@@ -109,8 +126,6 @@ import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
-
-const dayjs = inject('$dayjs')
 
 const store = userStore()
 const organisedElsewhere = useGuestCopy()
@@ -195,17 +210,15 @@ watch(
 )
 
 const setRoute = () => {
-  const year = calendarRef.value?.currentYear
-  const month = calendarRef.value?.currentMonth
-  const day = calendarRef.value?.currentDay
+  const calendar = calendarRef.value
+  if (!calendar || calendar.currentDay == null) return
+  const { currentYear: year, currentMonth: month, currentDay: day, activeView: view } = calendar
 
   const target = dayjs().year(year).month(month).date(day)
-  const view = calendarRef.value?.activeView
-  if (view !== 'Month' && view !== 'Week' && view !== 'Day' && view !== 'Agenda') return
   const name = routeForMode(view)
   const accountId = route.params.accountId
 
-  const unit = view === 'Agenda' ? 'month' : view
+  const unit = view === 'Day' ? 'day' : view === 'Week' ? 'week' : 'month'
 
   const location = dayjs().isSame(target, unit)
     ? { name, params: { accountId }, query: route.query }
@@ -232,7 +245,7 @@ const applyRoute = () => {
     date.month() !== calendar.currentMonth ||
     date.date() !== calendar.currentDay
   )
-    calendar.setCalendarDate(date)
+    calendar.setCalendarDate(date.toDate())
 }
 
 onMounted(() => {
@@ -248,7 +261,11 @@ watch(
 
 watch(() => route.name, rememberCalendarView, { immediate: true })
 
-const transformEvent = (event) => {
+type FetchedEvent = CalendarEvent & Partial<Pick<FrappeEvent, 'may_act' | 'approver'>>
+type FetchedRow = ReturnType<typeof transformEvent>
+type EventRow = ReturnType<typeof withCalendarColor>
+
+const transformEvent = (event: FetchedEvent) => {
   const isAllDay = isAllDayEvent(event)
 
   const start = isAllDay ? dayjs(event.start) : fromEventZone(event.start, event.time_zone)
@@ -279,7 +296,7 @@ const transformEvent = (event) => {
 const isOwnEmail = (email: string) =>
   !!participantIdentities.data?.some((id) => id.email === email?.replace('mailto:', ''))
 
-const getEventRole = (event) => {
+const getEventRole = (event: FetchedEvent) => {
   if (participantIdentities.data?.some((id) => id.email === event.organizer.replace('mailto:', '')))
     return 'Organizer'
   if (
@@ -307,7 +324,7 @@ const AGENDA_MONTHS = 3
 
 let fetchedRange: { from: string; to: string } | null = null
 
-const windowFor = (anchor: dayjs.Dayjs) => {
+const windowFor = (anchor: Dayjs) => {
   const first = anchor.startOf('month')
   return {
     from: first.subtract(1, 'month').subtract(1, 'week'),
@@ -330,7 +347,7 @@ async function retryEvents() {
   if (calendars.error) await calendars.refetch()
   await Promise.all([events.refetch(), todayEvents.refetch()])
 }
-const heldRows = shallowRef<ReturnType<typeof transformEvent>[]>()
+const heldRows = shallowRef<FetchedRow[]>()
 watch(
   () => events.data,
   (data) => {
@@ -349,7 +366,7 @@ const frappeEvents = useQuery(api.calendar.frappeAccount.events, () => {
   const { from, to } = windowFor(anchorMonth.value)
   return { from: from.format('YYYY-MM-DD'), to: to.format('YYYY-MM-DD') }
 })
-const heldFrappeRows = shallowRef<ReturnType<typeof transformEvent>[]>([])
+const heldFrappeRows = shallowRef<FetchedRow[]>([])
 watch(
   () => frappeEvents.data,
   (data) => {
@@ -378,7 +395,7 @@ const reloadEvents = () => {
   todayEvents.refetch().catch(() => {})
 }
 
-const withCalendarColor = (event) => {
+const withCalendarColor = (event: FetchedRow) => {
   const row = { ...event, color: calendarColor(event.calendars[0]?.calendar) }
   if (isFromFrappe(event)) return { ...row, type: event.calendars[0]?.calendar_id }
   if (!isTimeOff(event)) return row
@@ -494,16 +511,31 @@ const EDIT_START = { day: new Date(), kind: 'event' as const }
 
 const event = reactive<{ calendarEvent?: EditedEvent; [key: string]: unknown }>({})
 
-const withActualTitle = (event) => ({ ...event, title: event.actualTitle })
+const withActualTitle = <T extends { actualTitle?: string }>(event: T) => ({
+  ...event,
+  title: event.actualTitle,
+})
 
 const SLOT_TIME_FORMATS = ['h:mm a', 'h a', 'HH:mm']
 
-const handleOpenEvent = async (e) => {
+interface OpenRequest {
+  calendarEvent?:
+    | (EventIdentity & {
+        id?: string | number
+        actualTitle?: string
+        calendars?: EventCalendar[]
+      })
+    | null
+  date?: Date | string
+  time?: string | null
+  isFullDay?: boolean
+}
+
+const handleOpenEvent = async (e: OpenRequest) => {
   if (!e.calendarEvent) {
-    const time =
-      !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null
+    const time = !e.isFullDay && e.time ? dayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null
     return openDatesFirst({
-      day: calendarDayjs(e.date).toDate(),
+      day: dayjs(e.date).toDate(),
       time,
       allDay: e.isFullDay === true,
       kind: 'event',
@@ -532,7 +564,7 @@ const handleOpenEvent = async (e) => {
     })
 }
 
-const selectedCalendarEvent = ref(null)
+const selectedCalendarEvent = ref<EventRow | null>(null)
 
 const {
   slot: quickSlot,
@@ -570,9 +602,8 @@ const openQuickCreate = (e: CalendarCellClickData) => {
   const cell = e.e?.currentTarget instanceof Element ? e.e.currentTarget : null
   openQuick(
     {
-      date: calendarDayjs(e.date).format('YYYY-MM-DD'),
-      time:
-        !e.isFullDay && e.time ? calendarDayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null,
+      date: dayjs(e.date).format('YYYY-MM-DD'),
+      time: !e.isFullDay && e.time ? dayjs(e.time, SLOT_TIME_FORMATS).format('HH:mm') : null,
       allDay: e.isFullDay === true,
     },
     cell,
@@ -603,7 +634,7 @@ const quickMoreOptions = ({
   const draft = { ...quickDraft(), ...extras }
   closeQuick()
   openDatesFirst({
-    day: calendarDayjs(made.date).toDate(),
+    day: dayjs(made.date).toDate(),
     time: made.isAllDay ? null : made.startTime,
     allDay: made.isAllDay,
     kind,
@@ -660,7 +691,7 @@ watch(quickSlot, (made) => {
   if (!made && CalendarActiveEvent.value === QUICK_ROW_ID) CalendarActiveEvent.value = ''
 })
 
-const handleEventClick = ({ calendarEvent }) =>
+const handleEventClick = ({ calendarEvent }: { calendarEvent: EventIdentity }) =>
   router.replace({
     query: {
       ...route.query,
@@ -670,7 +701,7 @@ const handleEventClick = ({ calendarEvent }) =>
     },
   })
 
-const railOpen = ref<{ id: string; recurrence?: string; account: string } | null>(null)
+const railOpen = ref<{ id?: string; recurrence?: string; account?: string } | null>(null)
 
 const railEvent = computed(() => {
   if (!railOpen.value) return null
@@ -707,6 +738,15 @@ const newButton = computed(() =>
 type ViewMode = { label: string; value: CalendarMode; iconLeft: string }
 
 const viewTabs = (modes: ViewMode[]) => modes.map((mode) => ({ ...mode, label: __(mode.label) }))
+
+const pickView = (
+  modes: ViewMode[],
+  picked: string | number,
+  pick: (view: CalendarMode) => void,
+) => {
+  const mode = modes.find(({ value }) => value === picked)
+  if (mode) pick(mode.value)
+}
 
 const viewMenu = (modes: ViewMode[], active: CalendarMode, pick: (view: CalendarMode) => void) =>
   viewTabs(modes).map((mode) => ({
@@ -760,7 +800,7 @@ const openDatesFirst = (start: DatesFirstStart) => {
   showDatesFirst.value = true
 }
 
-const openNewEventFromRoute = async (flag) => {
+const openNewEventFromRoute = async (flag: unknown) => {
   if (!flag) return
   const { new: _new, ...query } = route.query
   await router.replace({ query })
@@ -803,7 +843,15 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
 ])
 onScopeDispose(unregisterPaletteGroups)
 
-const calendarShortcut = (combo: string, description: string, handler: () => void) => ({
+const showView = (view: CalendarMode) => {
+  if (calendarRef.value) calendarRef.value.activeView = view
+}
+
+const calendarShortcut = (
+  combo: KeyboardShortcutCombo,
+  description: string,
+  handler: () => void,
+) => ({
   combo,
   description: __(description),
   group: __('Calendar'),
@@ -812,16 +860,22 @@ const calendarShortcut = (combo: string, description: string, handler: () => voi
 })
 useKeyboardShortcut([
   calendarShortcut('E', 'New event', () => handleOpenEvent({ date: newEventDate() })),
-  calendarShortcut('T', 'Go to today', () => calendarRef.value.setCalendarDate()),
-  calendarShortcut('ArrowLeft', 'Previous', () => calendarRef.value.decrement()),
-  calendarShortcut('ArrowRight', 'Next', () => calendarRef.value.increment()),
-  calendarShortcut('D', 'Day view', () => (calendarRef.value.activeView = 'Day')),
-  calendarShortcut('W', 'Week view', () => (calendarRef.value.activeView = 'Week')),
-  calendarShortcut('M', 'Month view', () => (calendarRef.value.activeView = 'Month')),
-  calendarShortcut('A', 'Agenda view', () => (calendarRef.value.activeView = 'Agenda')),
+  calendarShortcut('T', 'Go to today', () => calendarRef.value?.setCalendarDate()),
+  calendarShortcut('ArrowLeft', 'Previous', () => calendarRef.value?.decrement()),
+  calendarShortcut('ArrowRight', 'Next', () => calendarRef.value?.increment()),
+  calendarShortcut('D', 'Day view', () => showView('Day')),
+  calendarShortcut('W', 'Week view', () => showView('Week')),
+  calendarShortcut('M', 'Month view', () => showView('Month')),
+  calendarShortcut('A', 'Agenda view', () => showView('Agenda')),
 ])
 
-const toggleEventDetail = (calendarEvent, anchor: Element | null = null, viaRail = false) => {
+type PressedEvent = EventIdentity & { id?: string | number }
+
+const toggleEventDetail = (
+  calendarEvent: PressedEvent,
+  anchor: Element | null = null,
+  viaRail = false,
+) => {
   if (isQuickRow(calendarEvent.id)) return
   clickedAnchor.value = anchor
   if (sameEvent(openEvent.value, calendarEvent)) return closeEventDetail()
@@ -905,10 +959,7 @@ const openSearchResult = (row: EventIdentity) => {
   handleEventClick({ calendarEvent: row })
 }
 
-const openEventRow = (
-  event: { id?: string | number; recurrence_id?: string | null },
-  date: string,
-) => {
+const openEventRow = (event: PressedEvent, date: string) => {
   const key = `${String(event.id ?? '') + (event.recurrence_id ?? '')}@${date}`
   if (key === openRow.value) return closeEventDetail()
   openRow.value = key
@@ -924,16 +975,14 @@ const emailParticipants = useEmailParticipants({
   isPhone: () => isMobile.value,
 })
 
-const findLinkedEvent = <
-  T extends { account?: string; event_id?: string; recurrence_id?: string | null },
->(
-  sources: Array<T[] | null | undefined>,
-  id,
-  recurrence,
-  account = route.query.account || route.params.accountId,
+const findLinkedEvent = (
+  sources: Array<FetchedRow[] | null | undefined>,
+  id: unknown,
+  recurrence: unknown,
+  account: unknown = route.query.account || route.params.accountId,
 ) => {
   if (!id) return null
-  const lists = sources.filter((data) => Array.isArray(data) && data.length)
+  const lists = sources.flatMap((data) => (data?.length ? [data] : []))
   for (const data of lists) {
     const own = matchLinkedEvent(
       data.filter((e) => e.account === account),
@@ -949,7 +998,7 @@ const findLinkedEvent = <
   return null
 }
 
-const matchLinkedEvent = (data, id, recurrence) => {
+const matchLinkedEvent = (data: FetchedRow[], id: unknown, recurrence: unknown) => {
   const rec = typeof recurrence === 'string' ? recurrence : ''
   const exact = data.find((e) => e.event_id === id && (e.recurrence_id ?? '') === rec)
   if (exact) return exact
@@ -1018,7 +1067,7 @@ type DraggedEvent = GridEvent & {
   event_id?: string
   master_id?: string
   master_start?: string
-  recurrence_id?: string
+  recurrence_id?: string | null
   participants?: { email: string }[]
   isAllDay?: boolean
   isDraft?: boolean
@@ -1039,7 +1088,17 @@ watch([showRecurringEventModal, showNotifyModal], ([recurring, notify]) => {
   if (!recurring && !notify && !confirmed) revertUpdate()
 })
 
-const handleUpdate = (e) => {
+type DroppedEvent = DraggedEvent & {
+  id?: string | number
+  fromDate?: string
+  toDate?: string
+  fromTime?: string
+  toTime?: string
+  actualTitle?: string
+  calendars?: EventCalendar[]
+}
+
+const handleUpdate = (e: DroppedEvent) => {
   if (e.id === QUICK_HELD_ID) return revertUpdate()
   if (e.id === QUICK_ROW_ID) {
     moveQuick(e)
@@ -1080,13 +1139,11 @@ const hasParticipantsOtherThanUser = computed(() =>
 const submitEvent = (sendEmail: boolean) => {
   confirmed = true
   showNotifyModal.value = false
-  eventToBeUpdated.start = dayjs(eventToBeUpdated.fromDateTime).format('YYYY-MM-DDTHH:mm:ss')
+  const { fromDateTime = '', toDateTime = '' } = eventToBeUpdated
+  eventToBeUpdated.start = dayjs(fromDateTime).format('YYYY-MM-DDTHH:mm:ss')
   if (!eventToBeUpdated.isAllDay) {
     eventToBeUpdated.time_zone = userTimeZone()
-    eventToBeUpdated.duration = draggedDuration(
-      eventToBeUpdated.fromDateTime,
-      eventToBeUpdated.toDateTime,
-    )
+    eventToBeUpdated.duration = draggedDuration(fromDateTime, toDateTime)
   }
 
   if (updateScope.value === 'instance') return editEventInstanceSubmit({ sendEmail })
@@ -1095,7 +1152,7 @@ const submitEvent = (sendEmail: boolean) => {
     eventToBeUpdated.start = shiftedMasterStart(
       eventToBeUpdated.master_start,
       shownStart(eventToBeUpdated.startBeforeDrag),
-      dayjs(eventToBeUpdated.fromDateTime),
+      dayjs(fromDateTime),
     )
     eventToBeUpdated.time_zone = eventToBeUpdated.masterTimeZone || eventToBeUpdated.time_zone
   }
@@ -1104,13 +1161,15 @@ const submitEvent = (sendEmail: boolean) => {
     updateScope.value === 'following'
       ? shownStart(eventToBeUpdated.startBeforeDrag)
       : dayjs(eventToBeUpdated.master_start)
+  const rule = eventToBeUpdated.recurrence_rule
   if (
     anchorWas?.isValid() &&
-    eventToBeUpdated.recurrence_rule &&
+    rule &&
+    typeof rule === 'object' &&
     !anchorWas.isSame(dayjs(eventToBeUpdated.start), 'day')
   )
     eventToBeUpdated.recurrence_rule = reanchoredRule(
-      eventToBeUpdated.recurrence_rule,
+      rule,
       anchorWas,
       dayjs(eventToBeUpdated.start),
     )
@@ -1120,12 +1179,12 @@ const submitEvent = (sendEmail: boolean) => {
   return editEventSubmit({ sendEmail })
 }
 
-const shownStart = (start: string) =>
+const shownStart = (start = '') =>
   eventToBeUpdated.isAllDay ? dayjs(start) : fromEventZone(start, eventToBeUpdated.masterTimeZone)
 
 const instanceStart = () => {
   const eventZone = eventToBeUpdated.masterTimeZone || eventToBeUpdated.time_zone
-  if (eventToBeUpdated.isAllDay || !eventZone || !dayjs?.tz) return eventToBeUpdated.start
+  if (eventToBeUpdated.isAllDay || !eventZone) return eventToBeUpdated.start
   return dayjs
     .tz(eventToBeUpdated.fromDateTime, userTimeZone())
     .tz(eventZone)
@@ -1134,17 +1193,27 @@ const instanceStart = () => {
 
 const onEventSaved = {
   onSuccess: () => raiseToast(__('Event updated'), 'success'),
-  onError: (error) => {
+  onError: (error: Error) => {
     revertUpdate()
     raiseToast(refusalText(error, __('Could not update the event')), 'error')
   },
 }
 
 const editEventInstance = useMutation(api.calendar.events.updateInstance, { silent: true })
+const draggedOccurrence = () => {
+  const { account, master_id, recurrence_id } = eventToBeUpdated
+  if (!account || !master_id || !recurrence_id)
+    throw new Error('An occurrence update requires an account, series and recurrence ID')
+  return { account, master_id, recurrence_id }
+}
+const draggedSeries = () => {
+  const { account } = eventToBeUpdated
+  const id = serverEventId(eventToBeUpdated)
+  if (!account || !id) throw new Error('An event update requires an account and event ID')
+  return { account, id }
+}
 const editEventInstanceInput = ({ sendEmail }: { sendEmail: boolean }) => ({
-  account: eventToBeUpdated.account,
-  master_id: eventToBeUpdated.master_id,
-  recurrence_id: eventToBeUpdated.recurrence_id,
+  ...draggedOccurrence(),
   patch: {
     start: instanceStart(),
     duration: eventToBeUpdated.duration,
@@ -1165,9 +1234,7 @@ async function editEventInstanceSubmit(input: { sendEmail: boolean }) {
 const splitSeries = useMutation(api.calendar.events.splitSeries, { silent: true })
 const splitSeriesInput = ({ sendEmail }: { sendEmail: boolean }) => ({
   ...gridEventFields(eventToBeUpdated),
-  account: eventToBeUpdated.account,
-  master_id: eventToBeUpdated.master_id,
-  recurrence_id: eventToBeUpdated.recurrence_id,
+  ...draggedOccurrence(),
   send_scheduling_messages: sendEmail,
 })
 async function splitSeriesSubmit(input: { sendEmail: boolean }) {
@@ -1184,8 +1251,7 @@ async function splitSeriesSubmit(input: { sendEmail: boolean }) {
 const editEvent = useMutation(api.calendar.events.update, { silent: true })
 const editEventInput = ({ sendEmail }: { sendEmail: boolean }) => ({
   ...gridEventFields(eventToBeUpdated),
-  account: eventToBeUpdated.account,
-  id: serverEventId(eventToBeUpdated),
+  ...draggedSeries(),
   uid: eventToBeUpdated.uid,
   send_scheduling_messages: sendEmail,
 })
@@ -1224,7 +1290,7 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
       :calendar-color="calendarColor"
       :month="calendarRef?.currentMonth"
       :year="calendarRef?.currentYear"
-      :day="calendarRef?.currentDay"
+      :day="calendarRef?.currentDay ?? undefined"
       :events="visibleTodayEvents"
       :selected-event="openEvent"
       @select-date="(date) => calendarRef?.setCalendarDate(date)"
@@ -1293,7 +1359,7 @@ const NOTIFY_MODAL_OPTIONS = notifyUpdateModal()
                   size="md"
                   :options="viewTabs(enabledModes)"
                   :model-value="activeView"
-                  @update:model-value="(view) => updateActiveView(view)"
+                  @update:model-value="(view) => pickView(enabledModes, view, updateActiveView)"
                 />
                 <Dropdown v-else :options="viewMenu(enabledModes, activeView, updateActiveView)">
                   <Button

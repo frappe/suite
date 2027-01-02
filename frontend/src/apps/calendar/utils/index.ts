@@ -1,5 +1,6 @@
 import { toast } from 'frappe-ui'
 
+import type { DisplayParticipant } from '@/apps/calendar/types/doctypes'
 import { htmlText } from '@/platform/htmlText'
 import { translate as __ } from '@/platform/translation'
 
@@ -32,16 +33,16 @@ export const newGuest = (email: string, name?: string | null) => ({
 })
 
 export const getReorderedParticipants = (
-  participants,
-  organizerEmail,
+  participants: readonly DisplayParticipant[],
+  organizerEmail: string,
   originalParticipants?: { email: string }[],
-) => {
+): DisplayParticipant[] => {
   const original = new Set(originalParticipants?.map((p) => p.email) || [])
 
   const organizer = participants.find((p) => p.email === organizerEmail)
-  const rest = participants
-    .filter((p) => p.email !== organizerEmail)
-    .map((p) => ({ ...p, isOrganizer: false, isNew: !original.has(p.email) }))
+  const rest = participants.flatMap((p) =>
+    p.email === organizerEmail ? [] : [{ ...p, isOrganizer: false, isNew: !original.has(p.email) }],
+  )
 
   return organizer ? [{ ...organizer, isOrganizer: true }, ...rest] : rest
 }

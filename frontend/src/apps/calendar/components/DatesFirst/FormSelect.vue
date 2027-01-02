@@ -1,6 +1,6 @@
 <template>
   <component
-    :is="label ? FormControl : Select"
+    :is="control"
     v-if="!isMobile"
     v-bind="{ ...$attrs, ...(label ? { type: 'select', label } : {}) }"
     :model-value="modelValue"
@@ -42,7 +42,7 @@
 
 <script setup lang="ts" generic="T extends { label: string; value: string; apart?: boolean }">
 import { FormControl, Select } from 'frappe-ui'
-import { computed, h, ref, useAttrs, type VNode } from 'vue'
+import { computed, h, ref, useAttrs, type Component, type VNode } from 'vue'
 
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { useScreenSize } from '@/platform/phone-width'
@@ -53,7 +53,7 @@ const { options, label, variant } = defineProps<{
   label?: string
   variant?: 'subtle' | 'ghost'
 }>()
-const modelValue = defineModel<string>()
+const modelValue = defineModel<string>({ required: true })
 const slots = defineSlots<{
   prefix?: () => unknown
   'item-prefix'?: (props: { item: T }) => VNode[]
@@ -62,6 +62,7 @@ const slots = defineSlots<{
 
 const { isMobile } = useScreenSize()
 const attrs = useAttrs()
+const control = computed((): Component => (label ? FormControl : Select))
 const open = ref(false)
 
 const name = computed(() => {

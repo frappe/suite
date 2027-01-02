@@ -173,7 +173,7 @@ export interface GridEvent {
   start?: string
   duration?: string
   time_zone?: string
-  recurrence_rule?: string | Record<string, unknown> | null
+  recurrence_rule?: string | RecurrenceRule | null
   show_without_time?: number | boolean
   privacy?: string
   free_busy_status?: string

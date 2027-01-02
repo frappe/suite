@@ -52,7 +52,8 @@
             :config="config"
             :loading="loading"
             :on-click="
-              ({ calendarEvent }) => emit('selectEvent', calendarEvent, calendarEvent.fromDate)
+              ({ calendarEvent }) =>
+                emit('selectEvent', calendarEvent, calendarEvent.fromDate ?? '')
             "
             :on-cell-click="(slot) => slot.isFullDay || emit('selectSlot', slot)"
           >

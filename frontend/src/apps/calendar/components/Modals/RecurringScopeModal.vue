@@ -6,7 +6,7 @@ import type { RecurringScope, RecurringScopeOption } from '@/apps/calendar/utils
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { useScreenSize } from '@/platform/phone-width'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const {
   title,
@@ -37,6 +37,10 @@ watch(
   { immediate: true },
 )
 
+const pick = (value: string | number | boolean | undefined) => {
+  scope.value = options.find((option) => option.value === value)?.value
+}
+
 const confirm = () => {
   if (scope.value) emit('confirm', scope.value)
 }
@@ -60,7 +64,7 @@ const sheetActions = computed(() =>
   <AdaptiveDialog v-if="isMobile" v-model:open="show" :title :actions="sheetActions" />
   <Dialog v-else v-model:open="show" size="sm" :title="title" :icon="icon" :theme="iconTheme">
     <template #default>
-      <RadioGroup v-model="scope" padded>
+      <RadioGroup :model-value="scope" padded @update:model-value="pick">
         <Radio
           v-for="option in options"
           :key="option.value"
