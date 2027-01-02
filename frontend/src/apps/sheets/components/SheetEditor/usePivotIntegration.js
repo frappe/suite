@@ -122,7 +122,7 @@ export function usePivotIntegration({
 
   const pivotFabStyle = computed(() => {
     void pivotVersion.value
-    renderVersion.value
+    void renderVersion.value
     const cfg = activePivotConfig.value
     const grid = getGrid()
     const ext = cfg?._extent
@@ -139,7 +139,7 @@ export function usePivotIntegration({
 
   const pivotHighlightStyle = computed(() => {
     void pivotVersion.value
-    renderVersion.value
+    void renderVersion.value
     const cfg = activePivotConfig.value
     const grid = getGrid()
     const ext = cfg?._extent

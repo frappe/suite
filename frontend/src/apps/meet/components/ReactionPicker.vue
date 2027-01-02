@@ -35,7 +35,7 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka
 
 import { translate as __ } from '@/platform/translation'
 
-const props = defineProps<{
+defineProps<{
   isOpen?: boolean
 }>()
 

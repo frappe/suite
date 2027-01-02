@@ -7,7 +7,7 @@
           :model-value="filter.calendar"
           :label="__('Look in')"
           :options="calendarSelectOptions"
-          @update:model-value="filter.calendar = typeof $event === 'string' ? $event : ''"
+          @update:model-value="patch('calendar', typeof $event === 'string' ? $event : '')"
         >
           <template #item-prefix="{ item }">
             <CalendarColorDot v-if="item.color" :color="item.color" />
@@ -15,28 +15,40 @@
         </Select>
       </div>
       <div data-field="organizer">
-        <ContactCombobox v-model="filter.organizer" :account="account" :label="__('Organiser')" />
+        <ContactCombobox
+          :model-value="filter.organizer"
+          :account="account"
+          :label="__('Organiser')"
+          @update:model-value="patch('organizer', $event)"
+        />
       </div>
       <div data-field="attendee">
-        <ContactCombobox v-model="filter.attendee" :account="account" :label="__('Attendee')" />
+        <ContactCombobox
+          :model-value="filter.attendee"
+          :account="account"
+          :label="__('Attendee')"
+          @update:model-value="patch('attendee', $event)"
+        />
       </div>
       <div class="flex space-x-4">
         <div data-field="after" class="w-full">
           <DatePicker
-            v-model="filter.after"
+            :model-value="filter.after"
             v-model:open="afterOpen"
             :label="__('From date')"
             :placeholder="__('Any date')"
             class="w-full"
+            @update:model-value="patch('after', $event)"
           />
         </div>
         <div data-field="before" class="w-full">
           <DatePicker
-            v-model="filter.before"
+            :model-value="filter.before"
             v-model:open="beforeOpen"
             :label="__('To date')"
             :placeholder="__('Any date')"
             class="w-full"
+            @update:model-value="patch('before', $event)"
           />
         </div>
       </div>
@@ -70,6 +82,14 @@ const props = defineProps<{
     color?: string
   }[]
 }>()
+
+const emit = defineEmits<{
+  patch: [changes: Partial<CalendarSearchFilter>]
+}>()
+
+const patch = <K extends keyof CalendarSearchFilter>(key: K, value: CalendarSearchFilter[K]) => {
+  emit('patch', { [key]: value })
+}
 
 const panel = ref<HTMLElement | null>(null)
 

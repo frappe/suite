@@ -15,16 +15,8 @@ const files = args
 
 const oxlintBaselineRules = new Map([
   ['typescript(no-explicit-any)', '@typescript-eslint/no-explicit-any'],
-  ['typescript(no-empty-object-type)', '@typescript-eslint/no-empty-object-type'],
-  ['eslint(no-unused-expressions)', '@typescript-eslint/no-unused-expressions'],
-  ['eslint(no-unused-vars)', '@typescript-eslint/no-unused-vars'],
-  ['eslint(prefer-const)', 'prefer-const'],
 ])
-const vueBaselineRules = new Set([
-  'vue/block-lang',
-  'vue/no-mutating-props',
-  '@typescript-eslint/no-unused-vars',
-])
+const vueBaselineRules = new Set(['vue/block-lang'])
 const jsSourcePattern = /\.(?:[cm]?[jt]sx?|vue)$/
 
 const hardErrors = []

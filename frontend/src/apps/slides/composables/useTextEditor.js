@@ -355,13 +355,6 @@ export const useTextEditor = () => {
     }
   }
 
-  const getCSSString = (currentStyle, property, value) => {
-    const val = property == 'opacity' ? `${value}%` : property == 'fontSize' ? `${value}px` : value
-    const prop = property.replace(/([A-Z])/g, '-$1').toLowerCase()
-    const newStyle = `${prop}: ${val}`
-    return currentStyle ? `${currentStyle}; ${newStyle}` : newStyle
-  }
-
   const getActiveListType = (editor) => {
     const { doc, selection } = editor.state
     const found = new Set()

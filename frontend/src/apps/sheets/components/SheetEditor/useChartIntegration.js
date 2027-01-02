@@ -157,7 +157,7 @@ export function useChartIntegration({
     isDirty.value = true
   }
 
-  function onChartRefresh(id) {
+  function onChartRefresh(_id) {
     chartDataVersion.value++
   }
 

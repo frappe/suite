@@ -83,7 +83,7 @@ describe('acVisible', () => {
 
 describe('closeAc', () => {
   it('clears acItems and resets acUp', () => {
-    const { acItems, acUp, acVisible, closeAc, updateAc } = makeAc()
+    const { acUp, acVisible, closeAc, updateAc } = makeAc()
     updateAc('=SU', 3)
     acUp.value = true
     closeAc()

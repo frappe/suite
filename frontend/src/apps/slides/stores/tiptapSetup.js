@@ -16,7 +16,6 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { cellAround, CellSelection } from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { StarterKit } from '@tiptap/starter-kit'
-import { Editor } from '@tiptap/vue-3'
 
 import { isReceivedChange } from '@/apps/slides/collab/receivedChange'
 import { scaleAwareColumnResizing } from '@/apps/slides/utils/columnResizing'
@@ -280,7 +279,7 @@ const CustomListItem = ListItem.extend({
     }
   },
 
-  renderHTML({ node, HTMLAttributes, ...rest }) {
+  renderHTML({ node, HTMLAttributes }) {
     const liAttrs = { ...HTMLAttributes }
 
     liAttrs.style = getItemStyle(node, liAttrs.style)

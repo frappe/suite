@@ -19,28 +19,6 @@ interface CleanStylesOptions {
   allowProperty?: (property: string, value: string) => boolean
 }
 
-function parseStyle(style: string): Map<string, string> {
-  const map = new Map<string, string>()
-
-  style
-    .split(';')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .forEach((entry) => {
-      const [key, ...rest] = entry.split(':')
-      if (!key || rest.length === 0) return
-      map.set(key.trim(), rest.join(':').trim())
-    })
-
-  return map
-}
-
-function serializeStyle(map: Map<string, string>): string {
-  return Array.from(map.entries())
-    .map(([k, v]) => `${k}: ${v}`)
-    .join('; ')
-}
-
 const CleanStyles = Extension.create<CleanStylesOptions>({
   name: 'cleanStyles',
 
@@ -64,7 +42,7 @@ const CleanStyles = Extension.create<CleanStylesOptions>({
               (mark) => mark.type.name === textStyleType.name,
             )?.[0]
 
-            for (let [key, validator] of Object.entries(this.options.validators)) {
+            for (const [key, validator] of Object.entries(this.options.validators)) {
               const value = node.attrs[key]
               if (value && !validator(`${value}`)) {
                 delete node.attrs[key]

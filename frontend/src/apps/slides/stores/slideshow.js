@@ -129,8 +129,8 @@ const prefetchNextSlide = () => {
     if (element.type === 'image' && element.src) {
       prefetchAsset(element.src, 'image')
     } else if (element.type === 'video') {
-      element.poster && prefetchAsset(element.poster, 'image')
-      element.src && !currentHasVideo && warmVideo(element.src, nextSlideIndex)
+      if (element.poster) prefetchAsset(element.poster, 'image')
+      if (element.src && !currentHasVideo) warmVideo(element.src, nextSlideIndex)
     }
   })
   releaseVideoWarmers(nextSlideIndex)

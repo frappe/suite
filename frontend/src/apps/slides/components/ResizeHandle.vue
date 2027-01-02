@@ -30,7 +30,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['startResize'])
+defineEmits(['startResize'])
 
 const scaledPx = (value) => `${value / slideBounds.scale}px`
 

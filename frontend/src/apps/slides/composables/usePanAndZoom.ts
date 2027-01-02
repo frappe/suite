@@ -78,8 +78,8 @@ export const usePanAndZoom = (
 
   const limitScale = () => {
     if (!transformObj) return
-    let scale = Math.hypot(initialMatrix.a, initialMatrix.b)
-    let currentScale = transformObj.scale * scale
+    const scale = Math.hypot(initialMatrix.a, initialMatrix.b)
+    const currentScale = transformObj.scale * scale
 
     if (currentScale > 5 || currentScale < 0.5) {
       transformObj.scale = Math.max(0.5, Math.min(5, currentScale)) / scale
@@ -88,23 +88,23 @@ export const usePanAndZoom = (
 
   const limitTranslation = () => {
     if (!transformObj) return
-    let nextX = transformObj.translation.x + initialMatrix.e
-    let nextY = transformObj.translation.y + initialMatrix.f
+    const nextX = transformObj.translation.x + initialMatrix.e
+    const nextY = transformObj.translation.y + initialMatrix.f
 
-    let scale = Math.hypot(initialMatrix.a, initialMatrix.b)
+    const scale = Math.hypot(initialMatrix.a, initialMatrix.b)
 
-    let ylimit = scale < 1 ? 500 * scale : 500
+    const ylimit = scale < 1 ? 500 * scale : 500
     if (nextY > ylimit) transformObj.translation.y = ylimit - initialMatrix.f
     else if (nextY < -ylimit) transformObj.translation.y = -ylimit - initialMatrix.f
 
-    let xlimit = scale < 1 ? 800 * scale : 800
+    const xlimit = scale < 1 ? 800 * scale : 800
     if (nextX > xlimit) transformObj.translation.x = xlimit - initialMatrix.e
     else if (nextX < -xlimit) transformObj.translation.x = -xlimit - initialMatrix.e
   }
 
   const setGestureMatrix = () => {
     if (!transformObj) return
-    let matrix = new DOMMatrix()
+    const matrix = new DOMMatrix()
       .translate(origin.x, origin.y)
       .translate(transformObj.translation.x, transformObj.translation.y)
       .scale(transformObj.scale || 1)
@@ -119,8 +119,8 @@ export const usePanAndZoom = (
 
   const setZoomTransform = (e: WheelEvent) => {
     if (!transformObj) return
-    let dy = e.deltaY * SCALE_SPEED
-    let factor = e.deltaY <= 0 ? 1 - dy / 100 : 1 / (1 + dy / 100)
+    const dy = e.deltaY * SCALE_SPEED
+    const factor = e.deltaY <= 0 ? 1 - dy / 100 : 1 / (1 + dy / 100)
     transformObj = {
       origin: { x: e.clientX, y: e.clientY },
       scale: transformObj.scale * factor,
@@ -130,8 +130,8 @@ export const usePanAndZoom = (
 
   const setPanTransform = (e: WheelEvent) => {
     if (!transformObj) return
-    let dx = e.deltaX * TRANSLATE_SPEED
-    let dy = e.deltaY * TRANSLATE_SPEED
+    const dx = e.deltaX * TRANSLATE_SPEED
+    const dy = e.deltaY * TRANSLATE_SPEED
     transformObj = {
       origin: { x: e.clientX, y: e.clientY },
       scale: transformObj.scale,
@@ -193,7 +193,8 @@ export const usePanAndZoom = (
   watch(
     () => allowPanAndZoom.value,
     (value: boolean) => {
-      value ? addPanAndZoom() : removePanAndZoom()
+      if (value) addPanAndZoom()
+      else removePanAndZoom()
     },
   )
 

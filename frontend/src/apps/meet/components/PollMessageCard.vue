@@ -102,7 +102,7 @@ const handleVote = async (optionId: string) => {
   if (pollService) {
     try {
       await pollService.submitVote(livePoll.value.pollId, optionId)
-    } catch (error) {
+    } catch {
       localVotedOption.value = null
     }
   }

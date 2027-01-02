@@ -176,7 +176,7 @@ const addConnector = (start, end) => {
 }
 
 const presetOverrides = () => {
-  const { route, ...overrides } = pendingShapePreset.value
+  const { route: _route, ...overrides } = pendingShapePreset.value
   return overrides
 }
 

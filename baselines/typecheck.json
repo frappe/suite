@@ -88,7 +88,7 @@
   "frontend/src/apps/meet/components/ScheduleMeetingDialog.vue": 1,
   "frontend/src/apps/meet/components/settings/SettingsDialog.vue": 2,
   "frontend/src/apps/meet/utils/chatTimeline.ts": 1,
-  "frontend/src/apps/meet/utils/webglShaders.ts": 4,
+  "frontend/src/apps/meet/utils/webglShaders.ts": 3,
   "frontend/src/apps/people/components/Modals/AddContactModal.vue": 1,
   "frontend/src/apps/people/pages/AddressBookView.vue": 3,
   "frontend/src/apps/people/pages/AddressBooksView.vue": 3,

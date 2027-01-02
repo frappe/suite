@@ -1,6 +1,5 @@
 <template>
   <div
-    ref="overlay"
     class="absolute left-0 top-0 size-full opacity-10"
     :style="{ backgroundColor: selectionColor }"
     @dragleave.prevent="handleDragLeave"
@@ -10,7 +9,7 @@
 </template>
 
 <script setup>
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick } from 'vue'
 
 import { inCropMode } from '@/apps/slides/stores/imageCrop'
 import { currentSlide } from '@/apps/slides/stores/slide'
@@ -18,8 +17,6 @@ import { selectionColor } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 
 const emit = defineEmits(['hideOverlay'])
-
-const overlayRef = useTemplateRef('overlay')
 
 const handleDragLeave = (e) => {
   e.preventDefault()

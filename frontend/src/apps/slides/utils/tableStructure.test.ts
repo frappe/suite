@@ -5,14 +5,8 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { getEmptyTableCells, getInitialTableContent } = await import('@/apps/slides/stores/element')
 const { useTextEditor } = await import('@/apps/slides/composables/useTextEditor')
-const {
-  setRowCount,
-  setColumnCount,
-  setTableHeaders,
-  runTableCommand,
-  distributeColumns,
-  mergeCells,
-} = await import('./tableStructure')
+const { setRowCount, setColumnCount, setTableHeaders, distributeColumns, mergeCells } =
+  await import('./tableStructure')
 const { getCells } = await import('@/apps/slides/stores/tiptapSetup')
 const { getTableSize, getTableWidth, getTableInfo } = await import('./tableWidths')
 const { CellSelection } = await import('@tiptap/pm/tables')
