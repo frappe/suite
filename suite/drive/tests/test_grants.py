@@ -1659,7 +1659,9 @@ class TestShareWithUsers(_GrantFixture):
     def test_grants_users_without_downgrading_or_overriding_explicit_deny(self):
         ensure_user(UNHELD)
         file_node = create_empty_file(principals_for(TARGET), self.folder.name, "collab.txt")
-        node_row = frappe.db.get_value("Drive Node", file_node, ["name", "path", "state"], as_dict=True)
+        node_row = frappe.db.get_value(
+            "Drive Node", file_node, ["name", "kind", "root", "path", "state"], as_dict=True
+        )
         frappe.set_user(TARGET)
         grant(file_node, MANAGER, EDIT, principals_for(TARGET))
         grant(file_node, UNHELD, NONE, principals_for(TARGET))

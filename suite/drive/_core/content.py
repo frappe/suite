@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import IO
+from typing import IO, TYPE_CHECKING, Any
 from uuid import uuid4
 
 import frappe
@@ -129,9 +129,9 @@ class ContentTypeSpec:
     export_formats: tuple[str, ...] = ()
     listing_type: str | None = None
 
-    create_empty: Callable[[str], str] = None
+    create_empty: Callable[[str], str] | None = None
     """(node) -> docname. Insert an empty document bound to `node`."""
-    duplicate: Callable[[str, str], str] = None
+    duplicate: Callable[[str, str], str] | None = None
     """(source_docname, node) -> docname. Copy, duplicate, new-from-template."""
     import_from_file: Callable[[str, str], str] | None = None
     """(file_node, node) -> docname. An xlsx becoming a sheet."""
@@ -216,7 +216,7 @@ def call_app_after_commit(callback: Callable[[str], None], node: str, what: str)
     frappe.db.after_commit.add(send)
 
 
-def call_app_stream(callback: Callable, /, *args, **kwargs) -> tuple[IO[bytes], str]:
+def call_app_stream(callback: Callable, /, *args, **kwargs) -> tuple[GuardedStream, str]:
     """Call a `(stream, mime)` callback and guard the stream it answered.
 
     `version_bytes` and `export` hand Drive a stream that Drive reads after the
@@ -554,6 +554,12 @@ class DriveContent:
     """
 
     drive_node_field: str = DEFAULT_NODE_FIELD
+    if TYPE_CHECKING:
+        doctype: str
+        name: str
+
+        def get(self, key: str, default: Any = None) -> Any: ...
+        def set(self, key: str, value: Any) -> Any: ...
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -645,7 +651,7 @@ def _guard_hook(cls, name: str, guard) -> None:
         guard(self, *args)
         return declared(self, *args)
 
-    guarded._drive_node_guard = True
+    guarded.__dict__["_drive_node_guard"] = True
     setattr(cls, name, guarded)
 
 
@@ -830,7 +836,9 @@ def list_media(principals: Principals, node: str) -> list[dict]:
     ]
 
 
-def export_document(principals: Principals, node: str, fmt: str | None = None) -> tuple[IO[bytes], str, str]:
+def export_document(
+    principals: Principals, node: str, fmt: str | None = None
+) -> tuple[GuardedStream, str, str]:
     """Stream one readable document in a declared format, and name the file.
 
     §10.1's `export` is the only way a document's bytes leave Drive, and only
@@ -1150,8 +1158,11 @@ def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
     from suite.drive._core.nodes import _lock_node, discard_unused_media
     from suite.drive._core.versions import media_named_by_versions, version_identities
 
+    used_nodes = spec.used_nodes
+    if used_nodes is None:
+        return 0
     identities = version_identities(row.name)
-    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
+    used = _validated_used_nodes(call_app(used_nodes, row.content_docname))
     cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
     candidates = [
         media for media in media_rows(row.name) if media.name not in used and media.creation < cutoff
@@ -1166,7 +1177,7 @@ def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
     document = _lock_node(row.name)
     if document.state != "Active" or version_identities(row.name) != identities:
         return 0
-    used = _validated_used_nodes(call_app(spec.used_nodes, row.content_docname))
+    used = _validated_used_nodes(call_app(used_nodes, row.content_docname))
     return sum(discard_unused_media(row.name, media) for media in unnamed if media not in used)
 
 

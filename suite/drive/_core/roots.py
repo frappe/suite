@@ -107,7 +107,12 @@ def create_root(
             subject = user if kind == PERSONAL else SHARED
             raise DriveConflict(_("An active Drive root already exists for {0}").format(subject))
 
-        owner = user if kind == PERSONAL else "Administrator"
+        if kind == PERSONAL:
+            if user is None:
+                raise frappe.ValidationError(_("A personal Drive root requires a user"))
+            owner = user
+        else:
+            owner = "Administrator"
         node = _insert_root_node(title=title, owner=owner)
         root = _insert_root_metadata(
             node=node.name,

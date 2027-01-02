@@ -57,10 +57,9 @@ def handle(ctx: DavContext) -> Response:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
     if resolved.is_mount:
         raise Forbidden("Cannot modify the WebDAV namespace root's properties.")
-    if not resolved.exists:
-        raise NotFoundError("Resource not found.")
-
     row = resolved.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
     require(row, EDIT, ctx.principals)
     evaluate_preconditions(ctx.request, row)
 
@@ -105,7 +104,7 @@ def _validate(row: frappe._dict, instructions: list[Instruction]) -> None:
         if instruction.tag in PROTECTED:
             instruction.status = 403
             instruction.condition = "cannot-modify-protected-property"
-        elif instruction.action == "set":
+        elif instruction.action == "set" and instruction.element is not None:
             if deadprops.value_size(instruction.element) > deadprops.MAX_VALUE_BYTES:
                 instruction.status = 507
             elif instruction.tag == WIN32_MTIME and not parse_date(instruction.element.text or ""):
@@ -122,18 +121,21 @@ def _validate(row: frappe._dict, instructions: list[Instruction]) -> None:
 
 def _apply(ctx: DavContext, row: frappe._dict, instructions: list[Instruction]) -> None:
     for instruction in instructions:
-        if instruction.action == "set":
-            deadprops.upsert(row.name, instruction.element)
-            if instruction.tag == WIN32_MTIME:
-                from suite.drive._core.times import to_site_naive
-
-                node_core.update(
-                    ctx.principals,
-                    row.name,
-                    content_modified=to_site_naive(parse_date(instruction.element.text)),
-                )
-        else:
+        if instruction.action == "remove":
             deadprops.remove(row.name, instruction.tag)
+            continue
+        element = instruction.element
+        if element is None:
+            raise BadRequest("Malformed propertyupdate: missing property element.")
+        deadprops.upsert(row.name, element)
+        if instruction.tag == WIN32_MTIME:
+            from suite.drive._core.times import to_site_naive
+
+            node_core.update(
+                ctx.principals,
+                row.name,
+                content_modified=to_site_naive(parse_date(element.text)),
+            )
 
 
 def _multistatus(ctx: DavContext, resolved, instructions: list[Instruction], failed: bool) -> Response:

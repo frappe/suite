@@ -3,7 +3,7 @@
 import io
 import math
 import mimetypes
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 import frappe
@@ -179,7 +179,7 @@ def finish_upload(
     replaces: str | None = None,
 ) -> str:
     """Finish one create or replace after binding and destination reauthorization."""
-    _validate_finish_arguments(parent_node=parent_node, title=title, replaces=replaces)
+    create_target = _validate_finish_arguments(parent_node=parent_node, title=title, replaces=replaces)
     normalized_content_time = _content_time(content_modified) if content_modified is not None else None
     binding = _authorized_binding(principals, upload_id)
     _reauthorize_original_destination(principals, binding)
@@ -188,13 +188,14 @@ def finish_upload(
         raise DriveForbidden(_("This upload can only replace the file it was opened for"))
     if replaces:
         _require_replaceable(principals, replaces, binding["parent_node"])
-    else:
-        if parent_node != binding["parent_node"]:
+    elif create_target is not None:
+        dest_parent, dest_title = create_target
+        if dest_parent != binding["parent_node"]:
             raise DriveForbidden(_("The finish destination does not match this upload"))
-        target = _lock_create_parent(parent_node)
+        target = _lock_create_parent(dest_parent)
         require(target, UPLOAD, principals)
         _validate_parent(target)
-        _refuse_sibling_collision(target.name, title)
+        _refuse_sibling_collision(target.name, dest_title)
 
     if int(binding.get("declared_size") or 0) == 0:
         blob = _store_empty_file(upload_id, filename=title or binding["filename"], checksum=checksum)
@@ -215,10 +216,16 @@ def finish_upload(
             _keep_old_head=False,
         )
         return replaces
+    if create_target is None:
+        frappe.throw(
+            _("Finish an upload with either parent_node and title, or replaces"),
+            frappe.ValidationError,
+        )
+        raise frappe.ValidationError
     return create_file(
         principals,
-        parent_node,
-        title,
+        create_target[0],
+        create_target[1],
         blob=blob.name,
         size=blob.file_size,
         mime=blob.mime_type,
@@ -234,7 +241,7 @@ def from_file(principals: Principals, parent: str, file: str) -> str:
 
 
 @contextmanager
-def taken_file(principals: Principals, file: str, *, into: str) -> Iterator[FileStorage]:
+def taken_file(principals: Principals, file: str, *, into: str) -> Generator[FileStorage]:
     """Yield the caller's own private, unattached File as an upload into node `into`, and delete it once the block succeeds.
 
     This is how a client that cannot reach Drive's upload sessions sends bytes:
@@ -325,22 +332,26 @@ def _require_replaceable(principals: Principals, replaces: str, parent: str) -> 
     return target
 
 
-def _validate_finish_arguments(*, parent_node: str | None, title: str | None, replaces: str | None) -> None:
+def _validate_finish_arguments(
+    *, parent_node: str | None, title: str | None, replaces: str | None
+) -> tuple[str, str] | None:
     create = parent_node is not None or title is not None
     replace = replaces is not None
-    valid_create = (
-        isinstance(parent_node, str)
-        and bool(parent_node)
+    if (
+        not replace
+        and isinstance(parent_node, str)
+        and parent_node
         and isinstance(title, str)
-        and bool(title.strip())
-        and replaces is None
+        and title.strip()
+    ):
+        return parent_node, title
+    if not create and isinstance(replaces, str) and replaces:
+        return None
+    frappe.throw(
+        _("Finish an upload with either parent_node and title, or replaces"),
+        frappe.ValidationError,
     )
-    valid_replace = isinstance(replaces, str) and bool(replaces) and parent_node is None and title is None
-    if create == replace or not (valid_create or valid_replace):
-        frappe.throw(
-            _("Finish an upload with either parent_node and title, or replaces"),
-            frappe.ValidationError,
-        )
+    raise frappe.ValidationError
 
 
 def _authorized_binding(principals: Principals, upload_id: str) -> dict:

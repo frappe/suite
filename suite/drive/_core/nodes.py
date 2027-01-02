@@ -443,6 +443,7 @@ def create(
                 _("A Drive file requires blob, size, and MIME type"),
                 frappe.ValidationError,
             )
+            raise frappe.ValidationError
         return create_file(
             principals,
             parent,
@@ -457,11 +458,13 @@ def create(
         _refuse_create_extras(content_doctype=content_doctype, from_node=from_node)
         if not isinstance(url, str) or not url.strip():
             frappe.throw(_("A Drive link requires a URL"), frappe.ValidationError)
+            raise frappe.ValidationError
         return create_link(principals, parent, title, url=url)
 
     _refuse_create_extras(url=url)
     if not isinstance(content_doctype, str) or not content_doctype.strip():
         frappe.throw(_("A Drive document requires a content type"), frappe.ValidationError)
+        raise frappe.ValidationError
     if from_node is not None and _authorized_source_kind(principals, from_node) == "file":
         if is_template:
             frappe.throw(_("An imported Drive document cannot be a template"), frappe.ValidationError)
@@ -1344,6 +1347,7 @@ def update(
     if title is not None:
         return _rename(principals, node, title, keep_extension=_keep_extension)
     frappe.throw(_("A Drive node mutation is required"), frappe.ValidationError)
+    raise frappe.ValidationError
 
 
 def _stamp_content_time(
@@ -1409,6 +1413,7 @@ def _replace_file(
     """
     if blob is None or size is None or mime is None:
         frappe.throw(_("A file replacement requires blob, size, and MIME type"), frappe.ValidationError)
+        raise frappe.ValidationError
 
     savepoint = f"drive_replace_file_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
@@ -1993,9 +1998,12 @@ def copy(principals: Principals, node: str, parent: str, *, title: str | None = 
     return by_source[source.name].name
 
 
-def root_id(node: dict) -> str:
+def root_id(node: Mapping) -> str:
     """Return the root-node id for either a root or ordinary node."""
-    return node.get("name") if node.get("kind") == "root" else node.get("root")
+    root = node.get("name") if node.get("kind") == "root" else node.get("root")
+    if not isinstance(root, str) or not root:
+        raise DriveNotFound(_("The Drive root was not found"))
+    return root
 
 
 def child_path(node: Mapping) -> str:
@@ -2007,7 +2015,7 @@ def child_path(node: Mapping) -> str:
 
 def _insert_node(
     principals: Principals,
-    parent: dict,
+    parent: Mapping,
     *,
     title: str,
     kind: str,
@@ -2081,7 +2089,10 @@ def _validate_generic_destination(source: dict, destination: dict, *, operation:
     _validate_parent(destination, for_update=True, allow_document=False)
     if _has_document_ancestor(destination):
         raise DriveConflict(_("Generic tree writes cannot target media below a content document"))
-    if source.get("name") == destination.get("name") or _is_descendant(destination, source.get("name")):
+    source_name = source.get("name")
+    if source_name == destination.get("name") or (
+        isinstance(source_name, str) and _is_descendant(destination, source_name)
+    ):
         raise DriveConflict(_("A Drive node cannot be placed inside itself"))
     if _has_document_ancestor(source):
         raise DriveConflict(
@@ -2144,7 +2155,7 @@ def _validate_copy_source_row(node: dict) -> None:
         raise DriveConflict(_("The source Drive node kind cannot be copied"))
 
 
-def _has_document_ancestor(node: dict) -> bool:
+def _has_document_ancestor(node: Mapping) -> bool:
     ancestor_ids = chain_ids(node)[:-1]
     if not ancestor_ids:
         return False
@@ -2302,7 +2313,7 @@ def _purge_locked(
     principals: Principals,
     *,
     via_link: str | None,
-    subtree: list[dict] | None = None,
+    subtree: list[frappe._dict] | None = None,
 ) -> int:
     if subtree is None:
         subtree = _subtree(current)
@@ -2311,8 +2322,13 @@ def _purge_locked(
     callbacks = _content_purge_callbacks(subtree)
     charged = _subtree_charge(current, for_update=True)
 
+    current_name = current.get("name")
+    current_root = current.get("root")
+    if not isinstance(current_name, str) or not isinstance(current_root, str):
+        raise DriveConflict(_("The Drive node has an invalid tree position"))
+
     _record_activity(
-        current.get("name"),
+        current_name,
         "delete",
         principals,
         {"nodes": len(subtree), "bytes": charged},
@@ -2337,7 +2353,7 @@ def _purge_locked(
     for callback, docname in callbacks:
         content.call_app(callback, docname)
     frappe.db.delete("Drive Node", {"name": ["in", node_ids]})
-    release(current.get("root"), charged)
+    release(current_root, charged)
     return len(subtree)
 
 
@@ -2348,7 +2364,10 @@ def _validate_purge_root(node: dict) -> None:
     cursor = node
     seen = {node.get("name")}
     for _depth_index in range(40):
-        parent = _chain_node(cursor.get("parent_node"), for_update=True)
+        parent_id = cursor.get("parent_node")
+        if not isinstance(parent_id, str) or not parent_id:
+            raise DriveConflict(_("The Drive node has an invalid tree position"))
+        parent = _chain_node(parent_id, for_update=True)
         if parent.name in seen:
             raise DriveConflict(_("The Drive node tree contains a cycle"))
         expected_root = parent.name if parent.kind == "root" else parent.root
@@ -2366,7 +2385,7 @@ def _validate_purge_root(node: dict) -> None:
     raise DriveConflict(_("A Drive tree cannot be deeper than 40 levels"))
 
 
-def _validate_subtree(current: dict, subtree: list[dict]) -> None:
+def _validate_subtree(current: dict, subtree: list[frappe._dict]) -> None:
     if not subtree or subtree[0].name != current.get("name"):
         raise DriveConflict(_("The Drive subtree is incomplete"))
     by_name = {row.name: row for row in subtree}
@@ -2395,7 +2414,7 @@ def _validate_subtree(current: dict, subtree: list[dict]) -> None:
         raise DriveConflict(_("The Drive subtree is incomplete"))
 
 
-def _content_purge_callbacks(subtree: list[dict]) -> list[tuple]:
+def _content_purge_callbacks(subtree: list[frappe._dict]) -> list[tuple]:
     documents = [row for row in subtree if row.kind == "document"]
     if not documents:
         return []
@@ -2787,7 +2806,7 @@ def _preserve_head(node: frappe._dict, principals: Principals) -> int:
     return preserve_file_head(node, principals)
 
 
-def _content_time(value: datetime | str | None) -> datetime:
+def _content_time(value: datetime | float | str | None) -> datetime:
     """A client's content time as the site-naive form the column stores (§8.11).
 
     An aware datetime is converted with the site's zone; a naive datetime or

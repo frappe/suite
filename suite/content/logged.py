@@ -353,13 +353,13 @@ class ContentCallbacks:
 
     def create_empty(self, node: str) -> str:
         """Create the app's row, and the document's log while collaboration is on."""
-        docname = self.spec.create_empty(node)
+        docname = declared(self.spec.create_empty, "create_empty")(node)
         start(self.app(), node)
         return docname
 
     def duplicate(self, source_docname: str, node: str) -> str:
         """Copy the app's row, and the source's log when it has one."""
-        docname = self.spec.duplicate(source_docname, node)
+        docname = declared(self.spec.duplicate, "duplicate")(source_docname, node)
         source_node = self.node_of(source_docname)
         try:
             if source_node:

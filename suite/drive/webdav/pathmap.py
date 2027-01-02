@@ -125,7 +125,7 @@ def visible(row: frappe._dict) -> bool:
 MISSING_PARENT = "Intermediate collections do not exist."
 
 
-def require_create_parent(parent: frappe._dict, principals: Principals) -> None:
+def require_create_parent(parent: frappe._dict | None, principals: Principals) -> frappe._dict:
     """UPLOAD on the collection a create verb is about to write into (§12.1).
 
     Below READ this answers 409, not 404. RFC 4918 §9.7.1 fixes the absent
@@ -143,6 +143,7 @@ def require_create_parent(parent: frappe._dict, principals: Principals) -> None:
         require(parent, UPLOAD, principals)
     except DriveNotFound as e:
         raise Conflict(MISSING_PARENT) from e
+    return parent
 
 
 def validate_dav_name(name: str, parent: frappe._dict) -> None:

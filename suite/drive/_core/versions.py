@@ -266,7 +266,7 @@ def label_version(
         changes = {}
         if label is not KEEP:
             changes["label"] = label
-        if pinned is not KEEP:
+        if isinstance(pinned, bool):
             changes["pinned"] = int(pinned)
         frappe.db.set_value("Drive Node Version", version.name, changes)
         from suite.drive._core.changes import emit_for_node
@@ -394,6 +394,8 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
                 },
             )
         else:
+            if content_spec is None:
+                raise DriveConflict(_("This Drive document type does not support restoring versions"))
             with get_driver(target_blob.driver).read(
                 target_blob.key, is_private=bool(target_blob.is_private)
             ) as stream:
@@ -726,10 +728,10 @@ def _normalized_ladder(ladder: Mapping | None) -> dict[str, int]:
 
 
 def _pick_deletions(
-    versions: list[dict],
+    versions: list[frappe._dict],
     now: datetime,
     ladder: Mapping[str, int],
-) -> list[dict]:
+) -> list[frappe._dict]:
     """Keep the newest row in each age bucket and return the rest."""
     removals = []
     kept_buckets: set[tuple[str, int]] = set()

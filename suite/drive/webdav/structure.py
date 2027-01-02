@@ -47,7 +47,7 @@ def handle_mkcol(ctx: DavContext) -> Response:
             "A resource already exists at this URL.",
             headers={"Allow": allow_header_without("MKCOL")},
         )
-    if resolved.exists:
+    if resolved.node is not None:
         require(resolved.node, READ, ctx.principals)
         raise MethodNotAllowed(
             "A resource already exists at this URL.",
@@ -56,8 +56,7 @@ def handle_mkcol(ctx: DavContext) -> Response:
     if resolved.missing_intermediate:
         raise Conflict(pathmap.MISSING_PARENT)
 
-    parent = resolved.parent
-    pathmap.require_create_parent(parent, ctx.principals)
+    parent = pathmap.require_create_parent(resolved.parent, ctx.principals)
     name = ctx.segments[-1]
     pathmap.validate_dav_name(name, parent)
     locks.enforce(ctx, membership_parent=parent.name)
@@ -71,10 +70,9 @@ def handle_delete(ctx: DavContext) -> Response:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
     if resolved.is_mount:
         raise Forbidden("Cannot delete the WebDAV namespace root.")
-    if not resolved.exists:
-        raise NotFoundError("Resource not found.")
-
     row = resolved.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
     require(row, EDIT, ctx.principals)
     if resolved.is_collection and ctx.depth is not None and ctx.depth != "infinity":
         raise BadRequest("DELETE on a collection accepts Depth infinity only.")
@@ -96,10 +94,9 @@ def handle_move(ctx: DavContext) -> Response:
     source = pathmap.resolve(ctx.segments, ctx.user)
     if source.is_mount:
         raise Forbidden("Cannot move the WebDAV namespace root.")
-    if not source.exists:
-        raise NotFoundError("Resource not found.")
-
     row = source.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
     require(row, EDIT, ctx.principals)
     if source.is_collection and ctx.depth is not None and ctx.depth != "infinity":
         raise BadRequest("MOVE on a collection accepts Depth infinity only.")
@@ -188,6 +185,10 @@ def resolve_destination(ctx: DavContext, source: pathmap.ResolvedPath):
 
     Shared with COPY, which reads the header the same way (RFC 4918 §9.9).
     """
+    source_node = source.node
+    if source_node is None:
+        raise NotFoundError("Resource not found.")
+
     segments, _ = pathmap.parse_destination(ctx.request)
     if not segments:
         raise Forbidden("Cannot write to the WebDAV namespace root.")
@@ -200,11 +201,11 @@ def resolve_destination(ctx: DavContext, source: pathmap.ResolvedPath):
     if parent is None:
         raise Conflict(pathmap.MISSING_PARENT)
 
-    if destination.node is not None and destination.node.name == source.node.name:
-        if segments[-1] == source.node.title:
+    if destination.node is not None and destination.node.name == source_node.name:
+        if segments[-1] == source_node.title:
             raise Forbidden("Source and destination are the same resource.")
 
-    if node_core.root_id(source.node) != node_core.root_id(parent):
+    if node_core.root_id(source_node) != node_core.root_id(parent):
         raise Forbidden("A WebDAV move or copy cannot cross Drive roots.")
 
     return destination, parent, segments[-1]

@@ -126,13 +126,17 @@ KEEP = Keep.KEEP
 
 def chain_ids(node: Mapping) -> list[str]:
     """Return a root-first chain without querying the database."""
+    name = node.get("name")
     if node.get("kind") == "root":
-        return [node.get("name")]
+        return [name] if isinstance(name, str) else []
 
-    ids = [node.get("root")]
-    if node.get("path"):
-        ids.extend(node.get("path").strip("/").split("/"))
-    ids.append(node.get("name"))
+    root = node.get("root")
+    ids: list[str] = [root] if isinstance(root, str) else []
+    path = node.get("path")
+    if isinstance(path, str) and path:
+        ids.extend(path.strip("/").split("/"))
+    if isinstance(name, str):
+        ids.append(name)
     return ids
 
 
@@ -285,7 +289,7 @@ def _allow_open(rows: Iterable[Mapping], principals: Principals) -> Principals:
     """Drop `$PUBLIC` and link principals when public links are off, asking only when an open row appears."""
     if not principals.open:
         return principals
-    if not any(row.principal in principals.open for row in rows):
+    if not any(row.get("principal") in principals.open for row in rows):
         return principals
     return principals if public_links_allowed() else principals.without_open()
 
@@ -394,16 +398,21 @@ def _resolve_rows(
 
 def _grant_is_unlocked(row: Mapping, principals: Principals, ticket_results=None) -> bool:
     password_hash = row.get("password_hash")
-    if not password_hash or not row.principal.startswith("$LINK:"):
+    if not password_hash:
         return True
-    proof = principals.ticket_for(row.principal)
+    principal = row.get("principal")
+    if not isinstance(principal, str):
+        return False
+    if not principal.startswith("$LINK:"):
+        return True
+    proof = principals.ticket_for(principal)
     if not proof:
         return False
     exp, mac = proof
     ticket_results = ticket_results if ticket_results is not None else {}
-    key = (row.principal, password_hash, exp, mac)
+    key = (principal, password_hash, exp, mac)
     if key not in ticket_results:
-        ticket_results[key] = ticket_ok(row.principal.removeprefix("$LINK:"), password_hash, exp, mac)
+        ticket_results[key] = ticket_ok(principal.removeprefix("$LINK:"), password_hash, exp, mac)
     return ticket_results[key]
 
 
@@ -745,8 +754,14 @@ def explain(node: Mapping, principals: Principals, *, subject: Principals | None
     caller_roles = chain_roles(node, principals) if has_ancestor_link else {}
 
     def _is_redacted(row: Mapping) -> bool:
+        row_node = row.get("node")
+        principal = row.get("principal")
         return (
-            row.node != target_node and row.principal.startswith("$LINK:") and caller_roles[row.node] < MANAGE
+            isinstance(row_node, str)
+            and row_node != target_node
+            and isinstance(principal, str)
+            and principal.startswith("$LINK:")
+            and caller_roles[row_node] < MANAGE
         )
 
     out = []
@@ -803,7 +818,8 @@ def named_on(node: Mapping) -> list[str]:
     """The users a node names: its creator and those its live grants and its ancestors' give Read or more."""
     rows = frappe.db.sql(EXPLAIN_SQL, {"chain": chain_ids(node), "now": now()}, as_dict=True)
     named = [row.principal for row in rows if row.role >= READ and not row.principal.startswith("$")]
-    return list(dict.fromkeys([node.owner, *named]))
+    owner = node.get("owner")
+    return list(dict.fromkeys([*([owner] if isinstance(owner, str) else ()), *named]))
 
 
 def mentionable_on(node: Mapping, ids: Iterable[str]) -> list[str]:
@@ -1071,6 +1087,7 @@ def grant(
     principal_kind = _principal_kind(principal)
     if not principal_kind:
         frappe.throw(_("Drive grant principal is invalid"), frappe.ValidationError)
+        raise frappe.ValidationError
     _validate_principal_target(principal, principal_kind)
     if _opens_to_public(principal, principal_kind, role) and not public_links_allowed():
         raise DriveForbidden(_("Public links are disabled for this workspace"))
@@ -1569,7 +1586,10 @@ def _lock_node_tree(node_id: str) -> frappe._dict:
 
 
 def _tree(node: Mapping) -> str:
-    return node.get("name") if node.get("kind") == "root" else node.get("root")
+    tree = node.get("name") if node.get("kind") == "root" else node.get("root")
+    if not isinstance(tree, str) or not tree:
+        raise DriveConflict(_("The Drive node has an invalid tree position"))
+    return tree
 
 
 def subtree_values(node: Mapping) -> dict[str, object]:
