@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-4">
     <template v-if="bookings.data">
       <div class="flex items-center gap-3">
-        <TabButtons v-model="tab" :options="tabs" />
+        <TabButtons :model-value="tab" :options="tabs" @update:model-value="pickTab" />
         <span class="text-ink-gray-5 ms-auto text-sm">{{ countLabel }}</span>
       </div>
       <div v-if="days.length" class="flex flex-col gap-3">
@@ -82,7 +82,11 @@ const tabs = [
   { label: __('Upcoming'), value: 'upcoming' },
   { label: __('Past'), value: 'past' },
   { label: __('Cancelled'), value: 'cancelled' },
-]
+] satisfies { label: string; value: Tab }[]
+const pickTab = (value: string | number) => {
+  const picked = tabs.find((option) => option.value === value)
+  if (picked) tab.value = picked.value
+}
 
 const isOver = (booking: HostedBooking) => new Date(booking.end).getTime() < Date.now()
 

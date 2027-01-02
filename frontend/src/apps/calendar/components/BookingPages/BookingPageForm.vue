@@ -129,13 +129,14 @@
             <SectionCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
               <template #actions>
                 <Combobox
-                  v-model="draft.time_zone"
+                  :model-value="draft.time_zone"
                   trigger="button"
                   align="end"
                   variant="ghost"
                   class="-me-2 max-w-44"
                   :options="timeZones"
                   :aria-label="__('Time zone')"
+                  @update:model-value="(zone) => zone != null && (draft.time_zone = String(zone))"
                 />
               </template>
               <div class="p-3.5">

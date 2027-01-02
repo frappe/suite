@@ -66,10 +66,13 @@ const getRepeatFrequencyOptions = (interval: number) => [
   { label: interval === 1 ? __('Day') : __('Days'), value: 'daily' },
 ]
 
-export const getRepeatMessage = (recurrenceRule: RecurrenceRule) => {
-  const interval = recurrenceRule?.interval || 1
+export const getRepeatMessage = (
+  recurrenceRule: string | Partial<RecurrenceRule> | null | undefined,
+): string => {
+  if (!recurrenceRule || typeof recurrenceRule === 'string') return ''
+  const interval = recurrenceRule.interval || 1
   const frequency = getRepeatFrequencyOptions(interval).find(
-    (option) => option.value === recurrenceRule?.frequency,
+    (option) => option.value === recurrenceRule.frequency,
   )
   if (!frequency) return ''
 
@@ -83,12 +86,12 @@ export const getRepeatMessage = (recurrenceRule: RecurrenceRule) => {
 
   const fullMessage = `${message}${suffix}`
 
-  if (recurrenceRule?.until)
+  if (recurrenceRule.until)
     return __('{0} until {1}', [
       fullMessage,
       dayjs(recurrenceRule.until.replace(/Z$/, '')).format('D MMM YYYY'),
     ])
-  if (recurrenceRule?.count) return __('{0}, {1} times', [fullMessage, recurrenceRule.count])
+  if (recurrenceRule.count) return __('{0}, {1} times', [fullMessage, recurrenceRule.count])
 
   return fullMessage
 }

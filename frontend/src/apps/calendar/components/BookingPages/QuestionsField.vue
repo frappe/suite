@@ -42,7 +42,12 @@
           :aria-label="__('Item {0}', [index + 1])"
           :maxlength="140"
         />
-        <Checkbox v-model="question.required" :label="__('Required')" class="ms-1.5 shrink-0" />
+        <Checkbox
+          :model-value="question.required"
+          :label="__('Required')"
+          class="ms-1.5 shrink-0"
+          @update:model-value="(required) => (question.required = !!required)"
+        />
         <Button
           variant="ghost"
           icon="lucide-x"

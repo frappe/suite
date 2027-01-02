@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Avatar, Badge, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, useMutation } from '@/api'
@@ -24,8 +24,10 @@ import {
 import { eventSpan } from '@/apps/calendar/utils/availability'
 import { canEditEvent, isFromFrappe } from '@/apps/calendar/utils/calendars'
 import { fromEventZone, inUserTimeZone } from '@/apps/calendar/utils/datetime'
+import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
+import { parseAlert } from '@/apps/calendar/utils/eventWrite'
 import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { scopeOptions, type RecurringScope } from '@/apps/calendar/utils/recurringScope'
@@ -49,8 +51,6 @@ const { isMobile } = useScreenSize()
 const emit = defineEmits(['close', 'edit', 'reloadEvents', 'emailParticipants'])
 
 const bookedEventId = computed(() => serverEventId(calendarEvent) || '')
-
-const dayjs = inject('$dayjs')
 
 const { participantIdentities, calendars } = userStore()
 
@@ -98,14 +98,17 @@ const submitResponse = (response: string, scope: RecurringScope) => {
   })
 }
 
-const handleSetResponse = (response: string) => {
-  if (!response || response === userResponse.value) return
+const handleSetResponse = (response: string | number) => {
+  if (typeof response !== 'string' || !response || response === userResponse.value) return
   if (!calendarEvent.recurrence_id) return submitResponse(response, 'series')
   pendingResponse.value = response
   showRsvpScopeModal.value = true
 }
 
-const answersOneDate = computed(() => Boolean(calendarEvent.recurrence_rule?.frequency))
+const answersOneDate = computed(() => {
+  const rule = calendarEvent.recurrence_rule
+  return typeof rule === 'object' && Boolean(rule?.frequency)
+})
 
 const rsvpScopeModalProps = computed(() => ({
   title: __('Respond to repeating event'),
@@ -228,22 +231,23 @@ const participantsToEmail = computed<MailRecipient[]>(() =>
     .map((p) => ({ email: p.email, display_name: p._name || undefined })),
 )
 
+const ALERT_UNITS = new Map([
+  ['weeks', { one: __('week'), many: __('weeks') }],
+  ['days', { one: __('day'), many: __('days') }],
+  ['hours', { one: __('hour'), many: __('hours') }],
+  ['minutes', { one: __('min'), many: __('min') }],
+])
+
 const formatAlert = (a: { type?: string; when?: string; offset?: string }) => {
   if (a.type === 'AbsoluteTrigger')
     return a.when ? inUserTimeZone(a.when).format('D MMM, h:mm a') : ''
 
-  const d = dayjs.duration(a.offset ?? 'PT0S').$d
-  const units = {
-    weeks: [__('week'), __('weeks')],
-    days: [__('day'), __('days')],
-    hours: [__('hour'), __('hours')],
-    minutes: [__('min'), __('min')],
-  }
-  const unit = Object.keys(units).find((u) => d[u]) ?? 'minutes'
-  const number = Math.abs(d[unit])
-  const label = units[unit][number === 1 ? 0 : 1]
+  const offset = parseAlert({ type: 'OffsetTrigger', action: 'Display', offset: a.offset })
+  const unit = offset.type === 'OffsetTrigger' && ALERT_UNITS.get(offset.unit)
+  if (!unit || !offset.number) return __('At time of event')
 
-  if (!number) return __('At time of event')
+  const { number } = offset
+  const label = number === 1 ? unit.one : unit.many
   return a.offset?.startsWith('-')
     ? __('{0} {1} before', [number, label])
     : __('{0} {1} after', [number, label])
@@ -591,7 +595,7 @@ const openInDesk = () =>
                 <Avatar
                   v-for="p in rowParticipants"
                   :key="p.email"
-                  :image="p.user_image"
+                  :image="p.user_image ?? undefined"
                   :label="p._name || p.email"
                   size="sm"
                   class="-ml-2 ring-1 ring-outline-gray-2 first:ml-0"
