@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -128,3 +129,23 @@ class MoveSearchIndexOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
     old_relative = ("private", "files", "search-index")
     store = "search-index"
     kept_when_in_both = b"old"
+
+    def test_an_index_created_again_during_the_move_does_not_cost_the_old_one(self):
+        self.write_blob(self.old_path, "mail", "opened", "meta.json", content=b"old")
+        self.write_blob(self.new_path, "mail", "opened", "meta.json", content=b"new")
+        account_path = os.path.join(self.new_path, "mail", "opened")
+        rmtree = shutil.rmtree
+        created_again = []
+
+        def rmtree_then_create_again(path, **kwargs):
+            rmtree(path, **kwargs)
+            if path == account_path and not created_again:
+                created_again.append(path)
+                self.write_blob(path, "meta.json", content=b"created again")
+
+        with mock.patch("shutil.rmtree", rmtree_then_create_again):
+            self.module.execute()
+
+        self.assertEqual(created_again, [account_path])
+        self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "meta.json"), b"old")

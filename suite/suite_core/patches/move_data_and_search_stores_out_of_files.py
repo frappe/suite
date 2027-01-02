@@ -1,6 +1,5 @@
 import os
 import shutil
-from contextlib import suppress
 
 import frappe
 from frappe.utils import get_bench_path
@@ -8,6 +7,7 @@ from frappe.utils import get_bench_path
 from suite.store import get_data_base_path, get_search_base_path
 
 _LEVELS_ABOVE_AN_ACCOUNT = 2
+_REPLACE_TRIES = 10
 
 
 def execute() -> None:
@@ -52,8 +52,23 @@ def _move(source: str, target: str, keep_old: bool, levels: int) -> None:
             if os.path.isdir(os.path.join(source, name)):
                 _move(os.path.join(source, name), os.path.join(target, name), keep_old, levels - 1)
     elif keep_old:
-        shutil.rmtree(target, ignore_errors=True)
-        with suppress(OSError):
-            os.rename(source, target)
+        _replace(source, target)
+        return
 
     shutil.rmtree(source, ignore_errors=True)
+
+
+def _replace(source: str, target: str) -> None:
+    """Put `source` in the place of `target`, which a running process may create again meanwhile.
+
+    Raises if it never gets the place, with `source` untouched, so the next migrate tries again.
+    """
+
+    for tries_left in reversed(range(_REPLACE_TRIES)):
+        shutil.rmtree(target, ignore_errors=True)
+        try:
+            os.rename(source, target)
+            return
+        except OSError:
+            if not tries_left:
+                raise
