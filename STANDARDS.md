@@ -419,7 +419,7 @@ run from the app directory inside a bench. A count baseline lives under
 |---|---|---|
 | Python format | `ruff format --check .` | enforced |
 | Python lint | `ruff check .` | enforced |
-| Python types | `uvx ty check` (`suite/drive`, `suite/composition`, `suite/content`, `suite/writer/content`, `suite/sheets/content`) | legacy module list in `pyproject.toml` only shrinks |
+| Python types | `uvx ty==1.5.0 check` (`suite/drive`, `suite/composition`, `suite/content`, `suite/writer/content`, `suite/sheets/content`) | legacy module list in `pyproject.toml` only shrinks |
 | Architecture (imports, Drive table writes) | `bench --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
 | Backend tests | `bench --site <site> run-tests --app suite` | enforced |
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
@@ -430,5 +430,5 @@ run from the app directory inside a bench. A count baseline lives under
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |
 | Frontend tests | `pnpm test`, `pnpm test:unified` | enforced |
-| Dead code | `pnpm knip:root --exclude exports,types` | enforced once the current findings are fixed; `continue-on-error` until then |
+| Dead code | `pnpm knip:root --exclude exports,types --treat-config-hints-as-errors` | enforced |
 | Unused exports and types | `pnpm knip:root --include exports,types` | target; runs, does not fail CI |
