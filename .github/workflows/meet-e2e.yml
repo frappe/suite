@@ -307,6 +307,7 @@ jobs:
           CONTROL_URL="http://127.0.0.1:8020" \
           SERVER_PORT=7880 \
           FLOCK_SIGNALING_URL="ws://127.0.0.1:7880/signal" \
+          FLOCK_WEBHOOK_ALLOW_PRIVATE=1 \
           RTC_PORT=19000 \
           RTC_LISTEN_IP="$HOST_IP" \
           RTC_ANNOUNCED_IP="$HOST_IP" \
