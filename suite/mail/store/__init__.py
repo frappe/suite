@@ -133,7 +133,8 @@ def rebuild_email_address_index(account: str, in_background: bool = True) -> Non
     """Re-index every cached mail message and contact card into the account's email-address index.
 
     Indexing is safe to repeat, so this upserts on top of what is indexed and keeps the addresses
-    evicted messages contributed; clear the account's search indexes first for a clean slate. Runs
+    evicted messages contributed. Cached mail is read in no order of time, so its names only fill in
+    missing ones; clear the account's search indexes first for a clean slate. Runs
     in batches (bounding memory and commit size) in a background job by default; pass
     `in_background=False` to run inline (e.g. from within the job itself).
     """
@@ -165,7 +166,8 @@ def rebuild_email_address_index(account: str, in_background: bool = True) -> Non
 
     messages = list(store.scan(Entity.EMAIL).values())
     for batch in create_batch(messages, _REBUILD_BATCH_SIZE):
-        index.index_addresses(_message_addresses(batch, own_addresses))
+        addresses = _message_addresses(batch, own_addresses)
+        index.index_addresses([{**address, "is_refetched": True} for address in addresses])
 
     contact_cards = list(store.scan(Entity.CONTACT_CARD).values())
     for batch in create_batch(contact_cards, _REBUILD_BATCH_SIZE):

@@ -8,6 +8,7 @@ on Frappe Cloud v2. Sizes are approximate, as of December 2026.
 | --- | --- | --- | --- | --- | --- | --- |
 | Site database (MariaDB) | All DocTypes: documents, metadata, users, settings | Legacy AWS backup bucket, under `sites/<site>/backups/` | Frappe Cloud (Pilot) | Daily | Calendar scheme (below) | Covered. Move to a Cloud v2 bucket: `OPS-17` |
 | `private/files` (~45 GB) | Private attachments, and any Drive files still on local disk | Same as the database | Frappe Cloud (Pilot) | Daily | Calendar scheme | Covered. Same move: `OPS-17` |
+| `data-store`, `search-index` and `blob-store` in the site folder | Mail's caches of messages, addresses and blobs | None | None | None | None | Not needed. Mail refills them from the mail server; suggestions for addresses only in old mail return when that mail is read again |
 | `public/files` (~1.9 GB) | Public attachments | Same as the database | Frappe Cloud (Pilot) | Daily | Calendar scheme | Covered. Same move: `OPS-17` |
 | Drive Object Storage bucket (~167 GB) | Drive files and document blobs | None | Frappe Cloud (Cargo) | None | None | **Uncovered.** `DATA-09` |
 | Mail (Stalwart, through Mailroom) | Mailbox database, message-body bucket, Redis | Unknown | Mailroom / Suite Cloud | Unknown | Unknown | **Unconfirmed.** Awaiting Mailroom |

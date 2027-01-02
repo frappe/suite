@@ -6,9 +6,11 @@ server, which delivers them as part of the message. So nobody but the uploader
 may list, read, change or download it (issue #1085).
 """
 
+from pathlib import Path
+
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import get_files_path, set_request
 from frappe.utils.response import download_private_file
 from werkzeug.exceptions import Forbidden
 
@@ -54,6 +56,18 @@ class TestAttachmentAccess(IntegrationTestCase):
                 self.assertFalse(frappe.has_permission("File", ptype, self.file.name))
         with self.assertRaises(Forbidden):
             download_private_file(self.file.file_url)
+
+    def test_an_upload_that_sends_no_file_is_refused(self):
+        unlisted = Path(get_files_path("unlisted-notes.bin", is_private=True))
+        unlisted.write_bytes(b"kept on disk, in no File record")
+        self.addCleanup(unlisted.unlink, missing_ok=True)
+        frappe.set_user(OTHER)
+
+        with upload_request(None, "", file_url="/private/files/unlisted-notes.bin"):
+            with self.assertRaises(frappe.ValidationError):
+                upload_file()
+
+        self.assertEqual(frappe.db.count("File", {"file_url": "/private/files/unlisted-notes.bin"}), 0)
 
     def test_two_people_uploading_the_same_name_in_chunks_each_get_their_own_file(self):
         def send(user: str, half: bytes, chunk_index: int):
