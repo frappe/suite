@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import tantivy
+
 from suite.suite_core.patches import (
     move_blob_store_out_of_files,
     move_blob_store_out_of_private,
@@ -104,9 +106,10 @@ class MoveBlobStoreOutOfPrivate(MoveStorePatchTests, unittest.TestCase):
     old_relative = ("private", "blob-store")
 
 
-class MoveAccountStorePatchTests(MoveStorePatchTests):
+class MoveDataStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
     module = move_data_and_search_stores_out_of_files
-    kept_when_in_both = b"new"
+    old_relative = ("private", "files", "data-store")
+    store = "data-store"
 
     def test_an_account_opened_before_the_move_costs_no_other_account_its_store(self):
         self.write_blob(self.old_path, "mail", "opened", "data.mdb", content=b"old")
@@ -117,22 +120,44 @@ class MoveAccountStorePatchTests(MoveStorePatchTests):
 
         self.assertFalse(os.path.exists(self.old_path))
         self.assertEqual(self.read_blob(self.new_path, "mail", "untouched", "data.mdb"), b"old")
-        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "data.mdb"), self.kept_when_in_both)
+        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "data.mdb"), b"new")
 
 
-class MoveDataStoreOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
-    old_relative = ("private", "files", "data-store")
-    store = "data-store"
-
-
-class MoveSearchIndexOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
+class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
+    module = move_data_and_search_stores_out_of_files
     old_relative = ("private", "files", "search-index")
     store = "search-index"
-    kept_when_in_both = b"old"
+
+    def write_index(self, base: str, account: str, *addresses: str) -> None:
+        path = os.path.join(base, "mail", account, "email_address")
+        os.makedirs(path)
+        schema = tantivy.SchemaBuilder().add_text_field("email", stored=True).build()
+        writer = tantivy.Index(schema, path=path).writer(num_threads=1)
+        for address in addresses:
+            writer.add_document(tantivy.Document(email=address))
+        writer.commit()
+        writer.wait_merging_threads()
+
+    def count_addresses(self, account: str) -> int:
+        path = os.path.join(self.new_path, "mail", account, "email_address")
+        return tantivy.Index.open(path).searcher().num_docs
+
+    def test_an_account_in_both_places_keeps_its_fuller_index(self):
+        self.write_index(self.old_path, "opened", "a@x.com", "b@x.com", "c@x.com")
+        self.write_index(self.new_path, "opened", "d@x.com")
+        self.write_index(self.old_path, "rolled-back", "a@x.com")
+        self.write_index(self.new_path, "rolled-back", "b@x.com", "c@x.com")
+        self.write_index(self.old_path, "untouched", "a@x.com")
+
+        self.module.execute()
+
+        self.assertFalse(os.path.exists(self.old_path))
+        kept = {account: self.count_addresses(account) for account in ("opened", "rolled-back", "untouched")}
+        self.assertEqual(kept, {"opened": 3, "rolled-back": 2, "untouched": 1})
 
     def test_an_index_created_again_during_the_move_does_not_cost_the_old_one(self):
-        self.write_blob(self.old_path, "mail", "opened", "meta.json", content=b"old")
-        self.write_blob(self.new_path, "mail", "opened", "meta.json", content=b"new")
+        self.write_index(self.old_path, "opened", "a@x.com", "b@x.com")
+        self.write_index(self.new_path, "opened", "c@x.com")
         account_path = os.path.join(self.new_path, "mail", "opened")
         rmtree = shutil.rmtree
         created_again = []
@@ -141,11 +166,11 @@ class MoveSearchIndexOutOfFiles(MoveAccountStorePatchTests, unittest.TestCase):
             rmtree(path, **kwargs)
             if path == account_path and not created_again:
                 created_again.append(path)
-                self.write_blob(path, "meta.json", content=b"created again")
+                self.write_index(self.new_path, "opened", "c@x.com")
 
         with mock.patch("shutil.rmtree", rmtree_then_create_again):
             self.module.execute()
 
         self.assertEqual(created_again, [account_path])
         self.assertFalse(os.path.exists(self.old_path))
-        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "meta.json"), b"old")
+        self.assertEqual(self.count_addresses("opened"), 2)
