@@ -12,7 +12,7 @@ import {
   type RTCStreamStats,
 } from './callStats'
 import type { CallRoute } from './route'
-import type { InboundStatEntry, MediaPublication, MediaSnapshot, MeetingSession } from './sdk'
+import type { Call, CallSnapshot, InboundStats, MediaHealth, Source } from './sdk'
 
 type TransportMode = CallRoute['transport']
 
@@ -33,40 +33,58 @@ const EMPTY_SNAPSHOT: RTCStatsSnapshot = {
   streams: [],
 }
 
-const isStopped = (snapshot: MediaSnapshot | undefined) =>
-  !snapshot || snapshot.state === 'idle' || snapshot.state === 'closed'
+const isStopped = (snapshot: CallSnapshot | undefined) =>
+  !snapshot || snapshot.status === 'idle' || snapshot.status === 'ended'
+
+const recoveryOf = (snapshot: CallSnapshot | undefined) =>
+  snapshot?.status === 'reconnecting'
+    ? snapshot.status
+    : snapshot?.connection.isRestoringMedia
+      ? 'restoring_media'
+      : undefined
 
 const finite = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined
 
-const remoteSource = (pub: MediaPublication | undefined, kind: 'audio' | 'video') =>
-  pub?.source === 'screen' ? 'remote screen' : kind === 'audio' ? 'remote audio' : 'remote video'
+const REMOTE_SOURCES = {
+  mic: { kind: 'audio', source: 'remote audio' },
+  camera: { kind: 'video', source: 'remote video' },
+  screen: { kind: 'video', source: 'remote screen' },
+} as const
 
-export function deriveQuality(snapshot: MediaSnapshot | undefined): RTCStatsSnapshot['quality'] {
-  if (isStopped(snapshot)) return 'unknown'
-  const health = snapshot!.mediaHealth ?? []
-  if (snapshot!.recovery || health.some((entry) => entry.state === 'exhausted')) return 'critical'
-  if (health.some((entry) => entry.state === 'degraded' || entry.state === 'recovering'))
-    return 'poor'
-  return snapshot!.state === 'joined' ? 'good' : 'unknown'
+function remoteTrack(snapshot: CallSnapshot | undefined, participantId: string, source: Source) {
+  return snapshot?.participants.find((person) => person.id === participantId)?.[source].track
 }
 
-export function deriveLifecycle(snapshot: MediaSnapshot | undefined): string {
+export function deriveQuality(
+  snapshot: CallSnapshot | undefined,
+  health: readonly MediaHealth[] = [],
+): RTCStatsSnapshot['quality'] {
+  if (isStopped(snapshot)) return 'unknown'
+  if (recoveryOf(snapshot) || health.some((entry) => entry.state === 'exhausted')) return 'critical'
+  if (health.some((entry) => entry.state === 'degraded' || entry.state === 'recovering'))
+    return 'poor'
+  return snapshot!.status === 'joined' ? 'good' : 'unknown'
+}
+
+export function deriveLifecycle(
+  snapshot: CallSnapshot | undefined,
+  health: readonly MediaHealth[] = [],
+): string {
   if (isStopped(snapshot)) return 'stopped'
-  if (snapshot!.recovery) return 'recovering'
-  const health = snapshot!.mediaHealth ?? []
+  if (recoveryOf(snapshot)) return 'recovering'
   if (health.some((entry) => entry.state === 'exhausted')) return 'failed'
   if (health.some((entry) => entry.state === 'recovering')) return 'recovering'
   if (health.some((entry) => entry.state === 'degraded')) return 'degraded'
-  return snapshot!.state === 'joined' ? 'ready' : 'starting'
+  return snapshot!.status === 'joined' ? 'ready' : 'starting'
 }
 
 function transportStateFor(
-  snapshot: MediaSnapshot | undefined,
+  snapshot: CallSnapshot | undefined,
 ): 'closed' | 'connecting' | 'connected' {
   if (isStopped(snapshot)) return 'closed'
-  if (snapshot!.recovery) return 'connecting'
-  return snapshot!.state === 'joined' ? 'connected' : 'connecting'
+  if (recoveryOf(snapshot)) return 'connecting'
+  return snapshot!.status === 'joined' ? 'connected' : 'connecting'
 }
 
 const routeFields = (transport: TransportMode) =>
@@ -84,19 +102,18 @@ function streamSettings(track: MediaStreamTrack | undefined) {
 }
 
 export function buildStatsSnapshot(
-  snapshot: MediaSnapshot | undefined,
+  snapshot: CallSnapshot | undefined,
+  health: readonly MediaHealth[],
   transport: TransportMode,
-  inboundStats: readonly InboundStatEntry[] | undefined,
+  inboundStats: readonly InboundStats[] | undefined,
   previousSamples: Map<string, CounterSample>,
   now = Date.now(),
 ): RTCStatsSnapshot {
   if (!snapshot) return { ...EMPTY_SNAPSHOT, timestamp: now }
-  const publications = new Map(snapshot.publications.map((pub) => [pub.id, pub]))
-  const remoteTracks = new Map(snapshot.remoteTracks.map((entry) => [entry.id, entry]))
   const streams: RTCStreamStats[] = []
 
   for (const { key, kind, source } of LOCAL_SOURCES) {
-    const track = snapshot.localTracks[key]
+    const track = snapshot[key].track
     if (!track) continue
     streams.push({
       id: `local-${key}`,
@@ -113,10 +130,9 @@ export function buildStatsSnapshot(
   if (inboundStats) {
     const seen = new Set<string>()
     for (const entry of inboundStats) {
-      const pub = publications.get(entry.producerId)
-      const remote = remoteTracks.get(entry.producerId)
-      const kind = entry.kind === 'audio' ? 'audio' : 'video'
-      const key = entry.statsId || entry.consumerId
+      const { participantId, source } = entry
+      const track = remoteTrack(snapshot, participantId, source)
+      const key = `${participantId}:${source}`
       seen.add(key)
       const sample: CounterSample = {
         bytes: entry.bytesReceived,
@@ -128,43 +144,44 @@ export function buildStatsSnapshot(
       previousSamples.set(key, sample)
       if (bitrate !== undefined) downloadBitrate += bitrate
       streams.push({
-        id: entry.consumerId || entry.producerId,
+        id: key,
         direction: 'receive',
-        kind,
-        source: remoteSource(pub, kind),
-        participantId: pub?.connection ?? remote?.connection,
+        ...REMOTE_SOURCES[source],
+        participantId,
         bitrate,
         framesProcessed: entry.framesDecoded,
-        ...streamSettings(remote?.track),
-        paused: !entry.active,
-        muted: remote?.track.muted ?? false,
+        ...streamSettings(track),
+        paused: entry.paused,
+        muted: track?.muted ?? false,
       })
     }
     for (const key of previousSamples.keys()) if (!seen.has(key)) previousSamples.delete(key)
   } else {
-    for (const remote of snapshot.remoteTracks) {
-      const pub = publications.get(remote.id)
-      const kind = remote.track.kind === 'audio' ? 'audio' : 'video'
-      streams.push({
-        id: remote.id,
-        direction: 'receive',
-        kind,
-        source: remoteSource(pub, kind),
-        participantId: pub?.connection ?? remote.connection,
-        ...streamSettings(remote.track),
-        paused: !remote.track.enabled,
-        muted: remote.track.muted,
-      })
+    for (const person of snapshot.participants) {
+      if (person.isLocal) continue
+      for (const source of ['mic', 'camera', 'screen'] as const) {
+        const { track } = person[source]
+        if (!track) continue
+        streams.push({
+          id: `${person.id}:${source}`,
+          direction: 'receive',
+          ...REMOTE_SOURCES[source],
+          participantId: person.id,
+          ...streamSettings(track),
+          paused: !track.enabled,
+          muted: track.muted,
+        })
+      }
     }
   }
 
   const transportState = transportStateFor(snapshot)
   return {
     timestamp: now,
-    quality: deriveQuality(snapshot),
+    quality: deriveQuality(snapshot, health),
     downloadBitrate,
     ...routeFields(transport),
-    signalingConnected: snapshot.state === 'joined' || snapshot.state === 'connected',
+    signalingConnected: snapshot.status === 'joined',
     sendTransportState: transportState,
     receiveTransportState: transportState,
     streams,
@@ -172,33 +189,31 @@ export function buildStatsSnapshot(
 }
 
 export function buildCallDiagnostics(
-  snapshot: MediaSnapshot | undefined,
+  snapshot: CallSnapshot | undefined,
   transport: TransportMode,
-  inboundStats: readonly InboundStatEntry[] | undefined,
+  inboundStats: readonly InboundStats[] | undefined,
 ): CallDiagnostics {
-  const publications = new Map((snapshot?.publications ?? []).map((pub) => [pub.id, pub]))
-  const remoteTracks = new Map((snapshot?.remoteTracks ?? []).map((entry) => [entry.id, entry]))
   return {
-    connected: snapshot?.state === 'joined' || snapshot?.state === 'connected',
+    connected: snapshot?.status === 'joined',
     transport: { route: transport, state: transportStateFor(snapshot) },
     audio: inboundStats
-      ?.filter((entry) => entry.kind === 'audio')
-      .map((entry) => {
-        const remote = remoteTracks.get(entry.producerId)
+      ?.filter((entry) => entry.source === 'mic')
+      .map(({ participantId, source, paused }) => {
+        const track = remoteTrack(snapshot, participantId, source)
         return {
-          participantId: publications.get(entry.producerId)?.connection ?? remote?.connection,
-          paused: !entry.active,
-          muted: remote?.track.muted ?? false,
-          enabled: remote ? remote.track.enabled : null,
-          trackState: remote?.track.readyState ?? 'unknown',
+          participantId,
+          paused,
+          muted: track?.muted ?? false,
+          enabled: track ? track.enabled : null,
+          trackState: track?.readyState ?? 'unknown',
         }
       }),
   }
 }
 
 export function useDiagnostics(options: {
-  client: Ref<Pick<MeetingSession, 'inboundStats'> | undefined>
-  snapshot: Ref<MediaSnapshot | undefined>
+  client: Ref<Pick<Call, 'diagnostics'> | undefined>
+  snapshot: Ref<CallSnapshot | undefined>
   route: Ref<CallRoute>
   active: Ref<boolean>
 }) {
@@ -209,8 +224,9 @@ export function useDiagnostics(options: {
   let lastRecovery: string | undefined
   let lastExhausted = false
 
-  const lifecycleState = computed(() => deriveLifecycle(options.snapshot.value))
-  const readInbound = () => options.client.value?.inboundStats?.()
+  const readHealth = () => options.client.value?.diagnostics.health() ?? []
+  const lifecycleState = computed(() => deriveLifecycle(options.snapshot.value, readHealth()))
+  const readInbound = () => options.client.value?.diagnostics.inboundStats()
 
   function recordRecovery(state: MeetingRecoveryState, detail?: string) {
     const entry: RecoveryTimelineEntry = { at: new Date().toISOString(), state }
@@ -221,12 +237,12 @@ export function useDiagnostics(options: {
   watch(
     options.snapshot,
     (current) => {
-      const recovery = current?.recovery
+      const recovery = recoveryOf(current)
       if (recovery && recovery !== lastRecovery) recordRecovery('reconnecting', recovery)
       else if (!recovery && lastRecovery) recordRecovery('healthy')
       lastRecovery = recovery
 
-      const exhausted = Boolean(current?.mediaHealth?.some((entry) => entry.state === 'exhausted'))
+      const exhausted = readHealth().some((entry) => entry.state === 'exhausted')
       if (exhausted && !lastExhausted) recordRecovery('failed', 'media_exhausted')
       else if (!exhausted && lastExhausted && !recovery) recordRecovery('healthy')
       lastExhausted = exhausted
@@ -247,6 +263,7 @@ export function useDiagnostics(options: {
           if (cancelled) return
           statsSnapshot.value = buildStatsSnapshot(
             options.snapshot.value,
+            readHealth(),
             options.route.value.transport,
             inbound,
             samples,
@@ -272,13 +289,11 @@ export function useDiagnostics(options: {
 
   async function buildProblemReport(meetingId: string) {
     const inbound = await readInbound()?.catch(() => undefined)
-    const tracks = options.snapshot.value?.localTracks
-    const localTracks = [tracks?.mic, tracks?.camera].filter((track): track is MediaStreamTrack =>
-      Boolean(track),
-    )
+    const { mic, camera } = options.snapshot.value ?? {}
+    const localTracks = [mic?.track, camera?.track].filter((track) => track !== undefined)
     return {
       meetingId,
-      networkQuality: deriveQuality(options.snapshot.value),
+      networkQuality: deriveQuality(options.snapshot.value, readHealth()),
       localStream: localTracks.length ? new MediaStream(localTracks) : null,
       diagnostics: buildCallDiagnostics(
         options.snapshot.value,

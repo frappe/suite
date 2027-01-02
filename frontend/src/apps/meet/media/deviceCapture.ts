@@ -1,9 +1,11 @@
 import { translate as __ } from '@/platform/translation'
 
-import type { LocalInput } from './sdk'
+import { errorCodeOf, type LocalInput } from './sdk'
 
 function errorName(error: unknown): string {
-  return error && typeof error === 'object' && 'name' in error ? String(error.name) : ''
+  if (!error || typeof error !== 'object') return ''
+  if ('detail' in error) return errorCodeOf(error)
+  return 'name' in error ? String(error.name) : ''
 }
 
 const isMissingDevice = (error: unknown) =>

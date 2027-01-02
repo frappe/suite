@@ -1,7 +1,9 @@
+import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
 
 import { buildProblemReportMailto } from '../utils/diagnostics/problemReport'
+import { callSnapshot, person } from './callFixtures'
 import type { CounterSample } from './callStats'
 import {
   buildCallDiagnostics,
@@ -11,7 +13,7 @@ import {
   useDiagnostics,
 } from './diagnostics'
 import type { CallRoute } from './route'
-import type { InboundStatEntry, MediaSnapshot, MeetingSession } from './sdk'
+import type { Call, CallSnapshot, InboundStats, MediaHealth, Source } from './sdk'
 
 function fakeTrack(kind: 'audio' | 'video'): MediaStreamTrack {
   const settings: MediaTrackSettings =
@@ -22,42 +24,37 @@ function fakeTrack(kind: 'audio' | 'video'): MediaStreamTrack {
   )
 }
 
-function makeSnapshot(overrides: Partial<MediaSnapshot> = {}): MediaSnapshot {
-  return {
-    state: 'joined',
+function makeSnapshot(overrides: Partial<CallSnapshot> = {}): CallSnapshot {
+  const on = (kind: 'audio' | 'video') => ({
+    enabled: true,
+    pending: false,
+    track: fakeTrack(kind),
+  })
+  return callSnapshot({
     participants: [
-      { connection: 'conn-local', subject: 'user-1', name: 'Local', local: true },
-      { connection: 'conn-peer', subject: 'user-2', name: 'Peer' },
+      person('conn-local', { isLocal: true }),
+      person('conn-peer', {
+        mic: { muted: false, track: fakeTrack('audio') },
+        screen: { enabled: true, track: fakeTrack('video') },
+      }),
     ],
-    publications: [
-      { id: 'pub-audio', source: 'mic', kind: 'audio', connection: 'conn-peer' },
-      { id: 'pub-screen', source: 'screen', kind: 'video', connection: 'conn-peer' },
-    ],
-    remoteTracks: [
-      { id: 'pub-audio', track: fakeTrack('audio'), connection: 'conn-peer' },
-      { id: 'pub-screen', track: fakeTrack('video'), connection: 'conn-peer' },
-    ],
-    localTracks: { mic: fakeTrack('audio'), camera: fakeTrack('video') },
-    visibleCameraLimit: 4,
-    mediaHealth: [],
+    mic: { ...on('audio'), muted: false },
+    camera: on('video'),
     ...overrides,
-  }
+  })
 }
 
-const inbound = (
-  producerId: string,
-  kind: 'audio' | 'video',
-  bytesReceived: number,
-  framesDecoded?: number,
-): InboundStatEntry => ({
-  producerId,
-  statsId: `stat-${producerId}`,
-  consumerId: `cons-${producerId}`,
-  kind,
-  active: true,
+const health = (state: MediaHealth['state']): MediaHealth[] => [
+  { participantId: 'conn-peer', source: 'mic', state, attempts: 1 },
+]
+
+const inbound = (source: Source, bytesReceived: number, framesDecoded?: number): InboundStats => ({
+  participantId: 'conn-peer',
+  source,
+  paused: false,
   packetsReceived: 100,
   framesDecoded,
-  totalAudioEnergy: kind === 'audio' ? 0.25 : undefined,
+  totalAudioEnergy: source === 'mic' ? 0.25 : undefined,
   bytesReceived,
 })
 
@@ -73,22 +70,14 @@ const ROUTE: CallRoute = {
 
 describe('diagnostics', () => {
   it.each([
-    [undefined, 'unknown', 'stopped'],
-    [makeSnapshot(), 'good', 'ready'],
-    [
-      makeSnapshot({ mediaHealth: [{ id: 'c1', state: 'degraded', attempts: 1 }] }),
-      'poor',
-      'degraded',
-    ],
-    [makeSnapshot({ recovery: 'reconnecting' }), 'critical', 'recovering'],
-    [
-      makeSnapshot({ mediaHealth: [{ id: 'c1', state: 'exhausted', attempts: 3 }] }),
-      'critical',
-      'failed',
-    ],
-  ] as const)('derives quality and lifecycle (%#)', (snapshot, quality, lifecycle) => {
-    expect(deriveQuality(snapshot)).toBe(quality)
-    expect(deriveLifecycle(snapshot)).toBe(lifecycle)
+    [undefined, [], 'unknown', 'stopped'],
+    [makeSnapshot(), [], 'good', 'ready'],
+    [makeSnapshot(), health('degraded'), 'poor', 'degraded'],
+    [makeSnapshot({ status: 'reconnecting' }), [], 'critical', 'recovering'],
+    [makeSnapshot(), health('exhausted'), 'critical', 'failed'],
+  ] as const)('derives quality and lifecycle (%#)', (snapshot, state, quality, lifecycle) => {
+    expect(deriveQuality(snapshot, state)).toBe(quality)
+    expect(deriveLifecycle(snapshot, state)).toBe(lifecycle)
   })
 
   it('maps tracks, bitrates, honest route fields, and prunes departed consumers', () => {
@@ -96,8 +85,9 @@ describe('diagnostics', () => {
     const snapshot = makeSnapshot()
     const first = buildStatsSnapshot(
       snapshot,
+      [],
       'relay-tcp',
-      [inbound('pub-audio', 'audio', 10_000), inbound('pub-screen', 'video', 50_000, 60)],
+      [inbound('mic', 10_000), inbound('screen', 50_000, 60)],
       samples,
       1000,
     )
@@ -113,15 +103,16 @@ describe('diagnostics', () => {
 
     const second = buildStatsSnapshot(
       snapshot,
+      [],
       'direct-or-relay',
-      [inbound('pub-screen', 'video', 100_000, 90)],
+      [inbound('screen', 100_000, 90)],
       samples,
       2000,
     )
     expect(second.protocol).toBeUndefined()
     expect(second.localCandidateType).toBeUndefined()
     expect(second.downloadBitrate).toBe(400_000)
-    expect([...samples.keys()]).toEqual(['stat-pub-screen'])
+    expect([...samples.keys()]).toEqual(['conn-peer:screen'])
     expect(second.streams.find((stream) => stream.source === 'remote screen')).toMatchObject({
       participantId: 'conn-peer',
       bitrate: 400_000,
@@ -133,9 +124,7 @@ describe('diagnostics', () => {
   })
 
   it('describes the call for a problem report', async () => {
-    const diagnostics = buildCallDiagnostics(makeSnapshot(), 'relay-udp', [
-      inbound('pub-audio', 'audio', 4000),
-    ])
+    const diagnostics = buildCallDiagnostics(makeSnapshot(), 'relay-udp', [inbound('mic', 4000)])
     expect(diagnostics).toEqual({
       connected: true,
       transport: { route: 'relay-udp', state: 'connected' },
@@ -162,9 +151,12 @@ describe('diagnostics', () => {
   })
 
   it('polls inboundStats when active and records recovery and exhaustion transitions', async () => {
-    const inboundStats = vi.fn<() => Promise<readonly InboundStatEntry[]>>().mockResolvedValue([])
-    const client = ref<Pick<MeetingSession, 'inboundStats'> | undefined>({ inboundStats })
-    const snapshot = ref<MediaSnapshot | undefined>(makeSnapshot())
+    const inboundStats = vi.fn<() => Promise<readonly InboundStats[]>>().mockResolvedValue([])
+    let state: MediaHealth[] = []
+    const client = shallowRef(
+      fromPartial<Call>({ diagnostics: { inboundStats, health: () => state } }),
+    )
+    const snapshot = shallowRef<CallSnapshot | undefined>(makeSnapshot())
     const route = ref<CallRoute>(ROUTE)
     const active = ref(true)
 
@@ -174,13 +166,15 @@ describe('diagnostics', () => {
     expect(inboundStats).toHaveBeenCalledTimes(1)
     expect(diagnostics.statsSource.snapshot.value.quality).toBe('good')
 
-    snapshot.value = makeSnapshot({ recovery: 'ice_restart' })
+    snapshot.value = makeSnapshot({ connection: { quality: 'poor', isRestoringMedia: true } })
     await nextTick()
-    snapshot.value = makeSnapshot({ recovery: undefined })
+    snapshot.value = makeSnapshot()
     await nextTick()
-    snapshot.value = makeSnapshot({ mediaHealth: [{ id: 'c1', state: 'exhausted', attempts: 3 }] })
+    state = health('exhausted')
+    snapshot.value = makeSnapshot()
     await nextTick()
-    snapshot.value = makeSnapshot({ mediaHealth: [] })
+    state = []
+    snapshot.value = makeSnapshot()
     await nextTick()
 
     expect(diagnostics.statsSource.recoveryTimeline.value.map((entry) => entry.state)).toEqual([

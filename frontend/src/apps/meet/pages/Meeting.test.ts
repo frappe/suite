@@ -1,3 +1,4 @@
+import { CallError } from '@frappe/finch'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { toast } from 'frappe-ui'
 import { createPinia } from 'pinia'
@@ -8,6 +9,8 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { useConnectionState } from '../composables/useConnectionState'
 import { autoHideToolbar, setSelectedCameraId } from '../data/mediaPreferences'
 import { presenceToastsEnabled } from '../data/notificationPreferences'
+import { callSnapshot, person } from '../media/callFixtures'
+import type { CallSnapshot } from '../media/sdk'
 import Meeting from './Meeting.vue'
 
 interface ShareState {
@@ -57,19 +60,39 @@ const connection: {
   leave: ReturnType<typeof vi.fn>
   push: ReturnType<typeof vi.fn>
   state: Ref<string> | null
-  snapshot: Ref<unknown> | null
+  snapshot: Ref<CallSnapshot | undefined> | null
   callState: Ref<unknown> | null
   setSource: ReturnType<typeof vi.fn>
-} = vi.hoisted(() => ({
-  initial: 'joined',
-  enter: vi.fn(),
-  leave: vi.fn(async () => {}),
-  push: vi.fn(async () => {}),
-  state: null,
-  snapshot: null,
-  callState: null,
-  setSource: vi.fn(async () => {}),
-}))
+  call: object
+} = vi.hoisted(() => {
+  const setSource = vi.fn(async (_source: string, _on: boolean, _device?: string) => {})
+  const input = (source: string) => {
+    let device: string | undefined
+    return {
+      setDevice: async (id?: string) => void (device = id),
+      enable: () => setSource(source, true, device),
+      disable: () => setSource(source, false),
+    }
+  }
+  return {
+    initial: 'joined',
+    enter: vi.fn(),
+    leave: vi.fn(async () => {}),
+    push: vi.fn(async () => {}),
+    state: null,
+    snapshot: null,
+    callState: null,
+    setSource,
+    call: {
+      on: () => () => {},
+      diagnostics: { health: () => [], inboundStats: async () => [] },
+      advanced: { publications: () => [], setLayerDemand: async () => {} },
+      mic: input('mic'),
+      camera: input('camera'),
+      speaker: { setDevice: async () => {} },
+    },
+  }
+})
 const chimePlayer = vi.hoisted(() => ({ play: vi.fn() }))
 const empty = vi.hoisted(() => ({ inheritAttrs: false, setup: () => () => null }))
 
@@ -139,8 +162,7 @@ vi.mock('../composables/useContentShare', () => {
 })
 vi.mock('../media/useConnection', () => ({
   useConnection: () => ({
-    client: shallowRef({ setSource: connection.setSource }),
-    sdk: shallowRef(undefined),
+    client: shallowRef(connection.call),
     snapshot: (connection.snapshot = shallowRef()),
     encryption: shallowRef(undefined),
     state: (connection.state = ref(connection.initial)),
@@ -332,7 +354,8 @@ describe('opening the camera', () => {
     let isPublished = false
     connection.setSource.mockImplementation(async (source: string, on: boolean, id?: string) => {
       if (source !== 'camera' || !on) return
-      if (id === 'unplugged') throw missing()
+      if (id === 'unplugged')
+        throw new CallError('device_not_found', 'Missing', { detail: 'OverconstrainedError' })
       isPublished = true
     })
     mountMeeting('room-1')
@@ -453,11 +476,11 @@ describe('a call everyone else has left', () => {
 
   it('asks after two minutes whether to stay, and stops asking when someone returns', async () => {
     vi.useFakeTimers()
-    const me = { connection: 'me', subject: 'me', local: true }
-    const ana = { connection: 'ana', subject: 'ana' }
+    const me = person('me', { isLocal: true })
+    const ana = person('ana')
     const root = mountMeeting()
-    const show = async (participants: object[]) => {
-      connection.snapshot!.value = { participants }
+    const show = async (participants: CallSnapshot['participants']) => {
+      connection.snapshot!.value = callSnapshot({ participants })
       await settle()
     }
     await show([me, ana])
@@ -485,11 +508,11 @@ describe('join and leave notifications', () => {
     vi.useFakeTimers()
     vi.mocked(toast).mockClear()
     presenceToastsEnabled.value = enabled
-    const me = { connection: 'me', subject: 'me', local: true }
-    const ana = { connection: 'ana', subject: 'ana', name: 'Ana' }
+    const me = person('me', { isLocal: true })
+    const ana = person('ana', { name: 'Ana' })
     mountMeeting()
     for (const participants of [[me], [me, ana], [me]]) {
-      connection.snapshot!.value = { participants }
+      connection.snapshot!.value = callSnapshot({ participants })
       await settle()
       await vi.advanceTimersByTimeAsync(15_000)
     }
@@ -517,11 +540,19 @@ describe('meeting chimes', () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     onTestFinished(() => hidden.mockRestore())
     mountMeeting()
-    const transcription = { state: 'capturing', capture: 'capture-1', started_ms: 0 }
-    connection.snapshot!.value = { state: 'joined', participants: [], transcription }
+    connection.snapshot!.value = callSnapshot({
+      recording: {
+        id: 'capture-1',
+        active: true,
+        startedAt: 0,
+        maxDurationMs: 3_600_000,
+        video: 'off',
+        transcription: 'recording',
+      },
+    })
     await settle()
     expect(chimePlayer.play.mock.calls).toEqual([['recordingOn']])
-    connection.snapshot!.value = { state: 'closed', participants: [] }
+    connection.snapshot!.value = callSnapshot({ status: 'ended' })
     await settle()
     connection.state!.value = 'closed'
     await settle()

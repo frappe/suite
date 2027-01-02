@@ -246,8 +246,8 @@ importers:
         specifier: ^1.7.4
         version: 1.7.6
       '@frappe/finch':
-        specifier: 0.2.0-alpha.33
-        version: 0.2.0-alpha.33
+        specifier: 0.2.0-alpha.35
+        version: 0.2.0-alpha.35
       '@ironcalc/wasm':
         specifier: 0.9.0
         version: 0.9.0
@@ -1500,8 +1500,8 @@ packages:
   '@floating-ui/vue@1.1.11':
     resolution: {integrity: sha512-HzHKCNVxnGS35r9fCHBc3+uCnjw9IWIlCPL683cGgM9Kgj2BiAl8x1mS7vtvP6F9S/e/q4O6MApwSHj8hNLGfw==}
 
-  '@frappe/finch@0.2.0-alpha.33':
-    resolution: {integrity: sha512-XQmsUcEhaqdEYPyeUrTH/7DIM7JJfmwXdOmWx8k50iDPzai3SDZsVP1waGHkRpD/ejdhvtmkCUXMd5XUtSPuXQ==}
+  '@frappe/finch@0.2.0-alpha.35':
+    resolution: {integrity: sha512-Q4VknRvY56smKXS72Tk1bkE1KUetJcAyXT1YaBPOwq7Twj64s3IBTtpuXN8i2dK04ftlggplS1JNOde4XcqYpQ==}
 
   '@grpc/grpc-js@1.9.16':
     resolution: {integrity: sha512-wE4Ut/olIzfKqp631XrG+wbF0v1vWFN4YL9FyXC2LJiG33DsV7PLzURjrCvY/6je2ntdRkeLpPDluzSRGaVltQ==}
@@ -7649,7 +7649,7 @@ snapshots:
       - '@vue/composition-api'
       - vue
 
-  '@frappe/finch@0.2.0-alpha.33':
+  '@frappe/finch@0.2.0-alpha.35':
     dependencies:
       mediasoup-client: 3.29.2
 

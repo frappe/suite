@@ -2,6 +2,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, expect, firefox, test, type Page } from '@playwright/test'
 
+declare global {
+  interface Window {
+    remoteAudio: Set<HTMLAudioElement>
+  }
+}
+
 const roomUrl = process.env.MEET_ALTERNATE_AUDIO_ROOM_URL
 const guestFixtures = process.env.MEET_ALTERNATE_AUDIO_GUESTS_DIR
 const chromiumCapture = {
@@ -57,6 +63,8 @@ test("recovers a camera-off participant's audio on the next gesture", async ({
     try {
       const listening = await receiver.newPage()
       await listening.addInitScript(() => {
+        const remote = new Set<HTMLAudioElement>()
+        window.remoteAudio = remote
         const play = HTMLMediaElement.prototype.play
         let blocked = false
         let allowed = false
@@ -69,11 +77,12 @@ test("recovers a camera-off participant's audio on the next gesture", async ({
         )
         HTMLMediaElement.prototype.play = function () {
           if (
-            !allowed &&
             this instanceof HTMLAudioElement &&
             this.srcObject instanceof MediaStream &&
             this.srcObject.getAudioTracks().length > 0
-          ) {
+          )
+            remote.add(this)
+          if (!allowed && this instanceof HTMLAudioElement && remote.has(this)) {
             blocked = true
             this.autoplay = false
             return Promise.reject(new DOMException('Autoplay blocked', 'NotAllowedError'))
@@ -84,25 +93,22 @@ test("recovers a camera-off participant's audio on the next gesture", async ({
       await joinRoom(listening, roomUrl, 'receiver', info.project.name)
       await joinRoom(await publisher.newPage(), roomUrl, 'publisher', info.project.name)
 
-      const remoteAudio = listening.locator('audio[data-participant-id]')
-      await expect(remoteAudio).toHaveCount(1)
-      await expect(remoteAudio).toHaveJSProperty('paused', true)
-      const enableAudio = listening.getByRole('button', { name: 'Enable audio' })
-      await expect(enableAudio).toBeVisible()
-      await enableAudio.click()
-      await expect(remoteAudio).toHaveJSProperty('paused', false)
-      await expect
-        .poll(() =>
-          remoteAudio.evaluate(
-            (element) =>
-              element instanceof HTMLAudioElement &&
-              element.srcObject instanceof MediaStream &&
-              element.srcObject
+      const remoteAudio = () =>
+        listening.evaluate(() =>
+          Array.from(window.remoteAudio, ({ paused, srcObject }) => ({
+            paused,
+            live:
+              srcObject instanceof MediaStream &&
+              srcObject
                 .getAudioTracks()
                 .some((track) => track.readyState === 'live' && !track.muted),
-          ),
+          })),
         )
-        .toBe(true)
+      const enableAudio = listening.getByRole('button', { name: 'Enable audio' })
+      await expect(enableAudio).toBeVisible()
+      expect(await remoteAudio()).toEqual([expect.objectContaining({ paused: true })])
+      await enableAudio.click()
+      await expect.poll(remoteAudio).toEqual([{ paused: false, live: true }])
       await expect(enableAudio).toBeHidden()
     } finally {
       await receiver.close()

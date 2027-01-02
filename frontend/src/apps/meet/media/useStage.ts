@@ -14,15 +14,24 @@ import { createGridLayout, type DisplayScreenShare } from '../composables/useGri
 import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
 import type { Participant, ParticipantPreview } from '../types'
 import { getInitials } from '../utils/text'
-import type { MediaSdk, MediaSnapshot, MeetingSession, Source } from './sdk'
+import { givenName, type Call, type CallSnapshot, type MediaHealth } from './sdk'
 import { StageRanking, type StageStanding } from './stageRanking'
 
 const TILE_SETTLE_MS = 200
 const LISTEN_SAMPLES = 8192
 const VOICE_POWER = 0.0002
 
-function holdPicture(video: HTMLMediaElement) {
-  if (!(video instanceof HTMLVideoElement) || !video.videoWidth) return
+function playTrack(element: HTMLMediaElement, track: MediaStreamTrack) {
+  const stream = new MediaStream([track])
+  element.srcObject = stream
+  void element.play().catch(() => {})
+  return () => {
+    if (element.srcObject === stream) element.srcObject = null
+  }
+}
+
+function holdPicture(video: HTMLVideoElement) {
+  if (!video.videoWidth) return
   const still = document.createElement('canvas')
   still.width = video.videoWidth
   still.height = video.videoHeight
@@ -34,38 +43,37 @@ function holdPicture(video: HTMLMediaElement) {
 }
 
 export function useStage(
-  snapshot: Ref<MediaSnapshot | undefined>,
+  snapshot: Ref<CallSnapshot | undefined>,
   local: Ref<User>,
-  createAttachment: MediaSdk['attachTrack'],
-  client: Ref<MeetingSession | undefined>,
+  client: Ref<Call | undefined>,
   reportDemandError: () => void = () => {},
   waitingTracks?: Ref<Partial<Record<'mic' | 'camera', MediaStreamTrack>>>,
   activity?: StageActivity,
   avatars?: Ref<Record<string, string>>,
   expected?: Ref<ParticipantPreview[]>,
 ) {
-  const localTracks = computed(() => snapshot.value?.localTracks ?? {})
+  const localTracks = computed(() => ({
+    mic: snapshot.value?.mic.track,
+    camera: snapshot.value?.camera.track,
+    screen: snapshot.value?.screen.track,
+  }))
   const previewCamera = computed(() => waitingTracks?.value.camera)
   const peers = computed(() => snapshot.value?.participants ?? [])
-  const publications = computed(() => snapshot.value?.publications ?? [])
-  const remoteTracks = computed(() => snapshot.value?.remoteTracks ?? [])
+  const remotePeers = computed(
+    () => new Map(peers.value.flatMap((peer) => (peer.isLocal ? [] : [[peer.id, peer] as const]))),
+  )
   const visible = ref<string[]>([])
   const pipParticipant = ref<string | null>(null)
   const activeSpeakerIds = ref<string[]>([])
   const participants = computed<Record<string, Participant>>(() => {
-    const known = peers.value
-      .filter((peer) => !peer.local)
-      .map((peer) => {
-        const sources = publications.value.filter((item) => item.connection === peer.connection)
-        return {
-          id: peer.connection,
-          subject: peer.subject,
-          name: peer.name || 'Participant',
-          is_guest: peer.role === 'guest',
-          audio_enabled: sources.some((source) => source.source === 'mic'),
-          video_enabled: sources.some((source) => source.source === 'camera'),
-        }
-      })
+    const known = [...remotePeers.value.values()].map((peer) => ({
+      id: peer.id,
+      subject: peer.userId,
+      name: givenName(peer) ?? 'Participant',
+      is_guest: peer.role === 'guest',
+      audio_enabled: !peer.mic.muted,
+      video_enabled: peer.camera.enabled,
+    }))
     const awaited = (expected?.value ?? []).map((person) => ({
       id: person.subject,
       subject: person.subject,
@@ -97,16 +105,9 @@ export function useStage(
     )
   })
   const displayScreenShares = computed<DisplayScreenShare[]>(() => {
-    const shares: DisplayScreenShare[] = publications.value.flatMap((item) =>
-      item.source === 'screen' && item.connection
-        ? [
-            {
-              source: 'remote',
-              participantId: item.connection,
-              consumerId: item.id,
-              startedAt: 0,
-            },
-          ]
+    const shares: DisplayScreenShare[] = [...remotePeers.value.values()].flatMap((peer) =>
+      peer.screen.enabled
+        ? [{ source: 'remote', participantId: peer.id, consumerId: peer.id, startedAt: 0 }]
         : [],
     )
     if (localTracks.value.screen && local.value.user_id) {
@@ -122,25 +123,18 @@ export function useStage(
   const grid = createGridLayout(displayScreenShares)
   const { pinnedTiles } = grid
 
-  function trackFor(id: string) {
-    return remoteTracks.value.find((item) => item.id === id)?.track
+  const videoElements = shallowReactive(new Map<string, HTMLVideoElement>())
+  interface Target {
+    owner: Call | MediaStreamTrack
+    id: string
+    attach: () => () => void
   }
-  function peerTrack(connection: string, source: Source) {
-    const publication = publications.value.find(
-      (item) => item.source === source && item.connection === connection,
-    )
-    return publication && trackFor(publication.id)
-  }
-
-  const videoElements = shallowReactive(new Map<string, HTMLMediaElement>())
-  const audioElements = shallowReactive(new Map<string, HTMLMediaElement>())
-  const blockedAudio = shallowReactive(new Set<HTMLMediaElement>())
-  const attachments = new Map<HTMLMediaElement, { track: MediaStreamTrack; detach: () => void }>()
-  function setElement(map: Map<string, HTMLMediaElement>, id: string, element: unknown) {
-    if (element instanceof HTMLMediaElement) {
-      if (map.get(id) !== element) map.set(id, element)
+  const attachments = new Map<HTMLVideoElement, { target: Target; detach: () => void }>()
+  function setElement(id: string, element: unknown) {
+    if (element instanceof HTMLVideoElement) {
+      if (videoElements.get(id) !== element) videoElements.set(id, element)
     } else {
-      map.delete(id)
+      videoElements.delete(id)
     }
   }
   const tileLayers = shallowReactive(new Map<string, number | 'adaptive'>())
@@ -174,7 +168,7 @@ export function useStage(
   function setCameraTile(id: string, element: HTMLVideoElement | null) {
     const previous = videoElements.get(id)
     if (previous === element) return
-    if (previous instanceof HTMLVideoElement) {
+    if (previous) {
       tileObserver?.unobserve(previous)
       cameraTiles.delete(previous)
     }
@@ -183,7 +177,7 @@ export function useStage(
       videoElements.delete(reusedFrom)
       tileLayers.delete(reusedFrom)
     }
-    setElement(videoElements, id, element)
+    setElement(id, element)
     if (element) {
       cameraTiles.set(element, id)
       measureTile(id, element.clientWidth, element.clientHeight)
@@ -195,138 +189,99 @@ export function useStage(
   const audioTracks = computed(() => {
     const tracks = new Map<string, MediaStreamTrack>()
     for (const peer of peers.value) {
-      const track = peer.local ? localTracks.value.mic : peerTrack(peer.connection, 'mic')
-      if (track) tracks.set(peer.connection, track)
+      const track = peer.isLocal ? localTracks.value.mic : peer.mic.track
+      if (track) tracks.set(peer.id, track)
     }
     return tracks
   })
   const audioStreams = computed(
     () => new Map([...audioTracks.value].map(([id, track]) => [id, new MediaStream([track])])),
   )
+  function targetOf(id: string, element: HTMLVideoElement): Target | undefined {
+    const track =
+      id === 'local-camera'
+        ? (localTracks.value.camera ?? previewCamera.value)
+        : id === 'screen:local-screen'
+          ? localTracks.value.screen
+          : undefined
+    if (track) return { owner: track, id, attach: () => playTrack(element, track) }
+    const call = client.value
+    if (!call || id === 'local-camera' || id === 'screen:local-screen') return
+    const source = id.startsWith('screen:') ? 'screen' : 'camera'
+    const participantId = source === 'screen' ? id.slice(7) : id
+    if (!remotePeers.value.has(participantId)) return
+    return { owner: call, id, attach: () => call.video.attach(element, participantId, source) }
+  }
   watchEffect(
     () => {
-      const wanted = new Map<HTMLMediaElement, MediaStreamTrack>()
+      const wanted = new Map<HTMLVideoElement, Target>()
       for (const [id, element] of videoElements) {
-        const track =
-          id === 'local-camera'
-            ? (localTracks.value.camera ?? previewCamera.value)
-            : id === 'screen:local-screen'
-              ? localTracks.value.screen
-              : id.startsWith('screen:')
-                ? trackFor(id.slice(7))
-                : peerTrack(id, 'camera')
-        if (track) wanted.set(element, track)
-      }
-      for (const [id, element] of audioElements) {
-        const track = audioTracks.value.get(id)
-        if (track) wanted.set(element, track)
+        const target = targetOf(id, element)
+        if (target) wanted.set(element, target)
       }
       const shown = new Set(videoElements.values())
-      for (const [element, attached] of attachments) {
+      for (const [element, { target, detach }] of attachments) {
         const next = wanted.get(element)
-        if (next === attached.track) continue
+        if (next?.owner === target.owner && next.id === target.id) continue
         const isLeaving = !shown.has(element) && element.isConnected
         if (isLeaving || (next && element === videoElements.get('local-camera'))) {
           holdPicture(element)
         }
-        attached.detach()
+        detach()
         attachments.delete(element)
       }
-      for (const [element, track] of wanted) {
-        if (attachments.has(element)) continue
-        let active = true
-        const detach = createAttachment(
-          element,
-          track,
-          () => {},
-          element instanceof HTMLAudioElement
-            ? (blocked) => {
-                if (!active) return
-                if (blocked) blockedAudio.add(element)
-                else blockedAudio.delete(element)
-              }
-            : undefined,
-        )
-        attachments.set(element, {
-          track,
-          detach() {
-            active = false
-            blockedAudio.delete(element)
-            detach()
-          },
-        })
+      for (const [element, target] of wanted) {
+        if (!attachments.has(element)) attachments.set(element, { target, detach: target.attach() })
       }
     },
     { flush: 'post' },
   )
 
-  function resumeRemoteAudio() {
-    for (const element of audioElements.values()) {
-      const attachment = attachments.get(element)
-      if (!attachment || !element.paused) continue
-      void element.play().then(
-        () => {
-          if (attachments.get(element) === attachment) blockedAudio.delete(element)
-        },
-        () => {},
-      )
-    }
-  }
-
+  const cameraPublications = computed(() =>
+    snapshot.value?.status === 'joined'
+      ? (client.value?.advanced.publications() ?? []).filter((item) => item.source === 'camera')
+      : [],
+  )
   function panelDemand() {
     const pins = new Set(
       pinnedTiles.value.filter((tile) => tile.type === 'participant').map((tile) => tile.id),
     )
     if (pipParticipant.value) pins.add(pipParticipant.value)
-    const pinLayer = (connection: string) =>
-      connection === pipParticipant.value || (tileLayers.get(connection) ?? 2) === 2 ? 2 : 1
-    const cameras = publications.value.filter((item) => item.source === 'camera')
+    const pinLayer = (id: string) =>
+      id === pipParticipant.value || (tileLayers.get(id) ?? 2) === 2 ? 2 : 1
+    const cameras = cameraPublications.value
     const visibleIds = new Set(visible.value)
-    const gallery = cameras
-      .flatMap(({ id, connection }) =>
-        connection && visibleIds.has(connection) && !pins.has(connection)
-          ? [{ id, connection }]
-          : [],
-      )
-      .slice(0, snapshot.value?.visibleCameraLimit)
+    const gallery = cameras.filter(
+      ({ participantId }) => visibleIds.has(participantId) && !pins.has(participantId),
+    )
     return {
-      visible: gallery.map(({ id, connection }) => {
-        const layer = tileLayers.get(connection) ?? 1
+      visible: gallery.map(({ id, participantId }) => {
+        const layer = tileLayers.get(participantId) ?? 1
         return {
-          producerId: id,
+          publicationId: id,
           spatialLayer: layer === 'adaptive' ? (gallery.length > 9 ? 0 : 1) : layer,
           temporalLayer: 2,
         }
       }),
-      pins: cameras.flatMap(({ id, connection }) =>
-        connection && pins.has(connection)
-          ? [{ producerId: id, spatialLayer: pinLayer(connection), temporalLayer: 2 }]
+      pinned: cameras.flatMap(({ id, participantId }) =>
+        pins.has(participantId)
+          ? [{ publicationId: id, spatialLayer: pinLayer(participantId), temporalLayer: 2 }]
           : [],
       ),
     }
   }
-  let revision = 0
+  let sent: ReturnType<typeof panelDemand> | undefined
   watch(
-    [
-      () => snapshot.value?.state,
-      () => snapshot.value?.recovery,
-      () => JSON.stringify(panelDemand()),
-    ],
-    ([state, recovery]) => {
+    [() => snapshot.value?.status, () => JSON.stringify(panelDemand())],
+    ([status]) => {
       const instance = client.value
-      if (state !== 'joined' || recovery === 'recovering' || !instance) return
+      if (status !== 'joined' || !instance) return
       const demand = panelDemand()
-      if (!revision && !demand.visible.length && !demand.pins.length) return
-      const sent = ++revision
-      void instance.setReceiverDemand(sent, demand).catch(() => {
-        if (
-          revision === sent &&
-          client.value === instance &&
-          snapshot.value?.state === 'joined' &&
-          snapshot.value.recovery !== 'recovering'
-        ) {
+      if (!sent && !demand.visible.length && !demand.pinned.length) return
+      sent = demand
+      void instance.advanced.setLayerDemand(demand).catch(() => {
+        if (sent === demand && client.value === instance && snapshot.value?.status === 'joined')
           reportDemandError()
-        }
       })
     },
     { flush: 'post' },
@@ -373,8 +328,8 @@ export function useStage(
 
   function activityByConnection<T>(bySubject: Record<string, T>) {
     return Object.fromEntries(
-      peers.value.flatMap(({ subject, connection }) =>
-        subject in bySubject ? [[connection, bySubject[subject]] as const] : [],
+      peers.value.flatMap(({ id, userId }) =>
+        userId in bySubject ? [[id, bySubject[userId]] as const] : [],
       ),
     )
   }
@@ -386,9 +341,9 @@ export function useStage(
     standings.value = next
   })
   watch(
-    [participants, raisedHands, () => snapshot.value?.recovery],
-    ([members, hands, recovery]) => {
-      if (recovery === 'recovering') return
+    [participants, raisedHands, () => snapshot.value?.status],
+    ([members, hands, status]) => {
+      if (status === 'reconnecting') return
       ranking.inventory(
         Object.values(members).map((member) => ({
           id: member.user_id,
@@ -401,17 +356,13 @@ export function useStage(
   )
 
   const localNetworkQuality = computed(() => {
-    const current = snapshot.value
-    if (!current || current.state !== 'joined') return 'good'
-    if (current.recovery === 'recovering') return 'critical'
-    const localIds = new Set(
-      publications.value
-        .filter((pub) => pub.connection === local.value.user_id)
-        .map((pub) => pub.id),
-    )
-    const health = current.mediaHealth ?? []
-    const localHealth = health.filter((entry) => localIds.has(entry.id))
-    const remoteHealth = health.filter((entry) => !localIds.has(entry.id))
+    const status = snapshot.value?.status
+    if (status === 'reconnecting') return 'critical'
+    if (status !== 'joined') return 'good'
+    const health = client.value?.diagnostics.health() ?? []
+    const isOwn = (entry: MediaHealth) => entry.participantId === local.value.user_id
+    const localHealth = health.filter(isOwn)
+    const remoteHealth = health.filter((entry) => !isOwn(entry))
     if (
       localHealth.some((entry) => entry.state === 'exhausted') ||
       (remoteHealth.length >= 2 && remoteHealth.every((entry) => entry.state === 'exhausted'))
@@ -444,9 +395,9 @@ export function useStage(
       reactions: computed(() => activityByConnection(activity.reactions.reactions)),
     },
     video: {
-      local: (element) => setElement(videoElements, 'local-camera', element),
+      local: (element) => setElement('local-camera', element),
       remote: setCameraTile,
-      screen: (id, element) => setElement(videoElements, `screen:${id}`, element),
+      screen: (id, element) => setElement(`screen:${id}`, element),
     },
     audioStream: (id) => audioStreams.value.get(id) ?? null,
     setVisibleParticipants(ids) {
@@ -455,14 +406,12 @@ export function useStage(
     tracks: {
       localVideo: () => localTracks.value.camera ?? previewCamera.value ?? null,
       localAudio: () => localTracks.value.mic ?? waitingTracks?.value.mic ?? null,
-      remoteVideo: (id) => peerTrack(id, 'camera') ?? null,
-      remoteAudio: (id) => peerTrack(id, 'mic') ?? null,
+      remoteVideo: (id) => remotePeers.value.get(id)?.camera.track ?? null,
+      remoteAudio: (id) => remotePeers.value.get(id)?.mic.track ?? null,
       screenVideo: (share) =>
         share.source === 'local'
           ? (localTracks.value.screen ?? null)
-          : ((share.consumerId ? trackFor(share.consumerId) : undefined) ??
-            peerTrack(share.participantId, 'screen') ??
-            null),
+          : (remotePeers.value.get(share.participantId)?.screen.track ?? null),
     },
     setPictureInPictureParticipant(id) {
       pipParticipant.value = id
@@ -481,14 +430,6 @@ export function useStage(
     participants,
     peers,
     localTracks,
-    remoteAudioIds: computed(() =>
-      peers.value
-        .filter((peer) => !peer.local && audioTracks.value.has(peer.connection))
-        .map((peer) => peer.connection),
-    ),
-    remoteAudioBlocked: computed(() => Boolean(blockedAudio.size)),
-    resumeRemoteAudio,
-    setRemoteAudio: (id: string, element: unknown) => setElement(audioElements, id, element),
     startSpeakerDetection,
   }
 }

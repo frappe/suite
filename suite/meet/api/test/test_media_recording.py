@@ -228,7 +228,6 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             "room": self.room.name,
             "session": "s1",
             "incarnation": 1,
-            "signaling_url": "wss://f/s",
             "connections": {},
         }
         fake_grant = {
@@ -238,6 +237,7 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             "session": "s1",
             "incarnation": 1,
             "token": "t",
+            "signaling_url": "wss://node-2/signal",
         }
         with (
             patch("suite.meet.api.media.media_route.platform", return_value=fake_grant) as platform,
@@ -245,13 +245,10 @@ class TestMediaPlatformRecording(IntegrationTestCase):
             patch("suite.meet.api.media.media_route.public_route", return_value={}),
         ):
             self.assertEqual(
-                media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})["signaling_url"], "wss://f/s"
+                media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})["grant"], fake_grant
             )
-            with patch.dict(fake_grant, {"signaling_url": "wss://node-2/signal"}):
-                self.assertEqual(
-                    media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})["signaling_url"],
-                    "wss://node-2/signal",
-                )
+            with patch.dict(fake_grant, {"signaling_url": None}), self.assertRaises(frappe.ValidationError):
+                media.issue(self.room, call, OWNER, None, {"endpoint": "ep-1"})
             self.assertTrue(
                 {"capture_video", "capture_transcription"} <= set(platform.call_args.kwargs["actions"])
             )

@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/vue'
 
-import type { LocalInput, MediaHealthEntry, MediaSnapshot } from './sdk'
+import { errorCodeOf, type CallSnapshot, type LocalInput, type MediaHealth } from './sdk'
 
 interface MediaHealthSummary {
   total: number
@@ -41,12 +41,7 @@ const EXPECTED_CLOSE_CODES = new Set([
   'replacement_unavailable',
 ])
 
-export const errorCodeOf = (cause: unknown): string =>
-  cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-    ? cause.code
-    : ''
-
-function summarizeHealth(entries: readonly MediaHealthEntry[]): MediaHealthSummary {
+function summarizeHealth(entries: readonly MediaHealth[]): MediaHealthSummary {
   const summary: MediaHealthSummary = {
     total: entries.length,
     healthy: 0,
@@ -68,7 +63,6 @@ export class CallTelemetry {
   private lastRecovery: string | undefined
   private lastHealthKey = ''
   private lastError: unknown
-  private lastProcessorError: unknown
   private readonly firstMedia = new Set<'audio' | 'video'>()
 
   constructor(
@@ -82,7 +76,6 @@ export class CallTelemetry {
     this.lastRecovery = undefined
     this.lastHealthKey = ''
     this.lastError = undefined
-    this.lastProcessorError = undefined
     this.firstMedia.clear()
     this.crumb('join_started', this.context())
   }
@@ -115,51 +108,53 @@ export class CallTelemetry {
     Sentry.setContext('meet_media_health', null)
   }
 
-  observeSnapshot(snapshot: MediaSnapshot): void {
-    if (snapshot.state === 'joined') {
-      const screenIds = new Set(
-        snapshot.publications.filter((p) => p.source === 'screen').map((p) => p.id),
-      )
-      for (const item of snapshot.remoteTracks) {
-        if (screenIds.has(item.id)) continue
-        const kind = item.track.kind
-        if ((kind !== 'audio' && kind !== 'video') || this.firstMedia.has(kind)) continue
-        this.firstMedia.add(kind)
-        this.crumb('first_remote_media', {
-          media: kind,
-          durationMs: this.elapsed(this.joinStartedAt),
-        })
-      }
+  observeSnapshot(snapshot: CallSnapshot, health: readonly MediaHealth[] = []): void {
+    if (snapshot.status === 'joined') {
+      const remote = snapshot.participants.filter((participant) => !participant.isLocal)
+      if (remote.some((participant) => participant.mic.track)) this.observeFirst('audio')
+      if (remote.some((participant) => participant.camera.track)) this.observeFirst('video')
     }
-    this.observeRecovery(snapshot.recovery)
-    if (snapshot.mediaHealth?.length) this.observeMediaHealth(snapshot.mediaHealth)
-    if (snapshot.processorError && snapshot.processorError !== this.lastProcessorError) {
-      this.lastProcessorError = snapshot.processorError
-      this.captureError(snapshot.processorError.cause, 'processor', snapshot.processorError.code, {
-        source: snapshot.processorError.source,
-      })
-    }
+    this.observeRecovery(snapshot)
+    if (health.length) this.observeMediaHealth(health)
   }
 
-  private observeRecovery(next: string | undefined): void {
+  recordProcessorFailure({ source, cause }: { source: LocalInput; cause: unknown }): void {
+    this.captureError(cause, 'processor', 'processor_failed', { source })
+  }
+
+  private observeFirst(media: 'audio' | 'video'): void {
+    if (this.firstMedia.has(media)) return
+    this.firstMedia.add(media)
+    this.crumb('first_remote_media', { media, durationMs: this.elapsed(this.joinStartedAt) })
+  }
+
+  private observeRecovery({ status, connection, endReason }: CallSnapshot): void {
+    const next =
+      status === 'reconnecting'
+        ? status
+        : status === 'ended'
+          ? endReason
+          : connection.isRestoringMedia
+            ? 'restoring_media'
+            : undefined
     if (next === this.lastRecovery) return
     this.lastRecovery = next
-    if (next === 'recovering' || next === 'media_pending') {
-      this.recoveryStartedAt ??= this.now()
-      this.crumb('recovery_state', { state: next }, 'warning')
-    } else if (next === 'exhausted' || next === 'authority_required') {
-      const durationMs =
-        this.recoveryStartedAt !== null ? this.elapsed(this.recoveryStartedAt) : undefined
+    if (status === 'ended') {
+      if (this.recoveryStartedAt === null || next === 'left') return
+      const durationMs = this.elapsed(this.recoveryStartedAt)
       this.recoveryStartedAt = null
       this.crumb('recovery_exhausted', { reason: next, durationMs }, 'error')
-    } else if (next === undefined && this.recoveryStartedAt !== null) {
+    } else if (next) {
+      this.recoveryStartedAt ??= this.now()
+      this.crumb('recovery_state', { state: next }, 'warning')
+    } else if (this.recoveryStartedAt !== null) {
       const durationMs = this.elapsed(this.recoveryStartedAt)
       this.recoveryStartedAt = null
       this.crumb('recovery_complete', { outcome: 'success', durationMs })
     }
   }
 
-  private observeMediaHealth(entries: readonly MediaHealthEntry[]): void {
+  private observeMediaHealth(entries: readonly MediaHealth[]): void {
     const summary = summarizeHealth(entries)
     const key = `${summary.total}:${summary.healthy}:${summary.degraded}:${summary.recovering}:${summary.exhausted}:${summary.attempts}`
     if (key === this.lastHealthKey) return

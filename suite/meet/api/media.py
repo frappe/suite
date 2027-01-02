@@ -208,12 +208,12 @@ def issue(room, call, user, lease, slot):
         or grant.get("session") != call["session"]
         or grant.get("incarnation") != call["incarnation"]
         or not grant.get("token")
+        or not grant.get("signaling_url")
     ):
         media_route.unavailable()
     return {
         "status": "joined",
         "route": media_route.public_route(room, call),
-        "signaling_url": grant.get("signaling_url") or call["signaling_url"],
         "grant": grant,
         "chat": chat_access(room, call, user, lease),
     }

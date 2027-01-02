@@ -7,6 +7,7 @@ import {
   type EpochKeyPackage,
 } from '../utils/media/EpochProtocolProvider'
 import { createCallEncryption } from './callEncryption'
+import { callSnapshot, person } from './callFixtures'
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
 
 type Changes = Awaited<ReturnType<CallKeyServer['changes']>>
@@ -473,14 +474,7 @@ it('seals nothing until it has caught up with the newest key', async () => {
   const ben = createCallEncryption({
     meetingId: 'room',
     participantId: () => 'ben',
-    snapshot: () => ({
-      state: 'joined',
-      participants: ['ann', 'ben', 'cal'].map((subject) => ({ connection: subject, subject })),
-      publications: [],
-      remoteTracks: [],
-      localTracks: {},
-      visibleCameraLimit: 16,
-    }),
+    snapshot: () => callSnapshot({ participants: ['ann', 'ben', 'cal'].map((id) => person(id)) }),
     server: {
       ...real,
       async offer(input) {

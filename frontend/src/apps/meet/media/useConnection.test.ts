@@ -1,11 +1,18 @@
-import { fromPartial } from '@total-typescript/shoehorn'
+import {
+  CallError,
+  type CallEvents,
+  type CallOptions,
+  type JoinOptions,
+  type MediaHealth,
+} from '@frappe/finch'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 
 import { TransportError } from '@/platform/transport'
 
+import { callSnapshot, person } from './callFixtures'
 import type { CallRoute } from './route'
-import type { MediaSdk, MediaSnapshot } from './sdk'
+import type { CallSnapshot } from './sdk'
 import { useConnection } from './useConnection'
 
 const mocks = vi.hoisted(() => {
@@ -13,8 +20,8 @@ const mocks = vi.hoisted(() => {
   return {
     mutation: vi.fn(),
     loadSdk: vi.fn(),
-    sessionOptions: vi.fn(),
-    setSource: vi.fn(),
+    callOptions: vi.fn(),
+    disableMic: vi.fn(),
     scope,
     sentry: {
       withScope: vi.fn((cb: (s: typeof scope) => void) => cb(scope)),
@@ -43,7 +50,10 @@ vi.mock('@/api', () => ({
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ status: ref('authenticated') }),
 }))
-vi.mock('./sdk', () => ({ loadSdk: mocks.loadSdk }))
+vi.mock('./sdk', async (original) => ({
+  ...(await original<typeof import('./sdk')>()),
+  loadSdk: mocks.loadSdk,
+}))
 
 const route: CallRoute = {
   call: 'test-call',
@@ -56,38 +66,28 @@ const route: CallRoute = {
 }
 
 async function fixture(
-  onJoin?: (emit: (patch: Partial<MediaSnapshot>) => void) => Promise<void>,
+  onJoin?: (emit: (patch: Partial<CallSnapshot>) => void) => Promise<void>,
   admittedRoute = route,
 ) {
-  class AuthorizationError extends Error {
-    constructor(
-      readonly code: string,
-      message: string,
-    ) {
-      super(message)
-    }
-  }
-  let snapshot: MediaSnapshot = {
-    state: 'idle',
-    participants: [],
-    publications: [],
-    remoteTracks: [],
-    localTracks: {},
-    visibleCameraLimit: 16,
-  }
-  const peer = { connection: 'remote-connection', subject: 'remote-participant' }
-  let listener: (() => void) | undefined
-  let recovery: ConstructorParameters<MediaSdk['MeetingSession']>[0]['recovery'] | undefined
-  const emit = (patch: Partial<MediaSnapshot>) => {
+  let snapshot = callSnapshot({ status: 'idle' })
+  let health: MediaHealth[] = []
+  let getGrant: JoinOptions['getGrant'] | undefined
+  const peer = person('remote-connection', { userId: 'remote-participant' })
+  const listeners = new Set<() => void>()
+  const onEnded = new Set<(event: CallEvents['ended']) => void>()
+  const emit = (patch: Partial<CallSnapshot>, nextHealth = health) => {
     snapshot = { ...snapshot, ...patch }
-    listener?.()
+    health = nextHealth
+    for (const listener of listeners) listener()
+    if (patch.status !== 'ended') return
+    for (const listener of onEnded) listener({ reason: 'connection_lost', error: snapshot.error })
   }
   mocks.mutation.mockReset()
   mocks.mutation.mockResolvedValueOnce({
     status: 'joined',
     route: admittedRoute,
-    signaling_url: 'wss://example.invalid/signal',
     grant: {
+      signaling_url: 'wss://example.invalid/signal',
       token: 'fixture',
       project: 'project',
       room: 'room',
@@ -97,27 +97,31 @@ async function fixture(
     },
   })
   mocks.loadSdk.mockResolvedValue({
-    AuthorizationError,
-    MeetingSession: class {
-      constructor(options: ConstructorParameters<MediaSdk['MeetingSession']>[0]) {
-        recovery = options.recovery
-        mocks.sessionOptions(options)
+    CallError,
+    Call: class {
+      constructor(options: CallOptions) {
+        mocks.callOptions(options)
       }
-      getSnapshot() {
+      get snapshot() {
         return snapshot
       }
-      subscribe(callback: () => void) {
-        listener = callback
-        return () => {
-          listener = undefined
-        }
+      diagnostics = { health: () => health }
+      mic = { disable: mocks.disableMic }
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
       }
-      async join() {
+      on(event: string, listener: (event: CallEvents['ended']) => void) {
+        if (event !== 'ended') return () => {}
+        onEnded.add(listener)
+        return () => onEnded.delete(listener)
+      }
+      async join(options: JoinOptions) {
+        getGrant = options.getGrant
         if (onJoin) await onJoin(emit)
-        else emit({ state: 'joined', participants: [peer] })
+        else emit({ status: 'joined', participants: [peer] })
       }
       async leave() {}
-      setSource = mocks.setSource
     },
   })
   const reloadRoute = vi.fn()
@@ -133,7 +137,7 @@ async function fixture(
     onRestart,
     reloadRoute,
     peer,
-    recovery: recovery!,
+    renew: () => getGrant!({ reason: 'renew', clientId: '', signal: new AbortController().signal }),
     stop: () => scope.stop(),
   }
 }
@@ -142,18 +146,18 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('keeps remote tiles visible until the replacement activation has a roster', async () => {
+it('keeps the meeting open while the call reconnects', async () => {
   const { connection, emit, peer, stop } = await fixture()
   try {
-    emit({ state: 'closed', recovery: 'recovering', participants: [] })
+    emit({ status: 'reconnecting' })
     await Promise.resolve()
 
     expect(connection.state.value).toBe('joined')
     expect(connection.isRecovering.value).toBe(true)
     expect(connection.snapshot.value?.participants).toEqual([peer])
 
-    const replacement = { ...peer, connection: 'replacement' }
-    emit({ state: 'joined', recovery: 'media_pending', participants: [replacement] })
+    const replacement = { ...peer, id: 'replacement' }
+    emit({ status: 'joined', participants: [replacement] })
     expect(connection.snapshot.value?.participants).toEqual([replacement])
     expect(connection.isRecovering.value).toBe(false)
   } finally {
@@ -220,7 +224,7 @@ it.each(['joined', 'waiting'])('gives its place back when you go away once %s', 
 })
 
 it('keeps an intermediary refusal retryable and forwards a typed authority denial', async () => {
-  const { recovery, stop } = await fixture()
+  const { renew, stop } = await fixture()
   try {
     const intermediary = new TransportError({
       type: 'RequestError',
@@ -228,7 +232,7 @@ it('keeps an intermediary refusal retryable and forwards a typed authority denia
       message: 'Request failed',
     })
     mocks.mutation.mockRejectedValueOnce(intermediary)
-    await expect(recovery.freshGrant()).rejects.toBe(intermediary)
+    await expect(renew()).rejects.toBe(intermediary)
 
     mocks.mutation.mockRejectedValueOnce(
       new TransportError({
@@ -237,15 +241,16 @@ it('keeps an intermediary refusal retryable and forwards a typed authority denia
         message: 'Meeting access denied.',
       }),
     )
-    await expect(recovery.freshGrant()).rejects.toMatchObject({ code: 'action_denied' })
+    await expect(renew()).rejects.toMatchObject({ code: 'access_denied' })
   } finally {
     stop()
   }
 })
 
 it('reconnects where the renewed grant points when the call moves to another server', async () => {
-  const { recovery, stop } = await fixture()
+  const { renew, stop } = await fixture()
   const grant = {
+    signaling_url: 'wss://other.invalid/signal',
     token: 'renewed',
     project: 'project',
     room: 'room',
@@ -253,25 +258,18 @@ it('reconnects where the renewed grant points when the call moves to another ser
     incarnation: 1,
     protocol: 1,
   }
-  const signaling_url = 'wss://other.invalid/signal'
   try {
-    mocks.mutation.mockResolvedValueOnce({ status: 'joined', route, signaling_url, grant })
-    await expect(recovery.freshGrant()).resolves.toMatchObject({ token: 'renewed', signaling_url })
-
-    mocks.mutation.mockResolvedValueOnce({
-      status: 'joined',
-      route,
-      signaling_url,
-      grant: { ...grant, session: 'another-session' },
-    })
-    await expect(recovery.freshGrant()).rejects.toMatchObject({ code: 'scope_mismatch' })
+    mocks.mutation.mockResolvedValueOnce({ status: 'joined', route, grant })
+    await expect(renew()).resolves.toEqual(grant)
   } finally {
     stop()
   }
 })
 
 it('reports failed joins to Sentry with flock backend context and records join/health telemetry', async () => {
-  const joinError = Object.assign(new Error('Relay unavailable'), { code: 'turn_unavailable' })
+  const joinError = new CallError('relay_unavailable', 'Relay unavailable', {
+    detail: 'turn_unavailable',
+  })
   const failed = await fixture(async (emit) => {
     emit({ error: joinError })
     throw joinError
@@ -291,7 +289,7 @@ it('reports failed joins to Sentry with flock backend context and records join/h
       'meet',
       expect.objectContaining({ backend: 'flock', joinTimeMs: expect.any(Number) }),
     )
-    emit({ mediaHealth: [{ id: 'p1', state: 'degraded', attempts: 1 }] })
+    emit({}, [{ participantId: 'p1', source: 'mic', state: 'degraded', attempts: 1 }])
     expect(mocks.sentry.addBreadcrumb).toHaveBeenCalledWith(
       expect.objectContaining({
         category: 'meet.telemetry',
@@ -328,7 +326,7 @@ it('joins the encrypted call that replaced the one it saw before joining', async
   })
   try {
     expect(connection.route.value.end_to_end_encrypted).toBe(true)
-    expect(mocks.sessionOptions.mock.calls.map(([options]) => options.videoCodec)).toEqual([
+    expect(mocks.callOptions.mock.calls.map(([options]) => options.videoCodec)).toEqual([
       undefined,
       'vp9',
     ])
@@ -346,19 +344,22 @@ it.each([
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { connection, emit, onRestart, stop } = await fixture()
   try {
-    const localTracks = { mic: fromPartial<MediaStreamTrack>({}) }
-    emit({ localTracks })
+    const on = { enabled: true, pending: false }
+    const off = { enabled: false, pending: false }
+    emit({ mic: { ...on, muted: false }, camera: off })
     await Promise.resolve()
     mocks.mutation
       .mockResolvedValueOnce({ status: 'ended', ...ended })
       .mockResolvedValueOnce({ status: 'route_changed' })
       .mockResolvedValue({ status: 'waiting', route: { ...route, end_to_end_encrypted: true } })
-    const error = Object.assign(new Error('ended'), { code: 'session_ended' })
-    emit({ localTracks: {}, state: 'closed', error })
+    const error = new CallError('session_ended', 'ended')
+    emit({ mic: { ...off, muted: true }, status: 'ended', error })
     await vi.advanceTimersByTimeAsync(1500)
 
     expect(connection.state.value).toBe(state)
-    expect(onRestart.mock.calls).toEqual(ended.next_call_encrypted ? [[localTracks]] : [])
+    expect(onRestart.mock.calls).toEqual(
+      ended.next_call_encrypted ? [[{ mic: true, camera: false }]] : [],
+    )
   } finally {
     stop()
     vi.unstubAllGlobals()
@@ -411,8 +412,11 @@ it('reports a call that closes while it waits for the first encryption key', asy
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const joining = fixture(
     async (emit) => {
-      emit({ state: 'joined' })
-      setTimeout(() => emit({ state: 'closed', error: new Error('dropped') }), 100)
+      emit({ status: 'joined' })
+      setTimeout(
+        () => emit({ status: 'ended', error: new CallError('connection_lost', 'dropped') }),
+        100,
+      )
     },
     { ...route, end_to_end_encrypted: true },
   )
@@ -434,18 +438,15 @@ it('turns the microphone off once per host mute, trying again when that fails', 
     mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute })
   try {
     muted('first')
-    mocks.setSource.mockRejectedValueOnce(new Error('Not connected'))
+    mocks.disableMic.mockRejectedValueOnce(new Error('Not connected'))
     await connection.refreshStatus()
     await connection.refreshStatus()
     await connection.refreshStatus()
-    expect(mocks.setSource.mock.calls).toEqual([
-      ['mic', false],
-      ['mic', false],
-    ])
+    expect(mocks.disableMic).toHaveBeenCalledTimes(2)
 
     muted('second')
     await connection.refreshStatus()
-    expect(mocks.setSource).toHaveBeenCalledTimes(3)
+    expect(mocks.disableMic).toHaveBeenCalledTimes(3)
   } finally {
     stop()
   }
@@ -454,21 +455,21 @@ it('turns the microphone off once per host mute, trying again when that fails', 
 it('applies a host mute again after a reload only while the person has not unmuted', async () => {
   const reload = async () => {
     const page = await fixture()
-    mocks.setSource.mockClear()
+    mocks.disableMic.mockClear()
     mocks.mutation.mockResolvedValue({ status: 'joined', route, role: 'member', mute: 'first' })
     await page.connection.refreshStatus()
     return page
   }
   const pages = [await reload()]
   try {
-    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+    expect(mocks.disableMic).toHaveBeenCalledOnce()
 
     pages.push(await reload())
-    expect(mocks.setSource.mock.calls).toEqual([['mic', false]])
+    expect(mocks.disableMic).toHaveBeenCalledOnce()
 
     pages[1].connection.endHostMute()
     pages.push(await reload())
-    expect(mocks.setSource).not.toHaveBeenCalled()
+    expect(mocks.disableMic).not.toHaveBeenCalled()
   } finally {
     for (const page of pages) page.stop()
   }

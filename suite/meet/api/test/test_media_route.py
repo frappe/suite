@@ -124,7 +124,6 @@ class TestMeetingMediaRoute(IntegrationTestCase):
                 {
                     "project": "p-acme",
                     "api_url": "https://flock.example.test",
-                    "signaling_url": "wss://flock.example.test/signal",
                     "transport": "direct-or-relay",
                     "grant_ttl": 300,
                     "encrypted": False,

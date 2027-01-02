@@ -8,7 +8,7 @@ import {
   type CaptureOptions,
   type RecordingState,
 } from '../utils/capturePresentation'
-import type { MediaSnapshot, MeetingSession } from './sdk'
+import { errorCodeOf, type Call, type CallSnapshot } from './sdk'
 
 const REFUSALS = {
   action_denied: () => __('Only hosts and co-hosts can record.'),
@@ -21,44 +21,48 @@ const REFUSALS = {
   recording_unavailable: () => __('Recording could not start. Try again.'),
 }
 
-function isRefusal(code: unknown): code is keyof typeof REFUSALS {
-  return typeof code === 'string' && Object.hasOwn(REFUSALS, code)
+function isRefusal(code: string): code is keyof typeof REFUSALS {
+  return Object.hasOwn(REFUSALS, code)
 }
 
 function refusal(error: unknown) {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  const code = errorCodeOf(error)
   return isRefusal(code) ? REFUSALS[code]() : __('Could not start capture')
 }
 
 export function useRecording(
-  client: Ref<MeetingSession | undefined>,
-  snapshot: Ref<MediaSnapshot | undefined>,
+  client: Ref<Call | undefined>,
+  snapshot: Ref<CallSnapshot | undefined>,
   allowed: () => boolean,
   transcriptionAllowed: () => boolean = () => false,
 ) {
-  const capture = computed(() => snapshot.value?.transcription)
-  const isLive = computed(() => capture.value?.state === 'capturing')
+  const capture = computed(() => snapshot.value?.recording)
+  const isLive = computed(() => capture.value?.active === true)
   const stopping = ref(false)
   const state = computed<RecordingState | null>(() => {
     const current = capture.value
-    if (!current || current.state !== 'capturing') return null
+    if (!current?.active) return null
     return {
-      name: current.capture,
-      status: stopping.value ? 'Stopping' : current.video_interrupted ? 'Interrupted' : 'Recording',
-      started_at: new Date(current.started_ms).toISOString(),
-      video_enabled: current.outputs?.video ?? true,
-      transcription_enabled: current.outputs?.transcription ?? false,
-      transcription_capture_state: current.transcription_interrupted ? 'failed' : 'capturing',
+      name: current.id,
+      status: stopping.value
+        ? 'Stopping'
+        : current.video === 'interrupted'
+          ? 'Interrupted'
+          : 'Recording',
+      started_at: new Date(current.startedAt).toISOString(),
+      video_enabled: current.video !== 'off',
+      transcription_enabled: current.transcription !== 'off',
+      transcription_capture_state: current.transcription === 'interrupted' ? 'failed' : 'capturing',
     }
   })
-  const canManage = computed(() => allowed() && typeof client.value?.toggleCapture === 'function')
+  const canManage = computed(() => allowed() && !!client.value)
 
   watch(isLive, (live, wasLive) => {
     if (live && !wasLive) toast.info(captureNotice(state.value))
     if (!live) stopping.value = false
   })
   watch(
-    () => isLive.value && capture.value?.transcription_interrupted === true,
+    () => isLive.value && capture.value?.transcription === 'interrupted',
     (interrupted) => {
       if (interrupted)
         toast.error(
@@ -71,7 +75,7 @@ export function useRecording(
 
   async function start(options: CaptureOptions) {
     try {
-      await client.value!.toggleCapture!(true, {
+      await client.value!.recording.start({
         video: options.video_enabled,
         transcription: options.transcription_enabled && transcriptionAllowed(),
       })
@@ -84,7 +88,7 @@ export function useRecording(
   async function stop() {
     stopping.value = true
     try {
-      await client.value!.toggleCapture!(false)
+      await client.value!.recording.stop()
     } catch {
       stopping.value = false
       toast.error(__('Could not stop capture'))

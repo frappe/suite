@@ -1,7 +1,8 @@
+import { CallError } from '@frappe/finch'
 import * as Sentry from '@sentry/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { MediaSnapshot } from './sdk'
+import { callSnapshot, person } from './callFixtures'
 import { CallTelemetry } from './telemetry'
 
 const scope = vi.hoisted(() => ({ setTag: vi.fn(), setContext: vi.fn() }))
@@ -17,16 +18,6 @@ const create = (now?: () => number) =>
     () => ({ meetingId: 'meet-1', callId: 'call-1', transport: 'direct-or-relay' }),
     now,
   )
-
-const snap = (overrides: Partial<MediaSnapshot> = {}): MediaSnapshot => ({
-  state: 'joined',
-  participants: [],
-  publications: [],
-  remoteTracks: [],
-  localTracks: {},
-  visibleCameraLimit: 16,
-  ...overrides,
-})
 
 const track = (kind: 'audio' | 'video') =>
   // SAFETY: Telemetry only reads `track.kind` on remote track entries.
@@ -71,17 +62,18 @@ describe('CallTelemetry', () => {
 
     now = 1520
     telemetry.observeSnapshot(
-      snap({
-        publications: [{ id: 's1', kind: 'video', source: 'screen' }],
-        remoteTracks: [
-          { id: 's1', track: track('video') },
-          { id: 'a1', track: track('audio') },
-        ],
-        mediaHealth: [
-          { id: 'v1', state: 'healthy', attempts: 0 },
-          { id: 'a1', state: 'degraded', attempts: 2 },
+      callSnapshot({
+        participants: [
+          person('peer', {
+            mic: { muted: false, track: track('audio') },
+            screen: { enabled: true, track: track('video') },
+          }),
         ],
       }),
+      [
+        { participantId: 'peer', source: 'camera', state: 'healthy', attempts: 0 },
+        { participantId: 'peer', source: 'mic', state: 'degraded', attempts: 2 },
+      ],
     )
     expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -103,9 +95,9 @@ describe('CallTelemetry', () => {
     })
 
     now = 2000
-    telemetry.observeSnapshot(snap({ recovery: 'recovering' }))
+    telemetry.observeSnapshot(callSnapshot({ status: 'reconnecting' }))
     now = 2600
-    telemetry.observeSnapshot(snap({ recovery: undefined }))
+    telemetry.observeSnapshot(callSnapshot())
     expect(Sentry.addBreadcrumb).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'recovery_complete',
@@ -122,7 +114,7 @@ describe('CallTelemetry', () => {
     const telemetry = create()
     telemetry.recordSessionCloseError(Object.assign(new Error('removed'), { code: 'removed' }))
     telemetry.observeSnapshot(
-      snap({ error: Object.assign(new Error('mic denied'), { code: 'not_allowed' }) }),
+      callSnapshot({ error: new CallError('permission_denied', 'mic denied') }),
     )
     expect(Sentry.captureException).not.toHaveBeenCalled()
 
@@ -132,9 +124,7 @@ describe('CallTelemetry', () => {
     expect(Sentry.captureException).toHaveBeenCalledTimes(1)
 
     const procCause = new Error('processor crashed')
-    telemetry.observeSnapshot(
-      snap({ processorError: { code: 'processor_failed', source: 'camera', cause: procCause } }),
-    )
+    telemetry.recordProcessorFailure({ source: 'camera', cause: procCause })
     expect(Sentry.captureException).toHaveBeenCalledWith(procCause)
     expect(scope.setTag).toHaveBeenCalledWith('meet.phase', 'processor')
   })

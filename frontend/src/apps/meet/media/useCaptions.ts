@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import type { MediaSnapshot, MeetingSession } from './sdk'
+import { errorCodeOf, type Call, type CallSnapshot } from './sdk'
 
 interface CaptionLine {
   id: string
@@ -14,51 +14,44 @@ interface CaptionLine {
 }
 
 export function useCaptions(
-  client: Ref<MeetingSession | undefined>,
-  snapshot: Ref<MediaSnapshot | undefined>,
+  client: Ref<Call | undefined>,
+  snapshot: Ref<CallSnapshot | undefined>,
   isInCall: () => boolean,
 ) {
   const active = ref(true)
   onScopeDispose(() => {
     active.value = false
   })
-  const areCaptionsAvailable = computed(
-    () => active.value && isInCall() && typeof client.value?.toggleCaptions === 'function',
-  )
-  const connected = computed(() => snapshot.value?.state === 'joined')
+  const areCaptionsAvailable = computed(() => active.value && isInCall() && !!client.value)
+  const connected = computed(() => snapshot.value?.status === 'joined')
   const captions = computed(() => snapshot.value?.captions)
   const isCaptionsEnabled = computed(
     () => areCaptionsAvailable.value && (captions.value?.enabled ?? false),
   )
   const captionLines = shallowRef<CaptionLine[]>([])
   watch(
-    () => captions.value?.items,
-    (items) => {
+    () => captions.value?.lines,
+    (current) => {
       if (!areCaptionsAvailable.value) return
       const lines = new Map(
         captionLines.value.filter((line) => line.isFinal).map((line) => [line.id, line]),
       )
-      for (const item of items ?? []) {
+      for (const item of current ?? []) {
         const text = item.text.trim()
         if (text) {
           lines.set(item.id, {
             id: item.id,
-            participantId: item.connection,
-            participantName: item.displayName,
+            participantId: item.participantId,
+            participantName: item.name,
             text,
-            isFinal: item.final,
+            isFinal: item.isFinal,
           })
         }
       }
       captionLines.value = [...lines.values()].slice(-50)
     },
   )
-  const failure = computed(() => {
-    if (!isCaptionsEnabled.value) return
-    const statuses = Object.values(captions.value?.sources ?? {})
-    if (statuses.includes('capacity') || statuses.includes('overloaded')) return 'capacity'
-    if (statuses.includes('unavailable') || statuses.includes('expired')) return 'unavailable'
-  })
+  const failure = computed(() => (isCaptionsEnabled.value ? captions.value?.problem : undefined))
   watch(failure, (status) => {
     if (status === 'capacity') {
       toast.error(__('Live captions are at capacity.'))
@@ -67,57 +60,34 @@ export function useCaptions(
     }
   })
 
-  let desiredEnabled = false
-  let pendingClient: MeetingSession | undefined
+  let pending: { client: Call; enabled: boolean } | undefined
 
-  async function reconcile() {
+  async function toggleCaptions() {
     const instance = client.value
-    if (!instance?.toggleCaptions || pendingClient === instance) return
-    pendingClient = instance
+    if (!instance || !areCaptionsAvailable.value || !connected.value) return
+    const enabled = pending?.client === instance ? !pending.enabled : !isCaptionsEnabled.value
+    const request = (pending = { client: instance, enabled })
     try {
-      while (
-        instance === client.value &&
-        areCaptionsAvailable.value &&
-        connected.value &&
-        desiredEnabled !== isCaptionsEnabled.value
-      ) {
-        const requested = desiredEnabled
-        try {
-          await instance.toggleCaptions(requested)
-          if (connected.value && isCaptionsEnabled.value !== requested) {
-            throw new Error('Caption subscription was not applied')
-          }
-        } catch (error) {
-          if (instance !== client.value || !areCaptionsAvailable.value || !connected.value) return
-          if (requested !== desiredEnabled) continue
-          desiredEnabled = isCaptionsEnabled.value
-          const code = error && typeof error === 'object' && 'code' in error ? error.code : ''
-          if (code === 'captions_unavailable') {
-            toast.error(__('Live captions are temporarily unavailable.'))
-          } else if (code === 'captions_encrypted') {
-            toast.error(__('Captions are unavailable in end-to-end encrypted calls.'))
-          } else {
-            toast.error(
-              requested ? __('Could not turn on captions') : __('Could not turn off captions'),
-            )
-          }
-        }
+      await (enabled ? instance.captions.enable() : instance.captions.disable())
+    } catch (error) {
+      if (pending !== request || !areCaptionsAvailable.value || !connected.value) return
+      const code = errorCodeOf(error)
+      if (code === 'captions_unavailable') {
+        toast.error(__('Live captions are temporarily unavailable.'))
+      } else if (code === 'captions_encrypted') {
+        toast.error(__('Captions are unavailable in end-to-end encrypted calls.'))
+      } else {
+        toast.error(enabled ? __('Could not turn on captions') : __('Could not turn off captions'))
       }
     } finally {
-      if (pendingClient === instance) pendingClient = undefined
+      if (pending === request) pending = undefined
     }
-  }
-
-  function toggleCaptions() {
-    if (!areCaptionsAvailable.value || !connected.value) return
-    desiredEnabled = pendingClient === client.value ? !desiredEnabled : !isCaptionsEnabled.value
-    return reconcile()
   }
 
   watch(
     [client, areCaptionsAvailable],
     ([current, available], [previous, wasAvailable]) => {
-      desiredEnabled = false
+      pending = undefined
       captionLines.value = []
       if (
         wasAvailable &&
@@ -127,14 +97,11 @@ export function useCaptions(
         connected.value &&
         captions.value?.enabled
       ) {
-        void current.toggleCaptions?.(false).catch(() => {})
+        void current.captions.disable().catch(() => {})
       }
     },
     { flush: 'sync' },
   )
-  watch(connected, (joined) => {
-    if (joined) void reconcile()
-  })
 
   return { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions }
 }

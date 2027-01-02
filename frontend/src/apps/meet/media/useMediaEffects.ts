@@ -17,13 +17,7 @@ import {
   selectedBackgroundImage,
 } from '../data/backgroundEffects'
 import { noiseCancellationEnabled } from '../data/mediaPreferences'
-import type { LocalInput, MediaProcessor, MediaSnapshot, MeetingSession } from './sdk'
-
-const isObsoleteError = (cause: unknown): boolean =>
-  cause !== null &&
-  typeof cause === 'object' &&
-  'code' in cause &&
-  cause.code === 'obsolete_capture'
+import { errorCodeOf, type Call, type LocalInput, type MediaProcessor } from './sdk'
 
 function checkedTrack(
   result: { stream: MediaStream; cleanup: () => void },
@@ -43,10 +37,7 @@ function checkedTrack(
   return track
 }
 
-export function useMediaEffects(
-  client: Ref<MeetingSession | undefined>,
-  snapshot: Ref<MediaSnapshot | undefined>,
-): void {
+export function useMediaEffects(client: Ref<Call | undefined>): void {
   const backgroundEffects = useBackgroundEffects({ autoCleanupOnUnmount: false })
   const noiseCancellation = useNoiseCancellation()
 
@@ -63,7 +54,7 @@ export function useMediaEffects(
     () => backgroundBlurEnabled.value || backgroundImageEnabled.value || autoFramingEnabled.value,
   )
 
-  const applied: Partial<Record<LocalInput, MeetingSession>> = {}
+  const applied: Partial<Record<LocalInput, Call>> = {}
   let activeCameraSession: Awaited<
     ReturnType<typeof backgroundEffects.applyBackgroundEffects>
   > | null = null
@@ -77,7 +68,7 @@ export function useMediaEffects(
   }
 
   function handleSetProcessorError(source: LocalInput, cause: unknown) {
-    if (isObsoleteError(cause)) return
+    if (errorCodeOf(cause) === 'obsolete_capture') return
     console.error(`Failed to update ${source} processor:`, cause)
     notifyProcessorFailure(source)
   }
@@ -109,19 +100,15 @@ export function useMediaEffects(
     mic: micProcessor,
   }
 
-  function sync(
-    source: LocalInput,
-    instance: MeetingSession | undefined,
-    enabled: boolean,
-  ): boolean {
-    if (!instance?.setProcessor) {
+  function sync(source: LocalInput, instance: Call | undefined, enabled: boolean): boolean {
+    if (!instance) {
       delete applied[source]
       return false
     }
     if (enabled) {
       if (applied[source] === instance) return true
       applied[source] = instance
-      void instance.setProcessor(source, processors[source]).catch((c: unknown) => {
+      void instance[source].setProcessor(processors[source]).catch((c: unknown) => {
         if (applied[source] === instance) delete applied[source]
         handleSetProcessorError(source, c)
       })
@@ -129,8 +116,8 @@ export function useMediaEffects(
     }
     if (applied[source] === instance) {
       delete applied[source]
-      void instance
-        .setProcessor(source, undefined)
+      void instance[source]
+        .setProcessor(null)
         .catch((c: unknown) => handleSetProcessorError(source, c))
     }
     return false
@@ -157,16 +144,16 @@ export function useMediaEffects(
   )
 
   watch(
-    () => snapshot.value?.processorError,
-    (processorError) => {
-      if (!processorError) return
-      const { source } = processorError
-      const instance = applied[source] ?? client.value
-      delete applied[source]
-      if (instance?.setProcessor) {
-        void instance.setProcessor(source, undefined).catch(() => undefined)
-      }
-      notifyProcessorFailure(source)
+    client,
+    (instance, _, onCleanup) => {
+      if (!instance) return
+      onCleanup(
+        instance.on('processorFailed', ({ source }) => {
+          delete applied[source]
+          void instance[source].setProcessor(null).catch(() => undefined)
+          notifyProcessorFailure(source)
+        }),
+      )
     },
     { immediate: true },
   )

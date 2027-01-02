@@ -11,12 +11,11 @@ import {
   sessionFingerprintOf,
 } from '../utils/media/e2eePrimitives'
 import { createCallKeys, type CallKey, type CallKeyServer } from './callKeys'
-import type { MediaSdk, MediaSnapshot } from './sdk'
+import type { CallOptions, CallSnapshot } from './sdk'
 
-type SessionOptions = ConstructorParameters<MediaSdk['MeetingSession']>[0]
 type SigningPubs = [number, CryptoKey][]
 type AdoptedKey = CallKey & { signingPubs: Map<number, CryptoKey> }
-type Receiver = { worker: Worker; connection?: string; senders: Set<number> }
+type Receiver = { worker: Worker; participantId: string; senders: Set<number> }
 
 type OpenedValue =
   | string
@@ -38,11 +37,11 @@ export function createCallEncryption(options: {
   meetingId: string
   participantId: () => string
   server: CallKeyServer
-  snapshot: () => MediaSnapshot | undefined
+  snapshot: () => CallSnapshot | undefined
 }) {
   const state = useE2EEState()
   const senders = new Map<string, Worker>()
-  const receivers = new Map<string, Receiver>()
+  const receivers = new Map<RTCRtpReceiver, Receiver>()
   const textKeys = new Map<number, CryptoKey>()
   const waiting = new Set<() => void>()
   let current: AdoptedKey | undefined
@@ -53,8 +52,8 @@ export function createCallEncryption(options: {
     ...options,
     present() {
       const snapshot = options.snapshot()
-      if (snapshot?.state !== 'joined' || snapshot.recovery === 'recovering') return undefined
-      return new Set(snapshot.participants.map((peer) => peer.subject))
+      if (snapshot?.status !== 'joined') return undefined
+      return new Set(snapshot.participants.map((participant) => participant.userId))
     },
     async onKey(key) {
       const [textKey, fingerprint, signingPubs] = await Promise.all([
@@ -72,7 +71,7 @@ export function createCallEncryption(options: {
       current = key.latest ? adopted : undefined
       textKeys.set(key.version, textKey)
       for (const receiver of receivers.values()) {
-        const signingPubs = signingPubsFor(receiver.connection, adopted)
+        const signingPubs = signingPubsFor(receiver.participantId, adopted)
         receiver.senders = new Set(signingPubs.map(([senderId]) => senderId))
         receiver.worker.postMessage({ ...context(adopted), senderSigningPubs: signingPubs })
       }
@@ -100,14 +99,14 @@ export function createCallEncryption(options: {
     senderSigningPubs: [],
   })
 
-  function signingPubsFor(connection: string | undefined, key = current): SigningPubs {
-    const subject = options
+  function signingPubsFor(participantId: string, key = current): SigningPubs {
+    const userId = options
       .snapshot()
-      ?.participants.find((peer) => peer.connection === connection)?.subject
-    if (!key || !subject) return []
+      ?.participants.find((participant) => participant.id === participantId)?.userId
+    if (!key || !userId) return []
     return key.members.flatMap((member) => {
       const pub = key.signingPubs.get(member.senderId)
-      return member.userId === subject && pub ? [[member.senderId, pub]] : []
+      return member.userId === userId && pub ? [[member.senderId, pub]] : []
     })
   }
 
@@ -190,7 +189,7 @@ export function createCallEncryption(options: {
   }
 
   return {
-    sessionOptions: {
+    callOptions: {
       videoCodec: 'vp9',
       onRtpSender(sender, { source }) {
         const worker = transform(sender, 'send', source === 'mic' ? 'audio' : 'video')
@@ -198,44 +197,43 @@ export function createCallEncryption(options: {
         senders.set(source, worker)
         if (current) worker.postMessage(senderContext(current))
       },
-      onRtpReceiver(receiver, { producerId, kind, connection }) {
-        const worker = transform(receiver, 'recv', kind)
-        receivers.get(producerId)?.worker.terminate()
-        const signingPubs = signingPubsFor(connection)
-        receivers.set(producerId, {
+      onRtpReceiver(receiver, { participantId, source }) {
+        const worker = transform(receiver, 'recv', source === 'mic' ? 'audio' : 'video')
+        receivers.get(receiver)?.worker.terminate()
+        const signingPubs = signingPubsFor(participantId)
+        receivers.set(receiver, {
           worker,
-          connection,
+          participantId,
           senders: new Set(signingPubs.map(([senderId]) => senderId)),
         })
         if (current) worker.postMessage({ ...context(current), senderSigningPubs: signingPubs })
       },
-    } satisfies Partial<SessionOptions>,
+    } satisfies CallOptions,
     async start(timeout: number) {
       void keys.update()
       await waitFor(() => Boolean(current), timeout)
     },
     update: () => void keys.update(),
     observe: keys.observe,
-    snapshotChanged(next: MediaSnapshot) {
-      if (next.recovery === 'recovering' || next.state !== 'joined') {
+    snapshotChanged(next: CallSnapshot) {
+      if (next.status !== 'joined') {
         lastPresent = ''
         return
       }
-      const published = new Set(next.publications.map((publication) => publication.id))
-      for (const [producerId, receiver] of receivers) {
-        if (!published.has(producerId)) {
+      for (const [target, receiver] of receivers) {
+        if (target.track.readyState === 'ended') {
           receiver.worker.terminate()
-          receivers.delete(producerId)
+          receivers.delete(target)
           continue
         }
-        for (const [senderId, signingPub] of signingPubsFor(receiver.connection)) {
+        for (const [senderId, signingPub] of signingPubsFor(receiver.participantId)) {
           if (receiver.senders.has(senderId)) continue
           receiver.senders.add(senderId)
           receiver.worker.postMessage({ type: 'addSenderSigningPub', senderId, signingPub })
         }
       }
       const present = next.participants
-        .map((peer) => peer.subject)
+        .map((participant) => participant.userId)
         .sort()
         .join()
       if (present === lastPresent) return
