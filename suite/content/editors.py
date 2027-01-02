@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 class ReadableCopy(Protocol):
     """The readable copy of each document, as rows the app keeps by key."""
 
-    def is_html_complete(self, state: bytes, html: str, text: str) -> bool:
+    def is_html_complete(self, state: bytes, html: str, text: str, /) -> bool:
         """Whether a copy a browser rendered holds what the state does."""
 
     def read(self, doctype: str, docname: str) -> Mapping[str, str]:

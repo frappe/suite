@@ -110,7 +110,7 @@ def checked_shape(header: object) -> Shape:
     """Check a piece's header and return the shape it gives its stage."""
     try:
         sha_total = bytes.fromhex(cast(dict, header)["sha_total"])
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         raise Malformed from None
 
     if not isinstance(header, dict):
@@ -255,8 +255,17 @@ def shape_of(header: dict, purpose: str, sha_total: bytes) -> Shape:
 
 def stored_shape(row: frappe._dict) -> Shape:
     """Return the shape a staged piece was kept with."""
-    stored = {field.name: row[field.name] for field in fields(Shape)}
-    return Shape(**{**stored, "sha_total": bytes(row.sha_total)})
+    return Shape(
+        row.purpose,
+        row.sid,
+        row.seq_from,
+        row.seq_to,
+        row.rev,
+        row.lineage,
+        row.q_epoch,
+        row.total_len,
+        bytes(row.sha_total),
+    )
 
 
 def refresh_expiry(app: str, doc_id: str, stage_id: str) -> None:

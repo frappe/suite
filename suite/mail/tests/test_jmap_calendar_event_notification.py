@@ -98,7 +98,7 @@ class CalendarEventNotificationGetProperties(unittest.TestCase):
         self.assertEqual(self._properties_sent(server), [EVENT_NOTIFICATION_PROPERTIES] * 2)
 
     def test_results_are_collected_across_chunks(self):
-        client, server = self._client(max_objects_in_get=2)
+        client, _server = self._client(max_objects_in_get=2)
         results = fetch_notifications(client, ["n1", "n2", "n3"])
 
         self.assertEqual([r["id"] for r in results], ["n1", "n2", "n3"])

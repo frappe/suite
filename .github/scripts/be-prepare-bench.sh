@@ -35,7 +35,7 @@ elif [[ -x "$bench_dir/env/bin/python" && -d "$bench_dir/apps/frappe" ]]; then
   cd "$bench_dir"
   git -C apps/frappe fetch --no-tags --depth 1 origin develop
   git -C apps/frappe checkout -f FETCH_HEAD
-  uv pip install --quiet --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4"
+  uv pip install --quiet --python env/bin/python -e "apps/frappe[test]"
   CI=Yes pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
   # FastAPI 0.165.1 calls the pre-1.46 logging API on every Flow health check.
   if [[ "$DB_ENGINE" == mariadb ]] && env/bin/python -c 'from importlib.metadata import version; raise SystemExit(version("fastapi") != "0.165.1" or version("opentelemetry-api") != "1.46.0")'; then
@@ -67,7 +67,7 @@ else
   fi
   pilot -b frappe-bench init --skip-frontend
   cd "$bench_dir"
-  uv pip install --python env/bin/python -e "apps/frappe[test]" "mypy~=2.4"
+  uv pip install --python env/bin/python -e "apps/frappe[test]"
   CI=Yes pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
   # FastAPI 0.165.1 calls the pre-1.46 logging API on every Flow health check.
   if [[ "$DB_ENGINE" == mariadb ]] && env/bin/python -c 'from importlib.metadata import version; raise SystemExit(version("fastapi") != "0.165.1" or version("opentelemetry-api") != "1.46.0")'; then

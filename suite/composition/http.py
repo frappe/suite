@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache, lru_cache, wraps
 from pathlib import Path
-from typing import Any, Literal, NoReturn
+from typing import Any, Literal, NoReturn, cast
 
 import frappe
 from frappe.utils import get_url
@@ -51,7 +51,7 @@ def refusals_as_bad_request[F: Callable[..., Any]](handler: F) -> F:
                 setattr(refusal, stamp_field, stamp)
             raise refusal from error
 
-    return wrapper  # type: ignore[return-value]
+    return cast(F, wrapper)
 
 
 def refuse(kind: type[Exception], message: str, **fields: object) -> NoReturn:

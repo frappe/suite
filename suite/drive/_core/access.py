@@ -1043,7 +1043,7 @@ def grant(
     principals: Principals,
     *,
     expires_on: datetime | str | None = None,
-    password: str | None | Keep = KEEP,
+    password: str | Keep | None = KEEP,
     send_to: str | None = None,
     notify: bool = False,
     tell_target: bool = True,
@@ -1202,7 +1202,7 @@ def _only_takes_access_away(
     principal: str,
     role: int,
     expires_on: datetime | None,
-    password: str | None | Keep,
+    password: str | Keep | None,
     notify: bool,
 ) -> bool:
     """Whether a grant write on a trashed node only removes or lowers access.
@@ -1268,7 +1268,7 @@ def update_grant(
     *,
     role: int,
     expires_on: datetime | str | None = None,
-    password: str | None | Keep = KEEP,
+    password: str | Keep | None = KEEP,
 ) -> dict:
     """Rewrite one existing grant, addressed by its id (§11.2).
 

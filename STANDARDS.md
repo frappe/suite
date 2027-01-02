@@ -62,7 +62,7 @@ to a baseline.
     `scripts/check-import-boundaries.mjs`) carries an exact baseline
     whose entries name an owner and a removal condition. The count baselines
     under `baselines/` (ESLint errors, out-of-scope type errors,
-    untranslated text) and the mypy `ignore_errors` list in `pyproject.toml`
+    untranslated text) and the ty `exclude` list in `pyproject.toml`
     follow the same rule. The baseline shrinks; a new violation fails the
     check, and so does a fix that leaves its entry behind (run the check with
     `--update-baseline`).
@@ -174,13 +174,19 @@ suite/<product>/
 ### Style
 
 - Ruff formats and lints: `line-length = 110`, double quotes, spaces, rules
-  `F E W I UP B RUF` (`pyproject.toml`). `ruff format --check .` and
-  `ruff check .` both fail CI, at the version pinned in
-  `.pre-commit-config.yaml` and `suite-linter.yml`.
-- mypy type-checks `suite/drive` and `suite/composition` (`[tool.mypy]` in
-  `pyproject.toml`; run `mypy` from the app directory inside a bench). Tests
-  and patches are excluded. **Target:** an empty `ignore_errors` module list.
-  Remove a module from it when `mypy` reports nothing there; never add one.
+  `F E W I UP B RUF` (`pyproject.toml`), including Python code blocks in
+  Markdown. `ruff format --check .` and `ruff check .` both fail CI, at the
+  version pinned in `.pre-commit-config.yaml` and `suite-linter.yml`.
+- ty type-checks `suite/drive`, `suite/composition`, `suite/content`,
+  `suite/writer/content`, and `suite/sheets/content` (`[tool.ty]` in
+  `pyproject.toml`; requires `uv` — run `uvx ty==1.5.0 check` from the repo
+  root, no bench needed). Tests and patches are excluded. Standalone `ty`
+  enforces all first-party `suite.*` and stdlib imports while allowing the
+  bench runtime packages listed in `[tool.ty.analysis].allowed-unresolved-imports`
+  (Frappe ships no `py.typed`, so `mypy` already treated `frappe.*` as `Any`,
+  though typed third-party libraries such as `werkzeug`/`pydantic` are not
+  type-checked outside a bench). **Target:** no legacy modules in `exclude`.
+  Remove a module from it when `ty` reports nothing there; never add one.
 - Annotate every signature: `-> None`, `str | None`, keyword-only arguments
   after `*` for anything a caller could confuse. Use `Mapping` for read-only
   inputs and a frozen `dataclass` for a value with several fields.
@@ -419,7 +425,7 @@ run from the app directory inside a bench. A count baseline lives under
 |---|---|---|
 | Python format | `ruff format --check .` | enforced |
 | Python lint | `ruff check .` | enforced |
-| Python types | `mypy` (`suite/drive`, `suite/composition`) | module list in `pyproject.toml` only shrinks |
+| Python types | `uvx ty check` (`suite/drive`, `suite/composition`, `suite/content`, `suite/writer/content`, `suite/sheets/content`) | legacy module list in `pyproject.toml` only shrinks |
 | Architecture (imports, Drive table writes) | `bench --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
 | Backend tests | `bench --site <site> run-tests --app suite` | enforced |
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |

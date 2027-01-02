@@ -80,47 +80,64 @@ quote-style = "double"
 indent-style = "space"
 docstring-code-format = true
 
-# mypy checks the packages written to STANDARDS.md. Run `mypy` from this
-# directory inside a bench; `python_executable` points at the bench env so
-# frappe and the app's dependencies resolve. Tests and patches are excluded as
-# frappe does. Every module not listed under `ignore_errors` must stay clean.
-[tool.mypy]
-files = ["suite/drive", "suite/composition", "suite/content", "suite/writer/content", "suite/sheets/content"]
-python_executable = "../../env/bin/python"
-exclude = ['/tests/', '/patches/', '/test_[^/]+\.py$', 'benchmark_']
-ignore_missing_imports = true
-pretty = true
+# ty checks the packages written to STANDARDS.md. Run `uvx ty==1.5.0 check`
+# from the repo root; no bench environment is needed. Tests and patches are
+# excluded as frappe does. Every module not listed under `exclude` below must
+# stay clean.
+[tool.ty.environment]
+python-version = "3.14"
 
-# Target: an empty list. Remove a module when `mypy` reports nothing for it;
-# a module gains no entry here. Owner: Drive.
-[[tool.mypy.overrides]]
-module = [
-    "suite.composition.redirects",
-    "suite.drive._core.access",
-    "suite.drive._core.activity",
-    "suite.drive._core.content",
-    "suite.drive._core.nodes",
-    "suite.drive._core.quota",
-    "suite.drive._core.roots",
-    "suite.drive._core.upload",
-    "suite.drive._core.versions",
-    "suite.drive.doctype.drive_node.drive_node",
-    "suite.drive.http.routes",
-    "suite.drive.http.shapes",
-    "suite.drive.webdav.copy",
-    "suite.drive.webdav.get",
-    "suite.drive.webdav.lock",
-    "suite.drive.webdav.propfind",
-    "suite.drive.webdav.proppatch",
-    "suite.drive.webdav.put",
-    "suite.drive.webdav.structure",
+[tool.ty.src]
+include = ["suite/drive", "suite/composition", "suite/content", "suite/writer/content", "suite/sheets/content"]
+exclude = [
+    "**/tests/**",
+    "**/patches/**",
+    "**/test_*.py",
+    "*benchmark_*",
+    # Target: remove each legacy module below when ty reports nothing for it;
+    # never add a new entry here. Owner: Drive.
+    "suite/composition/redirects.py",
+    "suite/drive/_core/access.py",
+    "suite/drive/_core/activity.py",
+    "suite/drive/_core/content.py",
+    "suite/drive/_core/nodes.py",
+    "suite/drive/_core/quota.py",
+    "suite/drive/_core/roots.py",
+    "suite/drive/_core/upload.py",
+    "suite/drive/_core/versions.py",
+    "suite/drive/http/routes.py",
+    "suite/drive/http/shapes.py",
+    "suite/drive/webdav/copy.py",
+    "suite/drive/webdav/get.py",
+    "suite/drive/webdav/lock.py",
+    "suite/drive/webdav/propfind.py",
+    "suite/drive/webdav/proppatch.py",
+    "suite/drive/webdav/put.py",
+    "suite/drive/webdav/structure.py",
 ]
-ignore_errors = true
 
-[tool.bench]
-validation-ignore = [
-    # standalone services, each deployed and run outside the Frappe site
-    "suite/sheets/collab-server/*",
+[tool.ty.analysis]
+# Runtime dependencies live in the bench environment (frappe ships no py.typed
+# marker and fails strict checking on its own annotations). Scoping exceptions
+# here keeps `import-not-found` enforced for all first-party `suite.*` and
+# stdlib imports.
+allowed-unresolved-imports = [
+    "PIL.**",
+    "av.**",
+    "bleach_allowlist.**",
+    "bs4.**",
+    "frappe.**",
+    "lxml.**",
+    "nh3.**",
+    "openpyxl.**",
+    "pycrdt.**",
+    "pydantic.**",
+    "pymupdf.**",
+    "pymysql.**",
+    "pypika.**",
+    "redis.**",
+    "rq.**",
+    "werkzeug.**",
 ]
 
 [tool.bench.assets]

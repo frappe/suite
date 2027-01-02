@@ -6,7 +6,7 @@ import dataclasses
 import gzip
 import io
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import IO, cast
 
@@ -316,11 +316,11 @@ def remap_log(app: str, node: str, rewrite: Callable[[str], str]) -> None:
 
 
 @contextmanager
-def readable_state() -> Iterator[None]:
+def readable_state() -> Generator[None]:
     """Raise what the app's media functions raise as `UnreadableBody`, as pycrdt's panics pass `Exception`."""
     try:
         yield
-    except (KeyboardInterrupt, SystemExit, UnreadableBody):
+    except KeyboardInterrupt, SystemExit, UnreadableBody:
         raise
     except BaseException as unreadable:
         raise UnreadableBody(_("This document body cannot be read")) from unreadable

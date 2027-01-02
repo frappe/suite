@@ -189,27 +189,17 @@ jobs:
           path: /home/runner/pilot
           key: ${{ steps.cache-keys.outputs.bench_key }}
 
-      - parallel:
-          - name: Restore backend content bundles
-            id: backend-bundles
-            if: steps.changes.outputs.backend == '1'
-            uses: actions/cache/restore@v6
-            with:
-              key: ${{ steps.bundle-inputs.outputs.key }}
-              path: |
-                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
-                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
-                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
-                /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
-
-          - name: Cache mypy
-            if: steps.changes.outputs.backend == '1'
-            uses: actions/cache@v6
-            with:
-              path: /home/runner/pilot/benches/frappe-bench/apps/suite/.mypy_cache
-              key: ${{ steps.cache-keys.outputs.mypy_key }}
-              restore-keys: |
-                ${{ steps.cache-keys.outputs.mypy_restore }}
+      - name: Restore backend content bundles
+        id: backend-bundles
+        if: steps.changes.outputs.backend == '1'
+        uses: actions/cache/restore@v6
+        with:
+          key: ${{ steps.bundle-inputs.outputs.key }}
+          path: |
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/writer/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/sheets/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/slides/content/dist
+            /home/runner/pilot/benches/frappe-bench/apps/suite/suite/draw/content/dist
 
       - name: Setup pnpm
         if: steps.changes.outputs.backend == '1' && steps.backend-bundles.outputs.cache-hit != 'true'
@@ -253,11 +243,6 @@ jobs:
               ln -sfn /home/runner/.cache/yjs-judge/node_modules/yjs apps/suite/node_modules/yjs
               ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
               node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
-
-          - name: Run mypy
-            if: steps.changes.outputs.backend == '1'
-            working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
-            run: ../../env/bin/mypy
 
           - name: Start Redis and create SQLite test site
             if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}

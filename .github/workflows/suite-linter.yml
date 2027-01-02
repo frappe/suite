@@ -47,61 +47,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: pip
+      - uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
 
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
 
       - name: Run Semgrep rules
-        run: |
-          pip install semgrep
-          semgrep scan --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness .
+        run: uvx semgrep==1.190.0 scan --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness .
 
   python-checks:
-    name: Ruff Format and Vulnerable Dependency Check
+    name: Ruff, ty, and Vulnerable Dependency Check
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-            ${{ runner.os }}-
-
-      - name: Install Python check tools
-        run: pip install ruff==0.12.3 "coverage~=7.14.1"
+      - uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
 
       - name: Test CI scripts
-        run: python -m unittest discover .github/scripts -p 'test_*.py'
+        run: uv run --no-project --with "coverage~=7.14.1" python -m unittest discover .github/scripts -p 'test_*.py'
 
       - name: Check formatting
-        run: ruff format --check .
+        run: uvx ruff==0.17.8 format --check .
 
       - name: Lint
-        run: ruff check .
+        run: uvx ruff==0.17.8 check .
 
-      - name: Install and run pip-audit
+      - name: Typecheck
+        run: uvx ty==1.5.0 check
+
+      - name: Run pip-audit
         if: ${{ !cancelled() }}
         run: |
-          pip install pip-audit
           # Pillow ImageMath crash, fixed in 13.1.0 (due 2027-01-02). Nothing here uses ImageMath.
           # Remove the ignore once 13.1.0 is on PyPI.
-          pip-audit --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .
+          uvx pip-audit==2.10.1 --desc on --ignore-vuln GHSA-rr9w-vmjp-9cg9 .
 
   javascript-health:
     name: JavaScript Health Baseline
@@ -109,17 +96,17 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
       - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: "24.24.0"
           cache: pnpm
 
       - name: Install dependencies
@@ -153,7 +140,7 @@ jobs:
 
       - name: Upload dependency audit
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: suite-javascript-health
           path: test-results/dependency-audit.txt

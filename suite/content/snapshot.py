@@ -12,7 +12,7 @@ import contextlib
 import gzip
 import hashlib
 import json
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -84,7 +84,7 @@ def isolation_level() -> str | None:
 
 
 @contextlib.contextmanager
-def repeatable_read() -> Iterator[None]:
+def repeatable_read() -> Generator[None]:
     """Run the reads in one REPEATABLE READ snapshot. The level applies from the next transaction."""
     previous_level = isolation_level()
     if frappe.db.db_type != "sqlite":
