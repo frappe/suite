@@ -86,11 +86,17 @@
             :placeholder="__('johndoe@personal.com')"
             :description="__('Password resets and the invitation email are sent to this address.')"
           />
-          <MultiSelect v-model="groupIds" :label="__('Groups')" :options="groupOptions" />
           <MultiSelect
-            v-model="mailingListIds"
+            :model-value="groupIds"
+            :label="__('Groups')"
+            :options="groupOptions"
+            @update:model-value="groupIds = $event.map(String)"
+          />
+          <MultiSelect
+            :model-value="mailingListIds"
             :label="__('Mailing lists')"
             :options="mailingListOptions"
+            @update:model-value="mailingListIds = $event.map(String)"
           />
           <hr />
 
@@ -123,16 +129,22 @@
             </p>
             <div class="grid grid-cols-2 gap-3">
               <Combobox
-                v-model="accountRequest.locale"
+                :model-value="accountRequest.locale"
                 :label="__('Locale')"
                 :options="localeOptions"
                 class="min-w-0"
+                @update:model-value="
+                  accountRequest.locale = typeof $event === 'string' ? $event : ''
+                "
               />
               <Combobox
-                v-model="accountRequest.time_zone"
+                :model-value="accountRequest.time_zone"
                 :label="__('Time zone')"
                 :options="timeZoneOptions"
                 class="min-w-0"
+                @update:model-value="
+                  accountRequest.time_zone = typeof $event === 'string' ? $event : ''
+                "
               />
             </div>
           </template>
@@ -140,10 +152,7 @@
             :message="
               setupError ||
               domainsError ||
-              (addMember.error &&
-                (addMember.error?.messages?.[0] ||
-                  addMember.error?.message ||
-                  __('Request failed.')))
+              (addMember.error ? addMember.error.message || __('Request failed.') : undefined)
             "
           />
         </div>
@@ -175,7 +184,7 @@ import { NamedIcon } from '@/platform/named-icon'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const temporaryPassword = ref('')
 const setupError = ref('')
 const { domains, domainsError } = useEnabledDomains(show)

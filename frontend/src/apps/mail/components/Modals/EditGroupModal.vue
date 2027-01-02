@@ -18,10 +18,7 @@
         <FormControl v-model="description" :label="__('Description')" />
         <ErrorMessage
           :message="
-            updateGroup.error &&
-            (updateGroup.error?.messages?.[0] ||
-              updateGroup.error?.message ||
-              __('Request failed.'))
+            updateGroup.error ? updateGroup.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -41,7 +38,7 @@ type GroupData = {
   id: string
   description?: string | null
 }
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { group } = defineProps<{
   group: GroupData
 }>()

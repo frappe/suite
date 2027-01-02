@@ -39,7 +39,7 @@ import { api, useInfiniteQuery, type InputOf } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
 import { extractNameFromEmail } from '@/apps/mail/utils'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const emit = defineEmits(['insert'])
 
@@ -56,7 +56,7 @@ const options = computed(() => ({
       variant: 'solid' as const,
       disabled: listView.value?.selections.size === 0,
       onClick: () => {
-        emit('insert', Array.from(listView.value?.selections))
+        emit('insert', Array.from(listView.value?.selections ?? []))
         show.value = false
       },
     },

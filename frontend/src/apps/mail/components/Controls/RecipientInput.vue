@@ -74,7 +74,10 @@
         <Avatar :image="item.image" :label="item.display_name || item.email || query" size="lg" />
       </template>
       <template #item-label="{ item }">
-        <ContactOption :contact="item" :query="searchText" />
+        <ContactOption
+          :contact="{ email: item.email, display_name: item.display_name }"
+          :query="searchText"
+        />
       </template>
       <template #item-create="{ item, query }">
         <div class="min-w-0">
@@ -177,7 +180,7 @@ const containerRef = useTemplateRef('container')
 const tagsRef = useTemplateRef('tags')
 const suggestionListRef = useTemplateRef('suggestionList')
 
-const input = ref('')
+const input = ref<string | number | null | undefined>('')
 const focusedTagIndex = ref(-1)
 const isClicked = ref(false)
 const isSearchFocused = ref(false)
@@ -416,7 +419,7 @@ const removeValueAt = (i: number) => {
   })
 }
 
-watch(input, (val) => addValues(val))
+watch(input, (val) => typeof val === 'string' && addValues(val))
 
 const addValues = (values: string) => {
   if (!values) return

@@ -58,7 +58,7 @@ import type { SieveScript } from '@/apps/mail/types'
 import { raiseToast, turnsOffLine } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { selectedScript } = defineProps<{
   selectedScript?: SieveScript
 }>()

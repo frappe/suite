@@ -85,10 +85,11 @@
                     __('From')
                   }}</span>
                   <Combobox
-                    v-model="mail.from_email"
+                    :model-value="mail.from_email"
                     :options="identityOptions"
                     trigger="button"
                     class="-ml-[9px] min-w-0 !text-ink-gray-8"
+                    @update:model-value="mail.from_email = typeof $event === 'string' ? $event : ''"
                   />
                 </div>
                 <div class="flex flex-col">
@@ -198,15 +199,15 @@
                     v-for="(file, index) in attachments"
                     :key="index"
                     class="bg-surface-gray-2 text-ink-gray-6 flex cursor-pointer items-center rounded-4 p-2.5"
-                    :href="file.file_url"
+                    :href="file.file_url ?? undefined"
                     target="_blank"
                     @click="openAttachment(file.blob_id, file.type, file.filename)"
                   >
                     <span class="mr-1 truncate font-medium">
-                      {{ file.file_name || file.filename || file.name }}
+                      {{ file.filename }}
                     </span>
                     <span class="mr-1 shrink-0 font-extralight">
-                      ({{ formatBytes(file.file_size || file.size) }})
+                      ({{ formatBytes(Number(file.size)) }})
                     </span>
                     <span
                       class="lucide-x ml-auto size-3.5 shrink-0"

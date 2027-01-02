@@ -75,7 +75,7 @@ import { useRouter } from 'vue-router'
 import { api, useMutation, type OutputOf } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { groupId } = defineProps<{
   groupId: string
 }>()

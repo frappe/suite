@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 
+import type { DraftAttachment } from '@/apps/mail/client/generated'
 import type { ComposeMailData } from '@/apps/mail/types'
 import { preserveEditorColors } from '@/apps/mail/utils/editorColors'
 import { drawEditorTables } from '@/apps/mail/utils/editorTables'
@@ -16,7 +17,7 @@ export const processInlineImages = (mail: ComposeMailData, { sending = false } =
 
   const regularAttachments = mail.attachments?.filter((a) => a.disposition !== 'inline') || []
   const inlineAttachments = mail.attachments?.filter((a) => a.disposition === 'inline') || []
-  const processedAttachments = [...regularAttachments]
+  const processedAttachments: DraftAttachment[] = [...regularAttachments]
 
   $('img').each((_, img) => {
     const $img = $(img)

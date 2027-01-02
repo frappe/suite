@@ -17,12 +17,13 @@
     <template #default>
       <div class="space-y-1.5">
         <label class="text-ink-gray-5 block text-xs">{{ __('Mailing lists') }}</label>
-        <MultiSelect v-model="listIds" :options="options" />
+        <MultiSelect
+          :model-value="listIds"
+          :options="options"
+          @update:model-value="listIds = $event.map(String)"
+        />
         <ErrorMessage
-          :message="
-            addLists.error &&
-            (addLists.error?.messages?.[0] || addLists.error?.message || __('Request failed.'))
-          "
+          :message="addLists.error ? addLists.error.message || __('Request failed.') : undefined"
         />
       </div>
     </template>
@@ -37,7 +38,7 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { raiseToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { memberId, currentIds } = defineProps<{
   memberId: string
   currentIds: string[]

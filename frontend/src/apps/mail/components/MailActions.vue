@@ -62,7 +62,14 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, type InputOf } from '@/api'
 import { trustableDomains } from '@/apps/mail/composables/useScreener'
-import type { BodyView, ComposeMailData, Identity, Mail, ScreenedAddress } from '@/apps/mail/types'
+import type {
+  BodyView,
+  ComposeMailData,
+  Identity,
+  Mail,
+  ScreenedAddress,
+  UserResource,
+} from '@/apps/mail/types'
 import {
   afterLanding,
   downloadUrlAsFile,
@@ -129,10 +136,11 @@ const {
 } = injectAccountScope()
 const { setUndoAction, undo } = useUndo()
 const { filterBySender } = useFilterBySender()
-const user = inject('$user')
+const user = inject<UserResource>('$user')
+if (!user) throw new Error('Missing required user provider')
 
 const isSenderBlocked = (email: string) =>
-  screenedAddresses.value.data?.some(
+  !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
   )
 const shown = (mail: Mail) =>
@@ -169,13 +177,16 @@ interface MailAction {
   label: string
   onClick: () => void
   icon: string | Component
-  condition?: boolean | (() => boolean)
+  condition?: boolean
   star?: boolean
+}
+interface MenuAction extends Omit<MailAction, 'condition' | 'star'> {
+  condition: () => boolean
 }
 const onlyMessage = () => thread.filter((m) => !m.draft).length === 1
 interface GroupedAction {
   group: string
-  options: MailAction[]
+  options: MenuAction[]
 }
 const moreActions = (mail: Mail): GroupedAction[] => [
   {

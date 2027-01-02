@@ -606,9 +606,8 @@ export function useThreadActions(deps: {
     let removedThreads: Thread[] = []
     if (!keptInList && !reconcileView)
       removedThreads = handleSuccessAndRemoveFromList(threadIDs, false)
-    const moveToMailboxName = mailboxes.value.data?.find(
-      (m) => m.id === Object.keys(threadIDs)[0],
-    )?._name
+    const moveToMailboxName =
+      mailboxes.value.data?.find((m) => m.id === Object.keys(threadIDs)[0])?._name ?? ''
     const movedBack =
       selectedThreads.length === 1 ? __('Conversation moved back') : __('Conversations moved back')
     const success =
@@ -985,7 +984,7 @@ export function useThreadActions(deps: {
     }))
   const handleMailMove = (mail: Mail, target: string) => {
     const snapshot = mailSnapshot(mail)
-    const mailboxName = mailboxes.value.data?.find((m) => m.id === target)?._name
+    const mailboxName = mailboxes.value.data?.find((m) => m.id === target)?._name ?? ''
     runMailRemoval(
       mail,
       () =>

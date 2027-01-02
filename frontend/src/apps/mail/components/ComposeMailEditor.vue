@@ -33,11 +33,12 @@
                   {{ __('From') }}
                 </span>
                 <Combobox
-                  v-model="mail.from_email"
+                  :model-value="mail.from_email"
                   :options="identityOptions"
                   trigger="button"
                   variant="ghost"
                   class="-ml-[9px] min-w-0 max-w-full !text-ink-gray-8"
+                  @update:model-value="mail.from_email = typeof $event === 'string' ? $event : ''"
                 />
               </div>
               <div
@@ -157,10 +158,11 @@
               <div v-if="showsFrom" class="flex items-center gap-2">
                 <span class="text-ink-gray-4 text-sm">{{ __('From') }}</span>
                 <Combobox
-                  v-model="mail.from_email"
+                  :model-value="mail.from_email"
                   :options="identityOptions"
                   trigger="button"
                   class="min-w-0 max-w-full !text-ink-gray-8"
+                  @update:model-value="mail.from_email = typeof $event === 'string' ? $event : ''"
                 />
               </div>
               <ComposeSaveState v-if="isInThread" :state="saveState" brief class="ml-auto h-7" />
@@ -371,6 +373,7 @@
 import { Button, Combobox, Dropdown, Tooltip, UploadError, useFileUpload } from 'frappe-ui'
 import { Editor, EditorContent } from 'frappe-ui/editor'
 import {
+  reactive,
   computed,
   inject,
   nextTick,
@@ -396,6 +399,7 @@ import type {
 } from '@/apps/mail/types'
 import { formatBytes, isOverlayPresent, raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
+import type { RecipientField } from '@/apps/mail/utils/recipientFields'
 import { uploadFunction } from '@/apps/mail/utils/text-editor'
 import { translate as __ } from '@/platform/translation'
 
@@ -541,8 +545,8 @@ const openFile = (file: ComposeAttachment) =>
     : window.open(file.file_url ?? undefined, '_blank')
 
 const showContactsModal = ref(false)
-const insertContactsInto = ref('')
-const insertContacts = (insertInto: string) => {
+const insertContactsInto = ref<RecipientField>('to')
+const insertContacts = (insertInto: RecipientField) => {
   insertContactsInto.value = insertInto
   showContactsModal.value = true
 }
@@ -693,11 +697,7 @@ const uploadFiles = async (files: File[]) => {
 }
 const uploadFile = async (file: File) => {
   const fileUpload = useFileUpload()
-  fileUploads.value.push({
-    name: file.name,
-    size: file.size,
-    ...fileUpload,
-  })
+  fileUploads.value.push(reactive({ name: file.name, size: file.size, ...fileUpload }))
   // SAFETY: this Suite upload endpoint returns a Frappe File document; attachFile reads its file_name/file_url/file_size fields.
   const doc = (await fileUpload.upload(file, {
     private: true,

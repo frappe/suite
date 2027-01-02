@@ -3,7 +3,7 @@
     <TabButtons
       :model-value="filters.undoStatus"
       :options="STATUS_TABS"
-      @update:model-value="patch('undoStatus', $event)"
+      @update:model-value="patchStatus"
     />
 
     <Popover side="bottom" align="end">
@@ -81,6 +81,11 @@ const emit = defineEmits<{
 
 const patch = <K extends keyof SubmissionFilters>(key: K, value: SubmissionFilters[K]) => {
   emit('patch', { [key]: value })
+}
+
+const patchStatus = (status: string | number) => {
+  if (status === 'pending' || status === 'final' || status === 'canceled')
+    patch('undoStatus', status)
 }
 
 const store = userStore()

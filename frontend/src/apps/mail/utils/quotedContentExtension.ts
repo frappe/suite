@@ -17,7 +17,8 @@ export const QuotedContentExtension = TiptapNode.create({
   renderHTML: ({ node }) => {
     const template = document.createElement('template')
     template.innerHTML = node.attrs.html
-    return template.content.firstElementChild ?? ['div', {}]
+    const quote = template.content.firstElementChild
+    return quote instanceof HTMLElement ? quote : ['div', {}]
   },
   addNodeView:
     () =>

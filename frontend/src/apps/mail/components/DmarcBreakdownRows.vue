@@ -7,7 +7,7 @@
   <div v-else-if="rows.length" class="flex max-h-72 flex-col overflow-y-auto">
     <div
       v-for="row in rows"
-      :key="row[labelKey]"
+      :key="row[labelKey] ?? undefined"
       class="flex min-h-12 shrink-0 flex-wrap items-center gap-3 border-b px-5 py-3 text-sm last:border-b-0"
     >
       <span class="w-full break-all font-medium sm:w-auto sm:min-w-0 sm:flex-1">{{

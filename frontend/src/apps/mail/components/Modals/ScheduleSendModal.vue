@@ -34,7 +34,7 @@ import { fromLocalInput, inUserTimeZone, userTimeZone } from '@/apps/mail/utils/
 import dayjs from '@/apps/mail/utils/dayjs'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 
 const { title, initialValue, save } = defineProps<{
   save: (sendAt: string) => Promise<unknown>
@@ -101,7 +101,10 @@ const confirm = async (sendAt: string) => {
 }
 
 const confirmCustom = () => {
-  if (!customValue.value) return (error.value = __('Please pick a date and time.'))
+  if (!customValue.value) {
+    error.value = __('Please pick a date and time.')
+    return
+  }
   confirm(fromLocalInput(customValue.value))
 }
 

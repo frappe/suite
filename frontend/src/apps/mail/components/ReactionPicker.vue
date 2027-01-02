@@ -42,7 +42,7 @@ defineProps<{ refusal?: string | null }>()
 
 const emit = defineEmits<{ pick: [emoji: string] }>()
 
-const shortPalette = ref(true)
+const shortPalette = ref<boolean | undefined>(true)
 
 const picked = ref<string>()
 watch(picked, (emoji) => {

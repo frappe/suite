@@ -6,7 +6,13 @@ import ImageIcon from '@/apps/mail/components/Icons/ImageIcon.vue'
 import PDFIcon from '@/apps/mail/components/Icons/PDFIcon.vue'
 import VideoIcon from '@/apps/mail/components/Icons/VideoIcon.vue'
 import { FOLDER_ICON_CLASS_MAP, FOLDER_ICON_MAP } from '@/apps/mail/constants'
-import type { ComposeMailData, Mail, MailboxData, Recipient } from '@/apps/mail/types'
+import type {
+  ComposeMailData,
+  DraftRecipient,
+  Mail,
+  MailboxData,
+  Recipient,
+} from '@/apps/mail/types'
 import dayjs from '@/apps/mail/utils/dayjs'
 import {
   forgetRemoval,
@@ -453,20 +459,23 @@ export const extractQuotedContent = (htmlBody?: string) => {
   return { quoted_content, html_body: doc.body.innerHTML }
 }
 
+export const asDraftRecipients = (
+  recipients: readonly Pick<Recipient, 'email' | 'display_name'>[] = [],
+): DraftRecipient[] =>
+  recipients.map(({ email, display_name }) => ({
+    email,
+    display_name: display_name ?? undefined,
+  }))
+
 export const composeOfDraft = (mail: Mail): ComposeMailData => {
   const { to, cc, bcc } = getGroupedRecipients(mail.recipients, false)
-  const asDraft = (recipients: Recipient[]) =>
-    recipients.map(({ email, display_name }) => ({
-      email,
-      display_name: display_name ?? undefined,
-    }))
   return {
     name: mail.name,
     id: mail.id,
     from_email: mail.from_email,
-    to: asDraft(to),
-    cc: asDraft(cc),
-    bcc: asDraft(bcc),
+    to: asDraftRecipients(to),
+    cc: asDraftRecipients(cc),
+    bcc: asDraftRecipients(bcc),
     subject: mail.subject || '',
     in_reply_to: mail.message_id,
     in_reply_to_id: mail.id,

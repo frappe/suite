@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import StorageLimitDialog from './StorageLimitDialog.vue'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 defineProps<{ member: { name: string } }>()
 const emit = defineEmits<{ reload: [] }>()
 </script>

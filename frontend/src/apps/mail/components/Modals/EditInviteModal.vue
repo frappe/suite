@@ -113,7 +113,7 @@ import { raiseToast } from '@/apps/mail/utils'
 import { fromLocalInput, toLocalInput } from '@/apps/mail/utils/datetime'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { inviteID } = defineProps<{ inviteID: string }>()
 const emit = defineEmits(['reloadInvites'])
 const invitation = useQuery(api.mail.admin.invites.get, () =>

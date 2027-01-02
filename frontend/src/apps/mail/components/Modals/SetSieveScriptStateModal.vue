@@ -11,7 +11,7 @@ import { raiseToast, turnsOffLine } from '@/apps/mail/utils'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { script, action } = defineProps<{
   script: {
     _name: string
@@ -20,7 +20,7 @@ const { script, action } = defineProps<{
     id?: string
     content?: string
   }
-  action?: () => void | Promise<unknown>
+  action?: () => void | Promise<void>
 }>()
 const store = userStore()
 const { sieveScripts } = store
@@ -94,13 +94,15 @@ const dialogOptions = computed(() => ({
   actions: [
     {
       label: confirmLabel.value,
-      variant: activeScript.value ? 'subtle' : 'solid',
+      variant: activeScript.value ? ('subtle' as const) : ('solid' as const),
       onClick: () => (action ? action() : setScriptStateSubmit()),
     },
     {
       label: __('Cancel'),
       variant: 'outline' as const,
-      onClick: () => (show.value = false),
+      onClick: () => {
+        show.value = false
+      },
     },
   ],
 }))

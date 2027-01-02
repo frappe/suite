@@ -1213,7 +1213,7 @@ const goToMailbox = () =>
     query: route.query,
   })
 
-const goToThread = (threadID: string) => {
+const goToThread = (threadID?: string) => {
   if (threadID)
     return router.push({
       name: 'mail-mail',

@@ -336,17 +336,7 @@
 
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
-import {
-  computed,
-  h,
-  inject,
-  onMounted,
-  onScopeDispose,
-  onUnmounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue'
+import { computed, h, onMounted, onScopeDispose, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, useInfiniteQuery } from '@/api'
@@ -391,6 +381,7 @@ import { useScreener } from '@/apps/mail/composables/useScreener'
 import { useThreadPin } from '@/apps/mail/composables/useThreadPin'
 import { useThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
 import { useUnsavedDrafts } from '@/apps/mail/composables/useUnsavedDrafts'
+import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
 import {
@@ -471,7 +462,7 @@ const { folder, accountId, threadID } = defineProps<{
 }>()
 const route = useRoute()
 const router = useRouter()
-const socket = inject('$socket')
+const socket = useMailSocket()
 const store = userStore()
 
 const folderLabel = computed(() => unifiedFolderLabel(folder, store.unifiedFolders.data))
@@ -1538,9 +1529,7 @@ usePageTitle(() =>
 
 const reloadInterval = ref<ReturnType<typeof setInterval>>()
 const onNewMail = () => refreshThreads()
-const pollWithoutPush = () =>
-  // SAFETY: the Mail layout provides its socket.io socket as `$socket` (see socket.ts).
-  !(socket as { connected?: boolean } | undefined)?.connected && onNewMail()
+const pollWithoutPush = () => !socket.connected && onNewMail()
 onMounted(() => {
   reloadInterval.value = setInterval(pollWithoutPush, 30000)
   socket.on('new_mail_created', onNewMail)

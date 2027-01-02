@@ -17,18 +17,18 @@
     <template #default>
       <div class="space-y-1.5">
         <MultiSelect
-          v-model="accountIds"
+          :model-value="accountIds"
           v-model:query="picker.query"
           :label="__('Members')"
           class="w-full"
           :options="picker.options"
           :filterable="false"
           :placeholder="__('Search accounts')"
+          @update:model-value="accountIds = $event.map(String)"
         />
         <ErrorMessage
           :message="
-            addMembers.error &&
-            (addMembers.error?.messages?.[0] || addMembers.error?.message || __('Request failed.'))
+            addMembers.error ? addMembers.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -45,7 +45,7 @@ import { raiseToast } from '@/apps/mail/utils'
 import { useAccountPicker } from '@/apps/mail/utils/accountPicker'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { groupId, currentIds } = defineProps<{
   groupId: string
   currentIds: string[]

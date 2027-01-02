@@ -18,8 +18,7 @@
         <FormControl v-model="description" :label="__('Description')" />
         <ErrorMessage
           :message="
-            updateList.error &&
-            (updateList.error?.messages?.[0] || updateList.error?.message || __('Request failed.'))
+            updateList.error ? updateList.error.message || __('Request failed.') : undefined
           "
         />
       </div>
@@ -39,7 +38,7 @@ type ListData = {
   id: string
   description?: string | null
 }
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ required: true })
 const { list } = defineProps<{
   list: ListData
 }>()

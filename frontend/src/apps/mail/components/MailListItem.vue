@@ -31,7 +31,7 @@
         :key="i"
         :class="part.unread ? '!font-semibold' : mail.seen ? '!font-medium' : '!font-normal'"
       >
-        <HighlightedText :text="part.text" :term="searchTerm" />
+        <HighlightedText :text="part.text ?? ''" :term="searchTerm" />
       </span>
     </template>
 

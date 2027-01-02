@@ -202,12 +202,14 @@ export function useMailCommandPaletteSearch(query: Ref<string>, active: Ref<bool
       ? []
       : (searchResource.data?.rows ?? []).map((mail) => ({
           ...mail,
+          account: mail.account ?? account.value,
           from_name: mail.from_name ?? undefined,
           attachments: mail.attachments.map((attachment) => ({
             ...attachment,
             filename: attachment.filename ?? '',
             disposition: attachment.disposition ?? '',
             file_url: null,
+            cid: attachment.cid ?? undefined,
           })),
           mailboxes: mail.mailboxes.map((mailbox) => ({
             ...mailbox,
