@@ -6,36 +6,8 @@ without loading the node workflows `shapes` imports.
 
 from typing import NotRequired, TypedDict
 
-from suite.drive._core.audience import AudienceKind
+from suite.drive._core.node_details import AccessShape, AudienceShape, BreadcrumbShape, PreviewShape
 from suite.drive._core.people import Person
-
-
-class AccessShape(TypedDict, total=False):
-    role: int
-    via_link: str | None
-    own_role: int
-    source_node: str | None
-    source_principal: str | None
-    can_manage: bool
-
-
-class AudienceShape(TypedDict):
-    """How widely a node is shared. It names nobody, so any reader may see it."""
-
-    kind: AudienceKind
-    people: int
-
-
-class BreadcrumbShape(TypedDict):
-    name: str
-    title: str
-    kind: str
-    role: int
-
-
-class PreviewShape(TypedDict):
-    url: str
-    expires: int
 
 
 class NodeShape(TypedDict):

@@ -7,20 +7,18 @@ The share dialog is where names are shown, to those who manage the node.
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from typing import Literal
 
 import frappe
 from frappe.utils import now
 
 from suite.drive._core.access import EXPLAIN_SQL, Acc, chain_ids
+from suite.drive._core.node_details import AudienceKind, AudienceShape
 from suite.drive._core.principals import Principals
 from suite.drive._core.roots import personal_root_owners
 from suite.suite_core.utils import public_links_allowed
 
-AudienceKind = Literal["public", "organization", "link", "people"]
 
-
-def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
+def audiences(rows: Iterable[Mapping]) -> dict[str, AudienceShape]:
     """Answer each row's audience, keyed by node name.
 
     A page costs three queries whatever its size: the live grants on every
@@ -54,7 +52,7 @@ def _audience(
     members: Mapping[str, set[str]],
     allow_public: bool,
     owner: str | None,
-) -> dict:
+) -> AudienceShape:
     grants = [grant for node in chain for grant in by_node.get(node, ())]
     depth = {node: index for index, node in enumerate(chain)}
     return {"kind": _kind(grants, allow_public), "people": _people(grants, depth, members, owner)}

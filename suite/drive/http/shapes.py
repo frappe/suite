@@ -26,7 +26,7 @@ boundary maps to 400.
 import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
-from typing import Literal, NotRequired, TypedDict
+from typing import Any, Literal, NoReturn, NotRequired, TypedDict, TypeGuard
 
 import frappe
 from frappe import _
@@ -728,6 +728,11 @@ class WebdavConnection(WebdavOff):
     api_key: str | None
 
 
+def _stored(row: Mapping, field: str) -> Any:
+    """Read a field its table always fills. Frappe types no column, so the shape that publishes it does."""
+    return row.get(field)
+
+
 def node_shapes(rows: list[Mapping]) -> list[NodeShape]:
     """Shape a page of node rows with one lookup of the people they name."""
     known = people({row.get("owner") for row in rows})
@@ -740,16 +745,16 @@ def node_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> NodeS
     `known` is a page's people, looked up once by `node_shapes`. A single row
     looks its owner up itself.
     """
-    owner = row.get("owner")
+    owner = _stored(row, "owner")
     if known is None:
         known = people((owner,))
     return {
-        "name": row.get("name"),
-        "title": row.get("title"),
-        "kind": row.get("kind"),
+        "name": _stored(row, "name"),
+        "title": _stored(row, "title"),
+        "kind": _stored(row, "kind"),
         "parent_node": row.get("parent_node"),
         "root": nodes.root_id(row),
-        "state": row.get("state"),
+        "state": _stored(row, "state"),
         "trash_root": row.get("trash_root"),
         "trashed_at": stamp(row.get("trashed_at")),
         "size": int(row.get("size") or 0),
@@ -781,14 +786,14 @@ def version_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Ve
     READ check (§8.4, §6.8). `known` is a page's people, looked up once by
     `version_shapes`; a single row looks its actor up itself.
     """
-    actor = row.get("actor")
+    actor = _stored(row, "actor")
     if known is None:
         known = people((actor,))
     return {
-        "name": row.get("name"),
-        "node": row.get("node"),
+        "name": _stored(row, "name"),
+        "node": _stored(row, "node"),
         "seq": int(row.get("seq") or 0),
-        "kind": row.get("kind"),
+        "kind": _stored(row, "kind"),
         "label": row.get("label"),
         "pinned": int(row.get("pinned") or 0),
         "actor": actor,
@@ -811,10 +816,10 @@ def activity_shape(row: Mapping) -> ActivityShape:
     /nodes/<id>/grants` is where a token is shown, and it needs MANAGE.
     """
     return {
-        "name": row.get("name"),
-        "node": row.get("node"),
-        "action": row.get("action"),
-        "actor": row.get("actor"),
+        "name": _stored(row, "name"),
+        "node": _stored(row, "node"),
+        "action": _stored(row, "action"),
+        "actor": _stored(row, "actor"),
         "at": stamp(row.get("at")),
         "via_link": mask_link(row.get("via_link")),
         "client": row.get("client"),
@@ -826,7 +831,9 @@ def activity_shape(row: Mapping) -> ActivityShape:
 def agent_shape(row: Mapping) -> AgentShape | None:
     """Return the agent a stored change was made through; None for a person's own change."""
     agent = stored_agent(row.get("agent_via"), row.get("agent_name"))
-    return agent and {"via": agent.via, "name": agent.name}
+    if agent is None:
+        return None
+    return {"via": agent.via, "name": agent.name}
 
 
 def mask_link(value):
@@ -873,7 +880,7 @@ def message_notification_shape(row: Mapping) -> MessageNotificationShape:
 
 def download_notification_shape(row: Mapping) -> DownloadNotificationShape:
     return {
-        "name": row.get("name"),
+        "name": _stored(row, "name"),
         "read": int(row.get("read") or 0),
         "creation": stamp(row.get("creation")),
         "download": download_shape(row["download"]),
@@ -882,12 +889,12 @@ def download_notification_shape(row: Mapping) -> DownloadNotificationShape:
 
 def download_shape(row: Mapping) -> DownloadShape:
     """Return one download. Its `url` is the content route while the zip is Ready."""
-    ready = row.get("status") == "Ready"
+    ready = _stored(row, "status") == "Ready"
     return {
-        "name": row.get("name"),
-        "title": row.get("title"),
-        "status": row.get("status"),
-        "delivery": row.get("delivery"),
+        "name": _stored(row, "name"),
+        "title": _stored(row, "title"),
+        "status": _stored(row, "status"),
+        "delivery": _stored(row, "delivery"),
         "size": row.get("size") if ready else None,
         "expires_at": stamp(row.get("expires_at")),
         "error": row.get("error") or None,
@@ -903,7 +910,7 @@ def notification_shape(row: Mapping, known: Mapping[str, Person]) -> Notificatio
     """
     activity = row["activity"]
     return {
-        "name": row.get("name"),
+        "name": _stored(row, "name"),
         "read": int(row.get("read") or 0),
         "creation": stamp(row.get("creation")),
         "activity": activity_shape(activity),
@@ -955,12 +962,12 @@ def grant_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Gran
     A write answers one row and looks its person up itself; a list passes the
     people it looked up once.
     """
-    principal = row.get("principal")
+    principal = _stored(row, "principal")
     answer: GrantShape = {
-        "name": row.get("name"),
-        "node": row.get("node"),
+        "name": _stored(row, "name"),
+        "node": _stored(row, "node"),
         "principal": principal,
-        "role": row.get("role"),
+        "role": _stored(row, "role"),
         "expires_on": stamp(row.get("expires_on")),
         "has_password": bool(row.get("has_password")),
         "sent_to": row.get("sent_to"),
@@ -1020,16 +1027,16 @@ def inherited_grant_shape(row: Mapping, known: Mapping[str, Person]) -> Inherite
     return {
         "grant": _redacted_grant_shape(grant) if redacted else grant_shape(grant, known),
         "redacted": redacted,
-        "source_node": row.get("source_node"),
-        "source_title": row.get("source_title"),
+        "source_node": _stored(row, "source_node"),
+        "source_title": _stored(row, "source_title"),
     }
 
 
 def _redacted_grant_shape(row: Mapping) -> RedactedGrantShape:
     return {
-        "node": row.get("node"),
+        "node": _stored(row, "node"),
         "principal": "$LINK",
-        "role": row.get("role"),
+        "role": _stored(row, "role"),
         "expires_on": stamp(row.get("expires_on")),
         "has_password": bool(row.get("has_password")),
     }
@@ -1038,14 +1045,64 @@ def _redacted_grant_shape(row: Mapping) -> RedactedGrantShape:
 def root_shape(row: Mapping) -> RootShape:
     """Return one root's metadata as `PATCH /roots/<id>` answers it."""
     return {
-        "name": row.get("name"),
-        "node": row.get("node"),
-        "kind": row.get("kind"),
+        "name": _stored(row, "name"),
+        "node": _stored(row, "node"),
+        "kind": _stored(row, "kind"),
         "user": row.get("user"),
-        "state": row.get("state"),
+        "state": _stored(row, "state"),
         "quota_bytes": int(row.get("quota_bytes") or 0),
         "used_bytes": int(row.get("used_bytes") or 0),
-        "title": row.get("title"),
+        "title": _stored(row, "title"),
+    }
+
+
+def root_locations_shape(found: Mapping) -> RootLocations:
+    return {"personal": found["personal"], "organization": found["organization"]}
+
+
+def unlock_ticket_shape(ticket: Mapping) -> UnlockTicket:
+    return {"ticket": ticket["ticket"], "expires": ticket["expires"]}
+
+
+def user_settings_shape(settings: Mapping) -> UserSettings:
+    return {
+        "webdav_enabled": settings["webdav_enabled"],
+        "writer_settings": settings["writer_settings"],
+    }
+
+
+def site_settings_shape(settings: Mapping) -> SiteSettings | AdminSiteSettings:
+    """Return the site's settings, with the admin fields when the workflow answered an admin."""
+    if settings["is_admin"]:
+        return admin_site_settings_shape(settings)
+    return {"is_admin": settings["is_admin"], "preview_size": settings["preview_size"]}
+
+
+def admin_site_settings_shape(settings: Mapping) -> AdminSiteSettings:
+    return {
+        "is_admin": settings["is_admin"],
+        "preview_size": settings["preview_size"],
+        "webdav_enabled": settings["webdav_enabled"],
+        "webdav_allowed_methods": settings["webdav_allowed_methods"],
+        "default_personal_quota": settings["default_personal_quota"],
+        "shared_quota": settings["shared_quota"],
+    }
+
+
+def webdav_shape(panel: Mapping) -> WebdavHidden | WebdavOff | WebdavConnection:
+    """Return what the WebDAV panel shows: nothing, the switch alone, or the whole connection."""
+    if not panel:
+        return {}
+    if not panel["globally_enabled"]:
+        return {"globally_enabled": panel["globally_enabled"], "is_admin": panel["is_admin"]}
+    return {
+        "globally_enabled": panel["globally_enabled"],
+        "is_admin": panel["is_admin"],
+        "server_url": panel["server_url"],
+        "username": panel["username"],
+        "enabled_for_user": panel["enabled_for_user"],
+        "two_factor_blocked": panel["two_factor_blocked"],
+        "api_key": panel["api_key"],
     }
 
 
@@ -1059,8 +1116,8 @@ def explain_shape(result: Mapping) -> ExplainShape:
     accepted decision cites §5.8 for the shape a client may rely on.
     """
     return {
-        "role": result.get("role"),
-        "source": result.get("source"),
+        "role": _stored(result, "role"),
+        "source": _stored(result, "source"),
         "rows": [
             {
                 "node": row.get("node"),
@@ -1094,9 +1151,9 @@ def thread_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Thr
     if known is None:
         known = people(_comment_authors(comments))
     return {
-        "name": row.get("name"),
-        "node": row.get("node"),
-        "anchor": row.get("anchor"),
+        "name": _stored(row, "name"),
+        "node": _stored(row, "node"),
+        "anchor": _stored(row, "anchor"),
         "resolved": bool(row.get("resolved")),
         "resolved_by": row.get("resolved_by"),
         "resolved_at": stamp(row.get("resolved_at")),
@@ -1107,12 +1164,12 @@ def thread_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Thr
 
 def comment_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> CommentShape:
     """Return one comment row, times formatted, with its signed-in author as a Person."""
-    author = row.get("author")
+    author = _stored(row, "author")
     answer: CommentShape = {
-        "name": row.get("name"),
-        "thread": row.get("thread"),
-        "node": row.get("node"),
-        "content": row.get("content"),
+        "name": _stored(row, "name"),
+        "thread": _stored(row, "thread"),
+        "node": _stored(row, "node"),
+        "content": _stored(row, "content"),
         "author": author,
         "author_name": row.get("author_name"),
         "agent": agent_shape(row),
@@ -1126,10 +1183,10 @@ def comment_shape(row: Mapping, known: Mapping[str, Person] | None = None) -> Co
 
 
 def _comment_authors(comments: Iterable[Mapping]) -> set[str]:
-    return {comment.get("author") for comment in comments if _is_signed_in_author(comment.get("author"))}
+    return {author for comment in comments if _is_signed_in_author(author := comment.get("author"))}
 
 
-def _is_signed_in_author(author: str | None) -> bool:
+def _is_signed_in_author(author: str | None) -> TypeGuard[str]:
     """A comment's author is a User id, or the literal `Guest` for a link visitor."""
     return bool(author) and author != "Guest"
 
@@ -1170,11 +1227,13 @@ def text_map(value: object, name: str) -> dict[str, str]:
     if not isinstance(value, dict):
         _refuse(name)
 
+    answer: dict[str, str] = {}
     for key, item in value.items():
         if not isinstance(key, str) or not isinstance(item, str):
             _refuse(name)
+        answer[key] = item
 
-    return value
+    return answer
 
 
 def required_text(value, name: str) -> str:
@@ -1329,5 +1388,6 @@ def patch(value, name: str) -> dict:
     return dict(value)
 
 
-def _refuse(name: str) -> None:
+def _refuse(name: str) -> NoReturn:
     frappe.throw(_("Drive argument {0} is invalid").format(name), frappe.ValidationError)
+    raise frappe.ValidationError

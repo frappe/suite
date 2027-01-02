@@ -82,8 +82,8 @@ docstring-code-format = true
 
 # ty checks the packages written to STANDARDS.md. Run `uvx ty==1.5.0 check`
 # from the repo root; no bench environment is needed. Tests and patches are
-# excluded as frappe does. Every module not listed under `exclude` below must
-# stay clean.
+# excluded as frappe does. Every other module under `include` must stay
+# clean; never exclude one.
 [tool.ty.environment]
 python-version = "3.14"
 
@@ -94,10 +94,6 @@ exclude = [
     "**/patches/**",
     "**/test_*.py",
     "*benchmark_*",
-    # Target: remove each legacy module below when ty reports nothing for it;
-    # never add a new entry here. Owner: Drive.
-    "suite/drive/http/routes.py",
-    "suite/drive/http/shapes.py",
 ]
 
 [tool.ty.analysis]
