@@ -1,14 +1,8 @@
 <script setup lang="ts">
-import { NodeViewContent, NodeViewWrapper } from '@tiptap/vue-3'
+import { NodeViewContent, nodeViewProps, NodeViewWrapper } from '@tiptap/vue-3'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = defineProps<{
-  node: { attrs: { id: string; label?: string } }
-  editor: {
-    storage: { tab: { activeTabId: string } }
-    view: { dom: HTMLElement }
-  }
-}>()
+const props = defineProps(nodeViewProps)
 
 const isActive = ref(props.editor.storage.tab.activeTabId === props.node.attrs.id)
 

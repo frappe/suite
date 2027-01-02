@@ -25,7 +25,11 @@
     <div class="sn-fp-divider my-1 border-t border-outline-elevation-2" />
 
     <div class="flex flex-col gap-2 p-1.5">
-      <TabButtons v-model="panel.mode" :options="modeOptions" />
+      <TabButtons
+        :model-value="panel.mode"
+        :options="modeOptions"
+        @update:model-value="panel.mode = String($event)"
+      />
 
       <template v-if="panel.mode === 'values'">
         <FormControl

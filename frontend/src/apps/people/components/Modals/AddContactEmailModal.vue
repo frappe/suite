@@ -19,7 +19,7 @@
 import { Dialog, FormControl } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ default: false })
 
 const { save } = defineProps<{
   save: (value: { address: string; type: string; label: string }) => Promise<void>

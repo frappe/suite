@@ -32,7 +32,7 @@ import { contactRow } from '@/apps/people/contactRows'
 import { userStore } from '@/apps/people/stores/user'
 
 const store = userStore()
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ default: false })
 const { save } = defineProps<{
   save: (ids: string[]) => Promise<void>
 }>()

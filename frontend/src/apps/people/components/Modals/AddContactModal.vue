@@ -29,13 +29,14 @@
         <div class="space-y-1.5">
           <label class="text-ink-gray-5 block text-xs">{{ __('Address Books') }}</label>
           <MultiSelect
-            v-model="contact.address_book_ids"
+            :model-value="contact.address_book_ids"
             :options="
               (store.addressBooks.data ?? []).map((ab) => ({
                 label: ab._name,
                 value: ab.id,
               }))
             "
+            @update:model-value="contact.address_book_ids = $event.map(String)"
           />
         </div>
       </div>
@@ -53,7 +54,7 @@ import { userStore } from '@/apps/people/stores/user'
 import { raiseToast } from '@/apps/people/utils'
 import { translate as __ } from '@/platform/translation'
 
-const show = defineModel<boolean>()
+const show = defineModel<boolean>({ default: false })
 
 const store = userStore()
 const router = useRouter()

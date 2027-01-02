@@ -65,7 +65,9 @@ const showAddAddressBook = ref(false)
 const search = ref('')
 
 const searchedAddressBooks = computed(() =>
-  addressBooks.data?.filter((ab) => ab._name.toLowerCase().includes(search.value.toLowerCase())),
+  (addressBooks.data ?? []).filter((ab) =>
+    ab._name.toLowerCase().includes(search.value.toLowerCase()),
+  ),
 )
 
 const LIST_COLUMNS = [
@@ -77,7 +79,7 @@ const LIST_OPTIONS = {
   selectable: false,
   showTooltip: false,
   emptyState: { description: __('No address books found.') },
-  getRowRoute: (row) => ({
+  getRowRoute: (row: { id: string }) => ({
     name: 'people-address-book',
     params: { accountId, addressBookName: row.id },
   }),

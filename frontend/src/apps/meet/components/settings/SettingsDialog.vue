@@ -76,7 +76,7 @@ const emit = defineEmits<{
 }>()
 
 const open = defineModel<boolean>('open', { default: false })
-const activeTab = ref<string>('meet.devices')
+const activeTab = ref<string | number | undefined>('meet.devices')
 
 const isHost = inject('isCurrentUserHost', ref(false))
 const canManageMeeting = computed(
@@ -120,7 +120,7 @@ const Failed = defineComponent({
 const bodies = new Map<MeetTabId, Component>(
   meetSettings.tabs.map((tab) => [
     tab.id,
-    defineAsyncComponent({
+    defineAsyncComponent<Component>({
       loader: tab.body,
       loadingComponent: Loading,
       errorComponent: Failed,

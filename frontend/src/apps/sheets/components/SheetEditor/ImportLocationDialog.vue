@@ -17,10 +17,11 @@
           <span v-if="fileMeta" class="shrink-0 text-sm text-ink-gray-5">{{ fileMeta }}</span>
         </div>
         <RadioGroup
-          v-model="where"
+          :model-value="where"
           orientation="vertical"
           autofocus
           :label="__('Where should it go?')"
+          @update:model-value="choose"
           @keydown.enter.prevent="settle(where)"
         >
           <Radio
@@ -53,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, Radio, RadioGroup } from 'frappe-ui'
+import { Button, Dialog, Radio, RadioGroup, type RadioValue } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
@@ -94,6 +95,11 @@ function ask(info: ImportFileInfo): Promise<ImportLocation | null> {
   where.value = DEFAULT_LOCATION
   show.value = true
   return new Promise((resolve) => (answer = resolve))
+}
+
+function choose(value: RadioValue | undefined) {
+  const choice = choices.value.find((candidate) => candidate.value === value)
+  if (choice) where.value = choice.value
 }
 
 function settle(picked: ImportLocation | null) {

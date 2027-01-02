@@ -42,22 +42,26 @@ const CleanStyles = Extension.create<CleanStylesOptions>({
               (mark) => mark.type.name === textStyleType.name,
             )?.[0]
 
-            for (const [key, validator] of Object.entries(this.options.validators)) {
-              const value = node.attrs[key]
+            let attrs = node.attrs
+
+            for (const [key, validator] of Object.entries(this.options.validators ?? {})) {
+              const value = attrs[key]
               if (value && !validator(`${value}`)) {
-                delete node.attrs[key]
-                tr.setNodeMarkup(pos, undefined, node.attrs)
+                const validAttrs = { ...attrs }
+                delete validAttrs[key]
+                attrs = validAttrs
+                tr.setNodeMarkup(pos, undefined, attrs)
               }
               if (styleMark) {
                 const value = styleMark.attrs[key]
                 if (value && !validator(`${value}`)) {
-                  const nextAttrs = { ...node.attrs }
+                  const nextAttrs = { ...attrs }
                   delete nextAttrs[key]
                   const from = pos
                   const to = pos + node.nodeSize
                   tr.removeMark(from, to, textStyleType)
-                  if (Object.keys(node.attrs).length) {
-                    tr.addMark(from, to, textStyleType.create(node.attrs))
+                  if (Object.keys(attrs).length) {
+                    tr.addMark(from, to, textStyleType.create(attrs))
                   }
                 }
               }

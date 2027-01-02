@@ -72,13 +72,12 @@ export function buildChatTimeline(
 
     const { message } = entry
     const isOwn = message.user_id === currentUserId
-    const shouldStartNewGroup =
+    if (
       !currentGroup ||
       currentGroup.user_id !== message.user_id ||
       currentGroup.isOwn !== isOwn ||
       Date.parse(message.timestamp) - Date.parse(currentGroup.timestamp) > GROUP_WINDOW_MS
-
-    if (shouldStartNewGroup) {
+    ) {
       currentGroup = {
         id: message.id,
         user_id: message.user_id,

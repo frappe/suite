@@ -94,7 +94,7 @@ defineEmits<{
   'view-all-requests': []
 }>()
 
-const dismissedRequests = ref([])
+const dismissedRequests = ref<string[]>([])
 
 const resolvedWaitingUsers = computed<WaitingUser[]>(() => {
   const users = props.waitingUsers
@@ -104,13 +104,14 @@ const resolvedWaitingUsers = computed<WaitingUser[]>(() => {
 })
 
 const joinRequests = computed(() => {
-  return resolvedWaitingUsers.value
-    .filter((user) => !dismissedRequests.value.includes(user.user_id))
-    .slice(-props.maxVisible)
-    .reverse()
+  const requests = resolvedWaitingUsers.value.filter(
+    (user) => !dismissedRequests.value.includes(user.user_id),
+  )
+  const visible = props.maxVisible === undefined ? requests : requests.slice(-props.maxVisible)
+  return visible.reverse()
 })
 
-const forceHide = (userId) => {
+const forceHide = (userId: string) => {
   if (!dismissedRequests.value.includes(userId)) {
     dismissedRequests.value.push(userId)
   }
@@ -118,7 +119,7 @@ const forceHide = (userId) => {
 
 defineExpose({ forceHide })
 
-const previousWaitingUsers = ref([])
+const previousWaitingUsers = ref<WaitingUser[]>([])
 watch(
   () => resolvedWaitingUsers.value,
   (newUsersArray, oldUsersArray) => {

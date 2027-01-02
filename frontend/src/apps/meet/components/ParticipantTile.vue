@@ -387,7 +387,7 @@ const isCurrentUserHost = inject<Ref<boolean> | ComputedRef<boolean>>(
 const hostControls = inject<{
   muteParticipant: (participantId: string) => void
   kickParticipant: (participantId: string, ban: boolean) => void
-}>('hostControls', null)
+} | null>('hostControls', null)
 
 const tileId = computed(() => props.pinId || props.participant.user_id)
 

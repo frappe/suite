@@ -738,21 +738,18 @@ export class WebGLManager {
     }
 
     this.ensureMaskBlurCache(width, height)
+    const { fboA, textureA, fboB, textureB } = this.maskBlurCache
+    if (!fboA || !textureA || !fboB || !textureB) {
+      throw new WebGLError('Reusable mask textures are unavailable')
+    }
 
     const maskBlurSigma = 3.0
 
-    this.renderMaskBlur(maskTexture, width, height, maskBlurSigma, [1, 0], this.maskBlurCache.fboA)
+    this.renderMaskBlur(maskTexture, width, height, maskBlurSigma, [1, 0], fboA)
 
-    this.renderMaskBlur(
-      this.maskBlurCache.textureA,
-      width,
-      height,
-      maskBlurSigma,
-      [0, 1],
-      this.maskBlurCache.fboB,
-    )
+    this.renderMaskBlur(textureA, width, height, maskBlurSigma, [0, 1], fboB)
 
-    return this.maskBlurCache.textureB
+    return textureB
   }
 
   applyBlur(
