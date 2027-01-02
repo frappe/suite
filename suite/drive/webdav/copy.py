@@ -33,10 +33,9 @@ def handle(ctx: DavContext) -> Response:
     source = pathmap.resolve(ctx.segments, ctx.user)
     if source.is_mount:
         raise Forbidden("Cannot copy the WebDAV namespace root.")
-    if not source.exists:
-        raise NotFoundError("Resource not found.")
-
     row = source.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
     require(row, READ, ctx.principals)
 
     depth = ctx.depth if ctx.depth is not None else "infinity"

@@ -96,24 +96,8 @@ exclude = [
     "*benchmark_*",
     # Target: remove each legacy module below when ty reports nothing for it;
     # never add a new entry here. Owner: Drive.
-    "suite/composition/redirects.py",
-    "suite/drive/_core/access.py",
-    "suite/drive/_core/activity.py",
-    "suite/drive/_core/content.py",
-    "suite/drive/_core/nodes.py",
-    "suite/drive/_core/quota.py",
-    "suite/drive/_core/roots.py",
-    "suite/drive/_core/upload.py",
-    "suite/drive/_core/versions.py",
     "suite/drive/http/routes.py",
     "suite/drive/http/shapes.py",
-    "suite/drive/webdav/copy.py",
-    "suite/drive/webdav/get.py",
-    "suite/drive/webdav/lock.py",
-    "suite/drive/webdav/propfind.py",
-    "suite/drive/webdav/proppatch.py",
-    "suite/drive/webdav/put.py",
-    "suite/drive/webdav/structure.py",
 ]
 
 [tool.ty.analysis]
@@ -134,6 +118,7 @@ allowed-unresolved-imports = [
     "pydantic.**",
     "pymupdf.**",
     "pymysql.**",
+    "pypdf.**",
     "pypika.**",
     "redis.**",
     "rq.**",

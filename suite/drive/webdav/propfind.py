@@ -97,11 +97,10 @@ def _parse_body(ctx: DavContext) -> tuple[str, list[str]]:
 
 def _collect_resources(ctx: DavContext, depth: str) -> list[Resource]:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
-    if not resolved.exists:
-        raise NotFoundError("Resource not found.")
-
     principals = ctx.principals
     row = resolved.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
 
     if depth == "1" and resolved.is_collection:
         row, children = _read_page(principals, row.name)

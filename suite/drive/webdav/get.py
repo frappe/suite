@@ -35,10 +35,9 @@ from suite.drive.webdav.properties import content_time, rfc1123
 
 def handle(ctx: DavContext) -> Response:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
-    if not resolved.exists:
-        raise NotFoundError("Resource not found.")
-
     row = resolved.node
+    if row is None:
+        raise NotFoundError("Resource not found.")
     require(row, READ, ctx.principals)
 
     if resolved.is_collection:

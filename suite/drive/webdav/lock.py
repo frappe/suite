@@ -58,9 +58,10 @@ def handle_lock(ctx: DavContext) -> Response:
 
 def handle_unlock(ctx: DavContext) -> Response:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
-    if not resolved.exists or resolved.is_mount:
+    row = resolved.node
+    if row is None or resolved.is_mount:
         raise NotFoundError("Resource not found.")
-    require(resolved.node, READ, ctx.principals)
+    require(row, READ, ctx.principals)
 
     header = ctx.request.headers.get("Lock-Token", "").strip()
     if not header.startswith("<") or not header.endswith(">"):
@@ -68,7 +69,7 @@ def handle_unlock(ctx: DavContext) -> Response:
     token = header[1:-1]
 
     lock = locks.find_lock(token)
-    if lock is None or not _covers(lock, resolved.node):
+    if lock is None or not _covers(lock, row):
         raise Conflict(
             "The token does not identify a lock on this resource.",
             condition="lock-token-matches-request-uri",
@@ -82,9 +83,10 @@ def handle_unlock(ctx: DavContext) -> Response:
 
 
 def _refresh(ctx: DavContext, resolved: pathmap.ResolvedPath, timeout: int) -> Response:
-    if not resolved.exists or effective_role(resolved.node, ctx.principals) < READ:
+    row = resolved.node
+    if row is None or effective_role(row, ctx.principals) < READ:
         raise PreconditionFailed("Nothing to refresh at this URL.")
-    require(resolved.node, EDIT, ctx.principals)
+    require(row, EDIT, ctx.principals)
     locks.check_conditions(ctx)
 
     submitted = locks.parsed_if(ctx).all_tokens()
@@ -92,7 +94,7 @@ def _refresh(ctx: DavContext, resolved: pathmap.ResolvedPath, timeout: int) -> R
         raise PreconditionFailed("Refresh requires the lock token in an If header.")
 
     lock = next(
-        (lock for token in submitted if (lock := locks.find_lock(token)) and _covers(lock, resolved.node)),
+        (lock for token in submitted if (lock := locks.find_lock(token)) and _covers(lock, row)),
         None,
     )
     if lock is None:
@@ -113,8 +115,8 @@ def _create(
         raise InsufficientStorage("Too many active locks; release some before creating more.")
 
     created = False
-    if resolved.exists:
-        row = resolved.node
+    row = resolved.node
+    if row is not None:
         require(row, EDIT, ctx.principals)
         locks.check_conditions(ctx)
         if not resolved.is_collection:

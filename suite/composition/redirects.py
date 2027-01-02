@@ -207,7 +207,7 @@ def _readable(node: str | None) -> bool:
 
 
 def _node_address(node: str | None) -> str | None:
-    if not _readable(node):
+    if not node or not _readable(node):
         return None
     try:
         return drive.node_url(node)

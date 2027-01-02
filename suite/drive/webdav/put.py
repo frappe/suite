@@ -63,14 +63,17 @@ def handle(ctx: DavContext) -> Response:
         raise BadRequest("Partial PUT is not supported.")
 
     row = resolved.node
+    parent: frappe._dict | None = None
+    lock_entity: str | None = None
+    lock_parent: str | None = None
 
     if row is None:
         if ctx.had_trailing_slash:
             raise Conflict("Cannot PUT to a collection URL.")
-        parent = resolved.parent
-        pathmap.require_create_parent(parent, ctx.principals)
+        parent = pathmap.require_create_parent(resolved.parent, ctx.principals)
         pathmap.validate_dav_name(ctx.segments[-1], parent)
         accounting_root = node_core.root_id(parent)
+        lock_parent = parent.name
     else:
         require(row, READ, ctx.principals)
         if resolved.is_collection:
@@ -78,15 +81,13 @@ def handle(ctx: DavContext) -> Response:
         require(row, EDIT, ctx.principals)
         node_core.require_replaceable(row)
         accounting_root = row.root
+        lock_entity = row.name
 
     evaluate_preconditions(ctx.request, row)
 
     from suite.drive.webdav import locks
 
-    if row is not None:
-        locks.enforce(ctx, entity=row.name)
-    else:
-        locks.enforce(ctx, membership_parent=resolved.parent.name)
+    locks.enforce(ctx, entity=lock_entity, membership_parent=lock_parent)
 
     ceilings = _ceilings(accounting_root)
     length = ctx.request.content_length
@@ -97,18 +98,7 @@ def handle(ctx: DavContext) -> Response:
     blob = _spool(ctx, title, ceilings)
     content_modified = _client_mtime(ctx)
 
-    if row is None:
-        node_core.create_file(
-            ctx.principals,
-            resolved.parent.name,
-            title,
-            blob=blob.name,
-            size=blob.file_size,
-            mime=blob.mime_type,
-            content_modified=content_modified,
-        )
-        status = 201
-    else:
+    if row is not None:
         node_core.update(
             ctx.principals,
             row.name,
@@ -118,6 +108,19 @@ def handle(ctx: DavContext) -> Response:
             content_modified=content_modified,
         )
         status = 204
+    elif parent is not None:
+        node_core.create_file(
+            ctx.principals,
+            parent.name,
+            title,
+            blob=blob.name,
+            size=blob.file_size,
+            mime=blob.mime_type,
+            content_modified=content_modified,
+        )
+        status = 201
+    else:
+        raise Conflict(pathmap.MISSING_PARENT)
 
     pathmap.reset_memo()
     return _response(status, blob.checksum, content_modified)

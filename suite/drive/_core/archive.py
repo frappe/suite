@@ -65,7 +65,7 @@ def write_zip(principals: Principals, members: list[frappe._dict]) -> tuple[str,
     return blob.name, size
 
 
-def _document(principals: Principals, row: frappe._dict) -> tuple[IO[bytes], str]:
+def _document(principals: Principals, row: frappe._dict) -> tuple[IO[bytes] | content.GuardedStream, str]:
     """A document's default export and file name, or a shortcut to it when there is none."""
     if content.spec_for(row.content_doctype).default_export is not None:
         try:
@@ -108,7 +108,9 @@ def _file_stream(row: frappe._dict, blobs: dict[str, frappe._dict]) -> IO[bytes]
     return get_driver(blob.driver).read(blob.key, is_private=True)
 
 
-def _write(archive: zipfile.ZipFile, path: str, stream: IO[bytes], written: int) -> int:
+def _write(
+    archive: zipfile.ZipFile, path: str, stream: IO[bytes] | content.GuardedStream, written: int
+) -> int:
     with closing(stream), archive.open(path, "w", force_zip64=True) as destination:
         while block := stream.read(1024 * 1024):
             written += len(block)

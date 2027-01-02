@@ -1,8 +1,9 @@
 """Drive-root quota calculation and atomic byte admission."""
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
+from typing import Literal, overload
 from uuid import uuid4
 
 import frappe
@@ -106,7 +107,10 @@ def preflight(root: Mapping, declared_bytes: int) -> None:
     from suite.suite_core.utils import is_suite_cloud_configured
 
     if is_suite_cloud_configured():
-        _check_combined(root.get("name"), declared_bytes, lock=False)
+        root_name = root.get("name")
+        if not isinstance(root_name, str) or not root_name:
+            raise DriveNotFound(_("The Drive root was not found"))
+        _check_combined(root_name, declared_bytes, lock=False)
         return
     limit = effective_quota(root)
     used = _nonnegative_bytes(root.get("used_bytes") or 0, _("Drive root usage"))
@@ -410,6 +414,14 @@ def _reservation(key: str, *, for_update: bool) -> frappe._dict | None:
     )
 
 
+@overload
+def _explicit_or_bound_root(root: str | None, key: str, *, missing_ok: Literal[False] = False) -> str: ...
+
+
+@overload
+def _explicit_or_bound_root(root: str | None, key: str, *, missing_ok: Literal[True]) -> str | None: ...
+
+
 def _explicit_or_bound_root(root: str | None, key: str, *, missing_ok: bool = False) -> str | None:
     if root is not None:
         if not isinstance(root, str) or not root:
@@ -444,7 +456,7 @@ def _validate_reservation_key(key: str) -> None:
 
 
 @contextmanager
-def _reservation_transaction() -> Iterator[None]:
+def _reservation_transaction() -> Generator[None]:
     """Roll every reservation write back to the caller's transaction on failure."""
     savepoint = f"drive_reservation_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
@@ -457,7 +469,8 @@ def _reservation_transaction() -> Iterator[None]:
         frappe.db.release_savepoint(savepoint)
 
 
-def _nonnegative_bytes(value: int, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        frappe.throw(_("{0} must be a nonnegative integer").format(label), frappe.ValidationError)
-    return value
+def _nonnegative_bytes(value: object, label: str) -> int:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    frappe.throw(_("{0} must be a nonnegative integer").format(label), frappe.ValidationError)
+    raise frappe.ValidationError

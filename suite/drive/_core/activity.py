@@ -611,7 +611,7 @@ def _visible_notifications(
     only_unread: bool,
     limit: int | None,
     offset: int = 0,
-) -> tuple[list[dict], int]:
+) -> tuple[list[frappe._dict], int]:
     """Return the visible pointers, and how many rows the SQL window held.
 
     An entry contains an activity, a download, or a private message.
@@ -642,7 +642,7 @@ def _visible_notifications(
         options["limit"] = limit
         options["start"] = offset
     rows = frappe.get_all("Drive Notification", **options)
-    visible = []
+    visible: list[frappe._dict] = []
     for row in rows:
         saved_title = row.pop("title_without_access")
         if payload := row.pop("inbox_message"):
@@ -822,7 +822,7 @@ def _visible_personal_rows(
     rows: list,
     *,
     with_access: bool = False,
-) -> list[dict]:
+) -> list[frappe._dict]:
     """Resolve one personal-list window with a fixed pair of node queries."""
     if not rows:
         return []
