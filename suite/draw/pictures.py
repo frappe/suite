@@ -42,7 +42,7 @@ def store_pictures(docname: str, node: str) -> int:
         if source not in stored:
             try:
                 picture = base64.b64decode("".join(found.group(2).split()), validate=True)
-            except (binascii.Error, ValueError):
+            except binascii.Error, ValueError:
                 continue
 
             extension = found.group(1).lower().replace("jpeg", "jpg")

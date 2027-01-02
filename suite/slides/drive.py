@@ -708,7 +708,7 @@ def _remap_element(element: dict, mapping: dict[str, str]) -> bool:
 def _version_payload(raw: bytes) -> dict:
     try:
         payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         payload = None
     if not isinstance(payload, dict) or payload.get("schema") != VERSION_SCHEMA:
         frappe.throw(

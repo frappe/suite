@@ -156,7 +156,7 @@ class BookingPage(Document):
             self.time_zone = frappe.db.get_value("User", host, "time_zone") or get_system_timezone()
         try:
             ZoneInfo(self.time_zone)
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             frappe.throw(_("{0} is not a time zone.").format(frappe.bold(self.time_zone)))
 
     def _validate_weekly_hours(self) -> None:

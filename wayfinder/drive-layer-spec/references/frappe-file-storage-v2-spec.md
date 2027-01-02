@@ -135,31 +135,32 @@ reads pre-backfill rows, V1 reads blob rows after a flag rollback.
 from abc import ABC, abstractmethod
 from typing import IO
 
+
 class StorageDriver(ABC):
-	name: str
+    name: str
 
-	@abstractmethod
-	def write(self, key: str, stream: IO[bytes]) -> None: ...
+    @abstractmethod
+    def write(self, key: str, stream: IO[bytes]) -> None: ...
 
-	@abstractmethod
-	def read(self, key: str) -> IO[bytes]:
-		"""Return a readable stream. Never the full bytes."""
+    @abstractmethod
+    def read(self, key: str) -> IO[bytes]:
+        """Return a readable stream. Never the full bytes."""
 
-	@abstractmethod
-	def delete(self, key: str) -> None: ...
+    @abstractmethod
+    def delete(self, key: str) -> None: ...
 
-	@abstractmethod
-	def exists(self, key: str) -> bool: ...
+    @abstractmethod
+    def exists(self, key: str) -> bool: ...
 
-	def download_url(self, key: str, filename: str, expires_in: int) -> str | None:
-		"""Native signed URL (e.g. S3 presigned GET).
-		None means: the framework serves the bytes itself."""
-		return None
+    def download_url(self, key: str, filename: str, expires_in: int) -> str | None:
+        """Native signed URL (e.g. S3 presigned GET).
+        None means: the framework serves the bytes itself."""
+        return None
 
-	def upload_target(self, key: str, size: int) -> dict | None:
-		"""Native direct-upload target (e.g. S3 presigned POST).
-		None means: client must use the framework upload endpoint."""
-		return None
+    def upload_target(self, key: str, size: int) -> dict | None:
+        """Native direct-upload target (e.g. S3 presigned POST).
+        None means: client must use the framework upload endpoint."""
+        return None
 ```
 
 Registration through hooks, selection through site config:
@@ -188,27 +189,32 @@ hook cannot support a real backend.
 ```python
 # frappe/storage/blob.py
 def put_blob(stream: IO[bytes], *, is_private: bool) -> "FileBlob":
-	spool = spool_to_tempfile(stream)          # never full bytes in RAM
-	checksum = sha256_of(spool)
-	mime = sniff_mime(spool)                   # filetype lib, from bytes
+    spool = spool_to_tempfile(stream)  # never full bytes in RAM
+    checksum = sha256_of(spool)
+    mime = sniff_mime(spool)  # filetype lib, from bytes
 
-	existing = frappe.db.get_value(
-		"File Blob",
-		{"checksum": checksum, "is_private": is_private, "driver": driver.name},
-	)
-	if existing:
-		return frappe.get_doc("File Blob", existing)   # dedup, no write
+    existing = frappe.db.get_value(
+        "File Blob",
+        {"checksum": checksum, "is_private": is_private, "driver": driver.name},
+    )
+    if existing:
+        return frappe.get_doc("File Blob", existing)  # dedup, no write
 
-	blob = frappe.new_doc("File Blob")
-	blob.update({
-		"key": make_key(checksum), "checksum": checksum,
-		"file_size": spool.size, "mime_type": mime,
-		"driver": driver.name, "is_private": is_private,
-		"status": "Ready",
-	})
-	driver.write(blob.key, spool)
-	blob.insert()
-	return blob
+    blob = frappe.new_doc("File Blob")
+    blob.update(
+        {
+            "key": make_key(checksum),
+            "checksum": checksum,
+            "file_size": spool.size,
+            "mime_type": mime,
+            "driver": driver.name,
+            "is_private": is_private,
+            "status": "Ready",
+        }
+    )
+    driver.write(blob.key, spool)
+    blob.insert()
+    return blob
 ```
 
 Notes:
@@ -227,15 +233,15 @@ Notes:
 ```python
 # frappe/storage/url.py
 def signed_url(file: "File", expires_in: int = 3600) -> str:
-	blob = file.blob_doc
-	native = driver.download_url(blob.key, file.file_name, expires_in)
-	if native:
-		return native                           # e.g. S3 presigned GET
+    blob = file.blob_doc
+    native = driver.download_url(blob.key, file.file_name, expires_in)
+    if native:
+        return native  # e.g. S3 presigned GET
 
-	expires = now_epoch() + expires_in
-	payload = f"{blob.name}:{file.file_name}:{expires}"
-	sig = hmac_sha256(site_secret(), payload)
-	return f"/f/{blob.name}/{quote(file.file_name)}?e={expires}&s={sig}"
+    expires = now_epoch() + expires_in
+    payload = f"{blob.name}:{file.file_name}:{expires}"
+    sig = hmac_sha256(site_secret(), payload)
+    return f"/f/{blob.name}/{quote(file.file_name)}?e={expires}&s={sig}"
 ```
 
 - A valid signature grants access with **no session and no DB
@@ -270,14 +276,14 @@ egress.
 
 ```python
 def serve(blob_name, filename):
-	verify_signature_or_permission()
-	blob = get_blob(blob_name)
-	native = driver.download_url(blob.key, filename, 60)
-	if native:
-		return redirect(native)                 # cloud driver: 302
-	if request.headers.get("X-Use-X-Accel-Redirect"):
-		return x_accel(blob.local_path)         # local driver: nginx sends bytes
-	return send_file(driver.read(blob.key), conditional=True)  # Range support
+    verify_signature_or_permission()
+    blob = get_blob(blob_name)
+    native = driver.download_url(blob.key, filename, 60)
+    if native:
+        return redirect(native)  # cloud driver: 302
+    if request.headers.get("X-Use-X-Accel-Redirect"):
+        return x_accel(blob.local_path)  # local driver: nginx sends bytes
+    return send_file(driver.read(blob.key), conditional=True)  # Range support
 ```
 
 Redirect mode and proxy mode, like Rails. The X-Accel path and the
@@ -293,38 +299,41 @@ size-check-after-write gap, and the missing resumability.
 # 1. client asks for an upload session
 @frappe.whitelist(methods=["POST"])
 def create_upload(filename, size, doctype=None, docname=None):
-	check_attach_permission(doctype, docname)   # write perm, always
-	check_max_file_size(size)                   # before any byte lands
-	native = driver.upload_target(temp_key(), size)
-	if native:
-		return {"mode": "direct", **native}     # browser -> S3, workers untouched
-	return {"mode": "chunked", "upload_id": frappe.generate_hash(20)}
+    check_attach_permission(doctype, docname)  # write perm, always
+    check_max_file_size(size)  # before any byte lands
+    native = driver.upload_target(temp_key(), size)
+    if native:
+        return {"mode": "direct", **native}  # browser -> S3, workers untouched
+    return {"mode": "chunked", "upload_id": frappe.generate_hash(20)}
+
 
 # 2. chunked fallback: PUT /api/method/...upload_chunk?upload_id=&offset=
 #    temp path is keyed by upload_id, not by client filename.
 #    Cumulative size is enforced per chunk. Sessions expire after 24h (GC).
 
+
 # 3. finish
 @frappe.whitelist(methods=["POST"])
 def finish_upload(upload_id, checksum, **attach_args):
-	blob = put_blob(open_upload(upload_id), is_private=...)
-	if checksum and blob.checksum != checksum:
-		frappe.throw(_("Checksum mismatch"))
-	return create_file_row(blob, **attach_args).as_dict()
+    blob = put_blob(open_upload(upload_id), is_private=...)
+    if checksum and blob.checksum != checksum:
+        frappe.throw(_("Checksum mismatch"))
+    return create_file_row(blob, **attach_args).as_dict()
 ```
 
 ### Validation
 
 ```python
 def sniff_mime(stream) -> str:
-	kind = filetype.guess(stream.read(8192))
-	return kind.mime if kind else "application/octet-stream"
+    kind = filetype.guess(stream.read(8192))
+    return kind.mime if kind else "application/octet-stream"
+
 
 def validate_upload(blob, claimed_filename):
-	ext_mime = mimetypes.guess_type(claimed_filename)[0]
-	if is_active_content(blob.mime_type) and blob.mime_type != ext_mime:
-		frappe.throw(_("File content does not match its extension"))
-	check_allowed_types(blob.mime_type)         # allowlist keys on sniffed MIME
+    ext_mime = mimetypes.guess_type(claimed_filename)[0]
+    if is_active_content(blob.mime_type) and blob.mime_type != ext_mime:
+        frappe.throw(_("File content does not match its extension"))
+    check_allowed_types(blob.mime_type)  # allowlist keys on sniffed MIME
 ```
 
 Today every check (extension allowlist, guest MIME list, PDF-JS scan,
@@ -342,15 +351,20 @@ Daily scheduled job:
 
 ```python
 def collect_garbage():
-	orphans = frappe.db.sql("""
+    orphans = frappe.db.sql(
+        """
 		select b.name, b.key from `tabFile Blob` b
 		left join `tabFile` f on f.blob = b.name
 		where f.name is null
 		  and b.modified < %(cutoff)s
-	""", {"cutoff": add_days(now(), -1)}, as_dict=True)
-	for b in orphans:
-		driver.delete(b.key); frappe.delete_doc("File Blob", b.name)
-	expire_stale_upload_sessions()
+	""",
+        {"cutoff": add_days(now(), -1)},
+        as_dict=True,
+    )
+    for b in orphans:
+        driver.delete(b.key)
+        frappe.delete_doc("File Blob", b.name)
+    expire_stale_upload_sessions()
 ```
 
 - Deleting a `File` row never touches bytes synchronously. GC does.
@@ -362,9 +376,9 @@ def collect_garbage():
 ## Tests
 
 ```python
-with frappe.storage.fake() as store:        # in-memory driver
-	file = attach_bytes(b"hello", "a.txt", doc)
-	assert store.exists(file.blob_doc.key)
+with frappe.storage.fake() as store:  # in-memory driver
+    file = attach_bytes(b"hello", "a.txt", doc)
+    assert store.exists(file.blob_doc.key)
 ```
 
 `fake()` swaps the driver registry for a `MemoryDriver` and restores it

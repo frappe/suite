@@ -64,6 +64,6 @@ def send_to_flock(project: str, session: str, card: dict | None, sequence: int) 
         if client.connection["flock_project"] != project:
             return False
         client.call("recording/content-share", payload)
-    except (frappe.ValidationError, frappe.PermissionError):
+    except frappe.ValidationError, frappe.PermissionError:
         return False
     return True

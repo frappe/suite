@@ -20,21 +20,23 @@ repos:
       - id: debug-statements
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.12.3
+    rev: v0.17.8
     hooks:
-      - id: ruff
-        name: "Run ruff import sorter"
-        args: ["--select=I", "--fix"]
-
-      - id: ruff
-        args: ["--fix"]
+      - id: ruff-check
         name: "Run ruff linter"
+        args: ["--fix"]
 
       - id: ruff-format
         name: "Run ruff formatter"
 
   - repo: local
     hooks:
+      - id: ty-python
+        name: ty (Python types)
+        entry: uvx ty==1.5.0 check
+        language: system
+        pass_filenames: false
+        files: ^(suite/(drive|composition|content|writer/content|sheets/content)/.*\.py|pyproject\.toml)$
       - id: prettier-frontend
         name: Prettier (frontend)
         entry: node_modules/.bin/prettier --write

@@ -20,7 +20,12 @@ from suite.drive._core.nodes import EMPTY_BLOB_CHECKSUM, blob_checksums
 from suite.drive._core.times import WIRE_FORMAT, to_utc
 from suite.drive.webdav.xmlutil import dav, dav_element
 
-UNREAD: str = object()  # type: ignore[assignment]
+
+class _Unread:
+    pass
+
+
+UNREAD = _Unread()
 
 
 def checksums_for(rows: list[frappe._dict]) -> dict[str, str | None]:
@@ -34,7 +39,7 @@ def checksums_for(rows: list[frappe._dict]) -> dict[str, str | None]:
     return {row.name: by_blob.get(row.blob) for row in rows if row.get("blob")}
 
 
-def compute_etag(row: frappe._dict, checksum: str | None = UNREAD) -> str | None:
+def compute_etag(row: frappe._dict, checksum: str | _Unread | None = UNREAD) -> str | None:
     """The strong validator for one node, or None when there is not one.
 
     `checksum` is the blob's, when the caller has already read it for a whole
@@ -48,7 +53,7 @@ def compute_etag(row: frappe._dict, checksum: str | None = UNREAD) -> str | None
     """
     if not row.get("blob"):
         return f'"{EMPTY_BLOB_CHECKSUM}"'
-    if checksum is UNREAD:
+    if isinstance(checksum, _Unread):
         checksum = blob_checksums([row.blob]).get(row.blob)
     return f'"{checksum}"' if checksum else None
 
@@ -82,7 +87,7 @@ def live_properties(
     is_collection: bool,
     display_name: str,
     quota: tuple[int, int] | None = None,
-    checksum: str | None = UNREAD,
+    checksum: str | _Unread | None = UNREAD,
 ) -> dict[str, etree._Element | None]:
     """All live properties for one resource, keyed by Clark name; None = not
     defined for this resource (rendered as a 404 propstat when requested).

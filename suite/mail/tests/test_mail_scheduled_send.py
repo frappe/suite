@@ -170,8 +170,10 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
 
         account = self.personal_account(self.sender)
         self.wait_until(
-            lambda: result["submission_id"]
-            not in [row["id"] for row in self._outbox_rows(account, undo_status="pending")],
+            lambda: (
+                result["submission_id"]
+                not in [row["id"] for row in self._outbox_rows(account, undo_status="pending")]
+            ),
             timeout=90,
             message="The delivered submission never left the pending filter.",
         )
@@ -507,8 +509,9 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         )
         self.assertEqual(result["status"], "Submitted", result.get("error"))
         self.wait_until(
-            lambda: (self._get_submission(account, result["submission_id"]) or {}).get("undoStatus")
-            == "final",
+            lambda: (
+                (self._get_submission(account, result["submission_id"]) or {}).get("undoStatus") == "final"
+            ),
             timeout=90,
             message="The held submission never went final.",
         )
@@ -1190,8 +1193,8 @@ class TestRetryFailedMail(_FakeServerCase):
         self.assertEqual(self.sets("destroy"), [["sub1"], ["sub1"]])
 
     def test_a_retry_that_failed_in_its_turn_can_be_retried(self):
-        self.refuse_destroy = (
-            lambda ids: {"notDestroyed": {"sub1": {"type": "forbidden"}}} if "sub1" in ids else None
+        self.refuse_destroy = lambda ids: (
+            {"notDestroyed": {"sub1": {"type": "forbidden"}}} if "sub1" in ids else None
         )
         retry_failed_mail(ACCOUNT, "sub1")
 

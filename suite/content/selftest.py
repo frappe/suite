@@ -130,7 +130,7 @@ def node_version() -> str | None:
             [node_path, "--version"], capture_output=True, text=True, timeout=10, check=True
         )
         return completed.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
 
 

@@ -61,7 +61,7 @@ def backfill_clocks(app: str) -> None:
     ):
         try:
             clocks = readable_clocks(app, doc_id)
-        except (ChainBroken, ValueError, drive.DriveNotFound):
+        except ChainBroken, ValueError, drive.DriveNotFound:
             frappe.log_error(f"Collab clocks not read for {app} log {doc_id}")
             continue
 

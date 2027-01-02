@@ -65,7 +65,7 @@ def export(registration: HttpOwner) -> dict:
                 raise ValueError(f"Duplicate or overlapping public name: {registration.owner}.{public_name}")
             public_names.add(public_name)
             operation_id = route.id or route.handler
-            if len(bodies) > 1:
+            if len(bodies) > 1 and body is not None:
                 operation_id += "." + _snake_case(body.__name__)
             if operation_id in operation_ids:
                 raise ValueError(f"Duplicate operation ID: {registration.owner}.{operation_id}")

@@ -21,6 +21,7 @@ asked to walk the welcome nor given files.
 import json
 from datetime import datetime, time, timedelta
 from html import escape
+from typing import NotRequired, TypedDict
 from zoneinfo import ZoneInfo
 
 import frappe
@@ -122,7 +123,15 @@ def _add_starter_events(user: str) -> None:
     day = datetime.now(ZoneInfo(time_zone)).date() + timedelta(days=1)
     while day.weekday() >= 5:
         day += timedelta(days=1)
-    events = (
+
+    class _StarterEvent(TypedDict):
+        title: str
+        start: datetime
+        duration: str
+        description: str
+        recurrence_rule: NotRequired[dict[str, object]]
+
+    events: tuple[_StarterEvent, ...] = (
         {
             "title": _("Daily stand-up"),
             "start": datetime.combine(day, time(10)),

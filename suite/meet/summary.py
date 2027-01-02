@@ -789,7 +789,7 @@ def generate_summary(capture: str) -> None:
             name, lease, data, owner, title, attempts, capture, "transient_retries_exhausted"
         )
         return
-    except (_PermanentLLMError, drive.DriveError, ValueError, ET.ParseError):
+    except _PermanentLLMError, drive.DriveError, ValueError, ET.ParseError:
         _fail_leased(name, lease, owner, title, "generation_failed", capture)
         return
 
@@ -824,7 +824,7 @@ def generate_summary(capture: str) -> None:
         frappe.db.rollback()
         _mark_if_leased(name, lease, "Cancelled", output={"reason": "transcript_unavailable"})
         return
-    except (drive.DriveError, RuntimeError, ET.ParseError):
+    except drive.DriveError, RuntimeError, ET.ParseError:
         frappe.db.rollback()
         _fail_leased(name, lease, owner, title, "publication_failed", capture)
         return

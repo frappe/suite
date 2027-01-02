@@ -31,7 +31,7 @@ def execute():
                                     }
                                 )
                                 child_doc.insert(ignore_permissions=True)
-                except (json.JSONDecodeError, TypeError):
+                except json.JSONDecodeError, TypeError:
                     pass
 
             if meeting.waiting_room:
@@ -50,7 +50,7 @@ def execute():
                                     }
                                 )
                                 child_doc.insert(ignore_permissions=True)
-                except (json.JSONDecodeError, TypeError):
+                except json.JSONDecodeError, TypeError:
                     pass
         except Exception as e:
             frappe.log_error(f"Error migrating meeting {meeting.name}: {e}")

@@ -334,7 +334,7 @@ def is_public_host(host: str, port: int) -> bool:
 
     try:
         get_public_addresses(host, port)
-    except (LookupFailedError, PrivateAddressError):
+    except LookupFailedError, PrivateAddressError:
         return False
     return True
 

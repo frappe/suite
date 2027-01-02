@@ -223,7 +223,7 @@ def render_owed(app: str, doc_id: str) -> None:
         install(
             app, doc_id, log_read.head_rev, log_read.lineage, log_read.q_epoch, html_copy.render, html_copy
         )
-    except (checker.CheckerBusy, convert.ConverterChanged):
+    except checker.CheckerBusy, convert.ConverterChanged:
         frappe.db.rollback()
         frappe.qb.update(doc).set(doc.copy_owed, 1).where(doc.id == doc_id).run()
         frappe.db.commit()
@@ -341,7 +341,7 @@ def is_site_url(url: str) -> bool:
             return True
 
         host = host.removesuffix(".").encode("idna").decode()
-    except (UnicodeError, ValueError):
+    except UnicodeError, ValueError:
         return True
 
     if not host:
@@ -355,7 +355,7 @@ def is_site_url(url: str) -> bool:
     for name in filter(None, names):
         try:
             site = url_host(name).removesuffix(".").encode("idna").decode()
-        except (UnicodeError, ValueError):
+        except UnicodeError, ValueError:
             continue
 
         if site and (host == site or host.endswith(f".{site}")):

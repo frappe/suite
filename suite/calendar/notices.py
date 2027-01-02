@@ -243,7 +243,7 @@ def _instant(view: Mapping) -> datetime | str | None:
         return start
     try:
         return datetime.fromisoformat(start).replace(tzinfo=ZoneInfo(zone)).astimezone(UTC)
-    except (ValueError, KeyError):
+    except ValueError, KeyError:
         return start
 
 
@@ -316,7 +316,7 @@ def _local_start(view: Mapping, zone: str) -> datetime | None:
         moment = datetime.fromisoformat(start)
         if view.get("timeZone") and not view.get("showWithoutTime"):
             moment = moment.replace(tzinfo=ZoneInfo(view["timeZone"])).astimezone(ZoneInfo(zone))
-    except (ValueError, KeyError):
+    except ValueError, KeyError:
         return None
     return moment
 
@@ -335,7 +335,7 @@ def _format_when(start: datetime | None, *, all_day: bool) -> str | None:
 def _locale() -> Locale:
     try:
         return Locale.parse((frappe.local.lang or "en").replace("-", "_"))
-    except (UnknownLocaleError, ValueError):
+    except UnknownLocaleError, ValueError:
         return Locale.parse("en")
 
 

@@ -1,6 +1,6 @@
 """The six Northwind people: the one place their names and addresses are written."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -65,7 +65,7 @@ def existing_users() -> list[str]:
 
 
 @contextmanager
-def acting_as(user: str) -> Iterator[None]:
+def acting_as(user: str) -> Generator[None]:
     """Run the block as `user`, then hand the session back to whoever held it."""
     previous = frappe.session.user
     frappe.set_user(user)

@@ -41,7 +41,7 @@ def loadable_rev(node: str, seq: int) -> int | None:
         try:
             if places.run_now(PREPARE, calculation, in_request=True):
                 return contents.rev
-        except (node_child.NodeFailed, CopyFailed):
+        except node_child.NodeFailed, CopyFailed:
             frappe.db.rollback()
 
         places.request_calculation(PREPARE, calculation)

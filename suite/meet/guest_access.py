@@ -310,7 +310,7 @@ def _read(guest_id: str) -> GuestLease | None:
     try:
         value = json.loads(_text(raw))
         return GuestLease(**value)
-    except (TypeError, ValueError, KeyError):
+    except TypeError, ValueError, KeyError:
         return None
 
 

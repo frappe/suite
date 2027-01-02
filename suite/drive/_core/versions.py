@@ -235,7 +235,7 @@ def label_version(
     node: str,
     seq: int,
     *,
-    label: str | None | object = KEEP,
+    label: str | object | None = KEEP,
     pinned: bool | object = KEEP,
 ) -> frappe._dict:
     """Mutate only the user-controlled label and retention pin.

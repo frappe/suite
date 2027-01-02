@@ -40,12 +40,9 @@ site_hash="$(git ls-files -s -- \
   '.github/scripts/be-cache-keys.sh' \
   | sha256sum | cut -c1-12)"
 yjs_ver="$(jq -r '.dependencies.yjs' package.json | tr -cd 'A-Za-z0-9._-')"
-head_short="$(git rev-parse --short HEAD)"
 
 {
   echo "bench_key=be-bench-v1-${db_engine}-${os}-${arch}-py${py_ver}-${frappe_sha}-${bench_hash}"
   echo "site_key=be-site-v1-${db_engine}-${os}-${arch}-py${py_ver}-${frappe_sha}-${site_hash}"
-  echo "mypy_key=be-mypy-v1-${os}-${arch}-py${py_ver}-${frappe_sha}-${head_short}"
-  echo "mypy_restore=be-mypy-v1-${os}-${arch}-py${py_ver}-${frappe_sha}-"
   echo "yjs_key=be-yjs-v1-${os}-${arch}-$(node --version)-${yjs_ver}"
 } >> "$GITHUB_OUTPUT"

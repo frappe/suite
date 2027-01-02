@@ -147,18 +147,37 @@ The initial public set is:
 ```python
 # suite/drive/__init__.py
 __all__ = (
-	# contracts and roles
-	"ContentTypeSpec", "Satellite", "DriveContent",
-	"READ", "COMMENT", "UPLOAD", "EDIT", "MANAGE",
-	# product workflows
-	"check", "create_file", "create_document", "copy", "touch",
-	"take_version", "push_preview", "personal_root_for",
-	"create_storage_reservation", "grow_storage_reservation",
-	"reduce_storage_reservation", "release_storage_reservation",
-	"get_storage_usage",
-	# documented errors
-	"DriveError", "DriveNotFound", "DriveForbidden", "DriveLocked",
-	"DriveLinkExpired", "DriveOverQuota", "DriveConflict",
+    # contracts and roles
+    "ContentTypeSpec",
+    "Satellite",
+    "DriveContent",
+    "READ",
+    "COMMENT",
+    "UPLOAD",
+    "EDIT",
+    "MANAGE",
+    # product workflows
+    "check",
+    "create_file",
+    "create_document",
+    "copy",
+    "touch",
+    "take_version",
+    "push_preview",
+    "personal_root_for",
+    "create_storage_reservation",
+    "grow_storage_reservation",
+    "reduce_storage_reservation",
+    "release_storage_reservation",
+    "get_storage_usage",
+    # documented errors
+    "DriveError",
+    "DriveNotFound",
+    "DriveForbidden",
+    "DriveLocked",
+    "DriveLinkExpired",
+    "DriveOverQuota",
+    "DriveConflict",
 )
 ```
 
@@ -614,7 +633,7 @@ skip-level holes and `upload` without `read` is unrepresentable
 
 ```python
 # suite/drive/_core/roles.py
-NONE = 0        # a stored deny
+NONE = 0  # a stored deny
 READ = 10
 COMMENT = 20
 UPLOAD = 30
@@ -652,12 +671,12 @@ its existing Suite Admin rules (§11.2).
 
 ```python
 PTYPE_ROLE = {
-	"read": READ,
-	"select": READ,
-	"create": UPLOAD,      # answered against the destination folder
-	"write": EDIT,         # trash and restore are state writes
-	"delete": MANAGE,      # permanent
-	"share": MANAGE,
+    "read": READ,
+    "select": READ,
+    "create": UPLOAD,  # answered against the destination folder
+    "write": EDIT,  # trash and restore are state writes
+    "delete": MANAGE,  # permanent
+    "share": MANAGE,
 }
 DEFAULT_PTYPE_ROLE = EDIT  # unknown ptype, parity with today's fallback
 ```
@@ -703,16 +722,16 @@ Consequence that drives the API: revoke must offer "delete this principal's gran
 ```python
 # suite/drive/_core/principals.py
 
+
 @dataclass(frozen=True)
 class Principals:
-	user: str
-	own: tuple[str, ...]      # email, $GROUP:*, $GENERAL
-	open: tuple[str, ...]     # $PUBLIC, $LINK:<token>...
-	is_admin: bool
+    user: str
+    own: tuple[str, ...]  # email, $GROUP:*, $GENERAL
+    open: tuple[str, ...]  # $PUBLIC, $LINK:<token>...
+    is_admin: bool
 
-	def all(self) -> tuple[str, ...]:
-		return self.own + self.open
-
+    def all(self) -> tuple[str, ...]:
+        return self.own + self.open
 ```
 
 The Frappe request adapter constructs it:
@@ -722,12 +741,12 @@ The Frappe request adapter constructs it:
 
 
 def principals_for_request() -> Principals:
-	user = frappe.session.user
-	links = tuple(valid_link_principals(frappe.request.headers.get("X-Drive-Links")))
-	if user == "Guest":
-		return Principals(user, (), ("$PUBLIC", *links), False)
-	own = (user, *(f"$GROUP:{g}" for g in _user_groups(user)), "$GENERAL")
-	return Principals(user, own, ("$PUBLIC", *links), is_drive_admin(user))
+    user = frappe.session.user
+    links = tuple(valid_link_principals(frappe.request.headers.get("X-Drive-Links")))
+    if user == "Guest":
+        return Principals(user, (), ("$PUBLIC", *links), False)
+    own = (user, *(f"$GROUP:{g}" for g in _user_groups(user)), "$GENERAL")
+    return Principals(user, own, ("$PUBLIC", *links), is_drive_admin(user))
 ```
 
 - Group membership is read on every call and never cached, so adding or removing a member, or deleting a group, decides the next request. The query costs under a millisecond at a thousand memberships.
@@ -769,21 +788,25 @@ A password link needs one proof. The proof is stateless [008 §3].
 
 ```python
 TICKET_CONTEXT = b"suite-drive-link-ticket"
-TICKET_TTL = 30 * 24 * 3600        # 30 days
+TICKET_TTL = 30 * 24 * 3600  # 30 days
+
 
 def ticket_key() -> bytes:
-	from frappe.utils.password import get_encryption_key
-	return hashlib.sha256(TICKET_CONTEXT + b":" + get_encryption_key().encode()).digest()
+    from frappe.utils.password import get_encryption_key
+
+    return hashlib.sha256(TICKET_CONTEXT + b":" + get_encryption_key().encode()).digest()
+
 
 def make_ticket(token: str, password_hash: str, exp: int) -> str:
-	payload = f"{token}|{password_hash}|{exp}"
-	mac = hmac.new(ticket_key(), payload.encode(), hashlib.sha256).hexdigest()
-	return f"{exp}.{mac}"
+    payload = f"{token}|{password_hash}|{exp}"
+    mac = hmac.new(ticket_key(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{exp}.{mac}"
+
 
 def ticket_ok(token: str, password_hash: str, exp: str, mac: str) -> bool:
-	if not exp.isdigit() or int(exp) < int(time.time()):
-		return False
-	return hmac.compare_digest(make_ticket(token, password_hash, int(exp)), f"{exp}.{mac}")
+    if not exp.isdigit() or int(exp) < int(time.time()):
+        return False
+    return hmac.compare_digest(make_ticket(token, password_hash, int(exp)), f"{exp}.{mac}")
 ```
 
 - The hash is an input, so a password change or a rotation kills every ticket at once [008 §3].
@@ -848,61 +871,62 @@ The chain and the accumulator:
 ```python
 # suite/drive/_core/access.py
 
+
 def chain_ids(node: dict) -> list[str]:
-	"""Root first, node last. Zero queries. At most 42 ids."""
-	if node["kind"] == "root":
-		return [node["name"]]
-	ids = [node["root"]]
-	if node["path"]:
-		ids.extend(node["path"].strip("/").split("/"))
-	ids.append(node["name"])
-	return ids
+    """Root first, node last. Zero queries. At most 42 ids."""
+    if node["kind"] == "root":
+        return [node["name"]]
+    ids = [node["root"]]
+    if node["path"]:
+        ids.extend(node["path"].strip("/").split("/"))
+    ids.append(node["name"])
+    return ids
 
 
 def own_tier(principal: str, user: str) -> int:
-	if principal == user:
-		return 0
-	if principal.startswith("$GROUP:"):
-		return 1
-	return 2                      # $GENERAL
+    if principal == user:
+        return 0
+    if principal.startswith("$GROUP:"):
+        return 1
+    return 2  # $GENERAL
 
 
 @dataclasses.dataclass(frozen=True)
 class Offer:
-	principal: str
-	role: int
-	depth: int
-	rank: tuple[int, int]         # orders a grant against a deny, nothing else
+    principal: str
+    role: int
+    depth: int
+    rank: tuple[int, int]  # orders a grant against a deny, nothing else
 
 
 def _deciding(offers: list[Offer]) -> list[Offer]:
-	"""The highest offers no deny cuts off, or the deny when it cuts off all."""
-	deny = max((o.rank for o in offers if o.role == NONE), default=None)
-	standing = [o for o in offers if deny is None or o.rank > deny]
-	if not standing:
-		return [o for o in offers if o.role == NONE and o.rank == deny]
-	highest = max(o.role for o in standing)
-	return [o for o in standing if o.role == highest]
+    """The highest offers no deny cuts off, or the deny when it cuts off all."""
+    deny = max((o.rank for o in offers if o.role == NONE), default=None)
+    standing = [o for o in offers if deny is None or o.rank > deny]
+    if not standing:
+        return [o for o in offers if o.role == NONE and o.rank == deny]
+    highest = max(o.role for o in standing)
+    return [o for o in standing if o.role == highest]
 
 
 @dataclasses.dataclass
 class Acc:
-	"""The grants one person holds on one node's chain."""
+    """The grants one person holds on one node's chain."""
 
-	own_offers: list[Offer]
-	open_offers: list[Offer]
+    own_offers: list[Offer]
+    open_offers: list[Offer]
 
-	def offer(self, principal: str, role: int, depth: int, p: Principals) -> None:
-		if principal in p.own:
-			rank = (depth, -own_tier(principal, p.user))
-			self.own_offers.append(Offer(principal, role, depth, rank))
-		else:
-			self.open_offers.append(Offer(principal, role, depth, (depth, int(role > 0))))
+    def offer(self, principal: str, role: int, depth: int, p: Principals) -> None:
+        if principal in p.own:
+            rank = (depth, -own_tier(principal, p.user))
+            self.own_offers.append(Offer(principal, role, depth, rank))
+        else:
+            self.open_offers.append(Offer(principal, role, depth, (depth, int(role > 0))))
 
-	def answer(self) -> int:
-		# `own()` and `open()` are `_deciding` over each list. `open()` applies
-		# the `$GENERAL` deny exception, and is empty under a named deny.
-		return max(role_of(self.own()), role_of(self.open()))
+    def answer(self) -> int:
+        # `own()` and `open()` are `_deciding` over each list. `open()` applies
+        # the `$GENERAL` deny exception, and is empty under a named deny.
+        return max(role_of(self.own()), role_of(self.open()))
 ```
 
 The result must not depend on row order.
@@ -926,34 +950,40 @@ list before the query runs (§6.10), so no link row is a candidate.
 
 ```python
 def effective_role(node: dict, p: Principals) -> int:
-	if p.is_admin:
-		return MANAGE                        # resolved before grants
-	if node["state"] == "Trashed":
-		p = p.without_links()                # §6.10
-	chain = chain_ids(node)
-	depth = {node_id: i for i, node_id in enumerate(chain)}
-	rows = frappe.db.sql(POINT_SQL, {
-		"chain": chain, "principals": p.all(), "now": frappe.utils.now(),
-	}, as_dict=True)
-	acc = Acc()
-	for row in rows:
-		acc.offer(row.principal, row.role, depth[row.node], p)
-	return acc.answer()
+    if p.is_admin:
+        return MANAGE  # resolved before grants
+    if node["state"] == "Trashed":
+        p = p.without_links()  # §6.10
+    chain = chain_ids(node)
+    depth = {node_id: i for i, node_id in enumerate(chain)}
+    rows = frappe.db.sql(
+        POINT_SQL,
+        {
+            "chain": chain,
+            "principals": p.all(),
+            "now": frappe.utils.now(),
+        },
+        as_dict=True,
+    )
+    acc = Acc()
+    for row in rows:
+        acc.offer(row.principal, row.role, depth[row.node], p)
+    return acc.answer()
 
 
 def check(node: dict, need: int, p: Principals) -> bool:
-	return effective_role(node, p) >= need
+    return effective_role(node, p) >= need
 
 
 def require(node: dict, need: int, p: Principals) -> None:
-	role = effective_role(node, p)
-	if role >= need:
-		return
-	if role < READ:
-		raise DriveNotFound(node["name"])     # unreadable is never 403
-	if locked_link_in_play(node, p):
-		raise DriveLocked(node["name"])
-	raise DriveForbidden(node["name"], need)
+    role = effective_role(node, p)
+    if role >= need:
+        return
+    if role < READ:
+        raise DriveNotFound(node["name"])  # unreadable is never 403
+    if locked_link_in_play(node, p):
+        raise DriveLocked(node["name"])
+    raise DriveForbidden(node["name"], need)
 ```
 
 `require` hides an unreadable node behind 404, on every surface. WebDAV
@@ -991,12 +1021,12 @@ Composing the rows into one role per row:
 
 ```python
 def effective_roles(chain: list[str], child_rows: dict[str, list], chain_rows, p) -> dict[str, int]:
-	"""The batch check. One role per child id, from the two grant queries."""
-	depth = {node_id: i for i, node_id in enumerate(chain)}
-	return {
-		child_id: _resolve_rows([*chain_rows, *rows], {**depth, child_id: len(chain)}, p)
-		for child_id, rows in child_rows.items()
-	}
+    """The batch check. One role per child id, from the two grant queries."""
+    depth = {node_id: i for i, node_id in enumerate(chain)}
+    return {
+        child_id: _resolve_rows([*chain_rows, *rows], {**depth, child_id: len(chain)}, p)
+        for child_id, rows in child_rows.items()
+    }
 ```
 
 The caller drops every row whose role is below READ and returns the rest.
@@ -1078,11 +1108,11 @@ Two Python passes finish it:
 
 ```python
 def shared_with_me(rows, p) -> list[dict]:
-	ids = {row.name for row in rows}
-	# 1. keep only the top grant: drop a node that has an ancestor in the set
-	roots = [row for row in rows if not (set(chain_ids(row)) - {row.name}) & ids]
-	# 2. a deny nearer the node can still cut it; resolve the survivors
-	return [row for row in roots if effective_role(row, p) >= READ]
+    ids = {row.name for row in rows}
+    # 1. keep only the top grant: drop a node that has an ancestor in the set
+    roots = [row for row in rows if not (set(chain_ids(row)) - {row.name}) & ids]
+    # 2. a deny nearer the node can still cut it; resolve the survivors
+    return [row for row in roots if effective_role(row, p) >= READ]
 ```
 
 Pass 2 costs one point query per surviving root. The count is the number
@@ -1193,25 +1223,31 @@ LIKE shape ships today (`suite/drive/api/list.py:216`).
 # 2. one grant query over the union of every match's chain
 union, depths = set(), {}
 for row in matches:
-	chain = chain_ids(row)
-	depths[row.name] = {node_id: i for i, node_id in enumerate(chain)}
-	union.update(chain)
+    chain = chain_ids(row)
+    depths[row.name] = {node_id: i for i, node_id in enumerate(chain)}
+    union.update(chain)
 
-rows = frappe.db.sql(POINT_SQL, {
-	"chain": list(union), "principals": p.all(), "now": frappe.utils.now(),
-}, as_dict=True)
+rows = frappe.db.sql(
+    POINT_SQL,
+    {
+        "chain": list(union),
+        "principals": p.all(),
+        "now": frappe.utils.now(),
+    },
+    as_dict=True,
+)
 by_node = collections.defaultdict(list)
 for row in rows:
-	by_node[row.node].append(row)
+    by_node[row.node].append(row)
 
 visible = []
 for match in matches:
-	acc = Acc()
-	for node_id, depth in depths[match.name].items():
-		for row in by_node.get(node_id, ()):
-			acc.offer(row.principal, row.role, depth, p)
-	if acc.answer() >= READ:
-		visible.append(match)
+    acc = Acc()
+    for node_id, depth in depths[match.name].items():
+        for row in by_node.get(node_id, ()):
+            acc.offer(row.principal, row.role, depth, p)
+    if acc.answer() >= READ:
+        visible.append(match)
 ```
 
 The union is at most 42 ids per match and deduplicates hard, because
@@ -1227,25 +1263,31 @@ The grant rows are the explanation [design].
 
 ```python
 def explain(node: dict, p: Principals) -> dict:
-	"""Every row that could decide this node, ordered, with the winner marked."""
-	if p.is_admin:
-		return {"role": MANAGE, "source": "site admin", "rows": []}
-	chain = chain_ids(node)
-	depth = {node_id: i for i, node_id in enumerate(chain)}
-	rows = frappe.db.sql(EXPLAIN_SQL, {"chain": chain, "now": frappe.utils.now()}, as_dict=True)
-	acc = Acc()
-	for row in rows:
-		if row.principal in p.all():
-			acc.offer(row.principal, row.role, depth[row.node], p)
-	out = [{
-		"node": row.node, "depth": depth[row.node], "principal": row.principal,
-		"role": row.role, "expires_on": row.expires_on,
-		"pass": 1 if row.principal in p.own else 2,
-		"held": row.principal in p.all(),
-		"winner": (row.principal, depth[row.node]) in acc.winners(),
-	} for row in sorted(rows, key=lambda r: (-depth[r.node], r.principal))]
-	answer = acc.answer()
-	return {"role": answer, "source": "grant" if answer else "none", "rows": out}
+    """Every row that could decide this node, ordered, with the winner marked."""
+    if p.is_admin:
+        return {"role": MANAGE, "source": "site admin", "rows": []}
+    chain = chain_ids(node)
+    depth = {node_id: i for i, node_id in enumerate(chain)}
+    rows = frappe.db.sql(EXPLAIN_SQL, {"chain": chain, "now": frappe.utils.now()}, as_dict=True)
+    acc = Acc()
+    for row in rows:
+        if row.principal in p.all():
+            acc.offer(row.principal, row.role, depth[row.node], p)
+    out = [
+        {
+            "node": row.node,
+            "depth": depth[row.node],
+            "principal": row.principal,
+            "role": row.role,
+            "expires_on": row.expires_on,
+            "pass": 1 if row.principal in p.own else 2,
+            "held": row.principal in p.all(),
+            "winner": (row.principal, depth[row.node]) in acc.winners(),
+        }
+        for row in sorted(rows, key=lambda r: (-depth[r.node], r.principal))
+    ]
+    answer = acc.answer()
+    return {"role": answer, "source": "grant" if answer else "none", "rows": out}
 ```
 
 `EXPLAIN_SQL` is the point query without the `principal IN` filter, so
@@ -1740,10 +1782,11 @@ WHERE name = %(root)s
 
 ```python
 def admit(root: str, delta: int) -> None:
-	"""Run the UPDATE. Zero rows affected raises DriveOverQuota (413)."""
+    """Run the UPDATE. Zero rows affected raises DriveOverQuota (413)."""
+
 
 def release(root: str, delta: int) -> None:
-	"""Plain decrement, floored at 0. Never refuses."""
+    """Plain decrement, floored at 0. Never refuses."""
 ```
 
 The row UPDATE is the lock. The Redis owner lock
@@ -1777,12 +1820,12 @@ upload refused at the end) [010 §5].
 
 ```python
 def effective_quota(root: dict) -> int:
-	if root["quota_bytes"]:
-		return root["quota_bytes"]
-	settings = frappe.get_cached_doc("Drive Disk Settings")
-	if root["kind"] == "Shared":
-		return settings.shared_quota
-	return settings.default_personal_quota
+    if root["quota_bytes"]:
+        return root["quota_bytes"]
+    settings = frappe.get_cached_doc("Drive Disk Settings")
+    if root["kind"] == "Shared":
+        return settings.shared_quota
+    return settings.default_personal_quota
 ```
 
 0 means unlimited at both levels. Only a Suite Admin sets `quota_bytes` (§11).
@@ -1907,29 +1950,74 @@ upload [design, 012 §9].
 ```python
 # suite/drive/_core/nodes.py
 def create_folder(p: Principals, parent: str, title: str) -> str: ...
-def create_file(p: Principals, parent: str, title: str, *, blob: str, size: int, mime: str,
-	content_modified: datetime | None = None) -> str: ...
-def create_document(p: Principals, parent: str, title: str, *, content_doctype: str,
-	from_node: str | None = None, is_template: bool = False) -> str: ...
+def create_file(
+    p: Principals,
+    parent: str,
+    title: str,
+    *,
+    blob: str,
+    size: int,
+    mime: str,
+    content_modified: datetime | None = None,
+) -> str: ...
+def create_document(
+    p: Principals,
+    parent: str,
+    title: str,
+    *,
+    content_doctype: str,
+    from_node: str | None = None,
+    is_template: bool = False,
+) -> str: ...
 def create_link(p: Principals, parent: str, title: str, *, url: str) -> str: ...
 def get(p: Principals, node: str, *, expand: tuple[str, ...] = ()) -> dict: ...
-def update(p: Principals, node: str, *, title: str | None = None, parent_node: str | None = None,
-	state: str | None = None,          # "Active" | "Trashed"
-	blob: str | None = None, size: int | None = None, mime: str | None = None,
-	content_modified: datetime | None = None) -> dict: ...
+def update(
+    p: Principals,
+    node: str,
+    *,
+    title: str | None = None,
+    parent_node: str | None = None,
+    state: str | None = None,  # "Active" | "Trashed"
+    blob: str | None = None,
+    size: int | None = None,
+    mime: str | None = None,
+    content_modified: datetime | None = None,
+) -> dict: ...
 def purge(p: Principals, node: str) -> int: ...  # returns the node count purged
 def copy(p: Principals, node: str, parent: str, *, title: str | None = None) -> str: ...
-def children(p: Principals, parent: str, *, cursor: str | None = None, limit: int = 60,
-	order_by: str = "title", ascending: bool = True,
-	listing_types: Sequence[str] = ()) -> dict: ...  # () keeps every node
+def children(
+    p: Principals,
+    parent: str,
+    *,
+    cursor: str | None = None,
+    limit: int = 60,
+    order_by: str = "title",
+    ascending: bool = True,
+    listing_types: Sequence[str] = (),
+) -> dict: ...  # () keeps every node
 def views(p: Principals, name: str, *, cursor: str | None = None, limit: int = 60, **filters) -> dict: ...
 
+
 # suite/drive/_core/upload.py
-def create_upload(p: Principals, parent: str, filename: str, size: int, *, mime: str | None = None,
-	replaces: str | None = None) -> dict: ...
-def finish_upload(p: Principals, upload_id: str, *, parent_node: str | None = None, title: str | None = None,
-	checksum: str | None = None, content_modified: datetime | None = None,
-	replaces: str | None = None) -> str: ...
+def create_upload(
+    p: Principals,
+    parent: str,
+    filename: str,
+    size: int,
+    *,
+    mime: str | None = None,
+    replaces: str | None = None,
+) -> dict: ...
+def finish_upload(
+    p: Principals,
+    upload_id: str,
+    *,
+    parent_node: str | None = None,
+    title: str | None = None,
+    checksum: str | None = None,
+    content_modified: datetime | None = None,
+    replaces: str | None = None,
+) -> str: ...
 ```
 
 `finish_upload` takes either `parent_node` and `title` (a create) or `replaces`
@@ -2152,13 +2240,13 @@ The equivalent helper shared by ancestry-changing workflows is:
 
 ```python
 def root_id(node: dict) -> str:
-	return node["name"] if node["kind"] == "root" else node["root"]
+    return node["name"] if node["kind"] == "root" else node["root"]
 
 
 def child_path(node: dict) -> str:
-	if node["kind"] == "root":
-		return ""
-	return f"{node['path'] or '/'}{node['name']}/"
+    if node["kind"] == "root":
+        return ""
+    return f"{node['path'] or '/'}{node['name']}/"
 ```
 
 All subtree operations use this helper for their prefix. Moving a node to a
@@ -2622,8 +2710,18 @@ refusals.
 `Drive Comment`.
 
 ```python
-def create_thread(p: Principals, node: str, anchor: str, text: str, *, author_name: str | None = None, client_id: str | None = None) -> str: ...
-def reply(p: Principals, thread: str, text: str, *, author_name: str | None = None, client_id: str | None = None) -> str: ...
+def create_thread(
+    p: Principals,
+    node: str,
+    anchor: str,
+    text: str,
+    *,
+    author_name: str | None = None,
+    client_id: str | None = None,
+) -> str: ...
+def reply(
+    p: Principals, thread: str, text: str, *, author_name: str | None = None, client_id: str | None = None
+) -> str: ...
 def resolve(p: Principals, thread: str, resolved: bool = True) -> None: ...
 def edit_comment(p: Principals, comment: str, text: str) -> None: ...
 def delete_comment(p: Principals, comment: str) -> None: ...
@@ -2769,63 +2867,65 @@ from typing import IO
 
 @dataclass(frozen=True)
 class Satellite:
-	"""A doctype that takes its rights from a content document's node: Read
-	to see, Edit to change. Drive supplies the per-row check and the list
-	filter; the app writes no permission code [005 §7]."""
+    """A doctype that takes its rights from a content document's node: Read
+    to see, Edit to change. Drive supplies the per-row check and the list
+    filter; the app writes no permission code [005 §7]."""
 
-	doctype: str
-	link_field: str      # fieldname on `doctype` holding a Link to the content doctype
+    doctype: str
+    link_field: str  # fieldname on `doctype` holding a Link to the content doctype
 
 
 @dataclass(frozen=True)
 class ContentTypeSpec:
-	# identity. Set once, never changes.
-	doctype: str                       # the app's document doctype, e.g. "Writer Document"
-	mime: str                          # the mime written on the Drive Node, e.g. "frappe/writer"
-	node_field: str                    # fieldname holding the Link to Drive Node [005 §1]
-	default_export: str | None = None  # WebDAV and ZIP format key; None = invisible over DAV [009 §3]
-	export_formats: tuple[str, ...] = ()   # formats `export` accepts; includes default_export when set
-	listing_type: str | None = None    # the `?type=` value that lists these documents: document | spreadsheet | presentation
+    # identity. Set once, never changes.
+    doctype: str  # the app's document doctype, e.g. "Writer Document"
+    mime: str  # the mime written on the Drive Node, e.g. "frappe/writer"
+    node_field: str  # fieldname holding the Link to Drive Node [005 §1]
+    default_export: str | None = None  # WebDAV and ZIP format key; None = invisible over DAV [009 §3]
+    export_formats: tuple[str, ...] = ()  # formats `export` accepts; includes default_export when set
+    listing_type: str | None = (
+        None  # the `?type=` value that lists these documents: document | spreadsheet | presentation
+    )
 
-	# factories. Drive creates the node first, then calls these.
-	create_empty: Callable[[str], str] = None
-	"""(node) -> docname. Insert an empty document bound to `node`."""
-	duplicate: Callable[[str, str], str] = None
-	"""(source_docname, node) -> docname. Used by copy, duplicate, and
+    # factories. Drive creates the node first, then calls these.
+    create_empty: Callable[[str], str] = None
+    """(node) -> docname. Insert an empty document bound to `node`."""
+    duplicate: Callable[[str, str], str] = None
+    """(source_docname, node) -> docname. Used by copy, duplicate, and
 	new-from-template [012 §4, §6]."""
-	import_from_file: Callable[[str, str], str] | None = None
-	"""(file_node, node) -> docname. An xlsx becoming a sheet [005 §5]."""
+    import_from_file: Callable[[str, str], str] | None = None
+    """(file_node, node) -> docname. An xlsx becoming a sheet [005 §5]."""
 
-	# bytes
-	export: Callable[[str, str], tuple[IO[bytes], str]] | None = None
-	"""(docname, format) -> (stream, mime). Streamed, never stored [006 §2]."""
-	version_bytes: Callable[[str], tuple[IO[bytes], str]] | None = None
-	"""(docname) -> (stream, mime). The bytes Drive stores as a version."""
-	restore_version: Callable[[str, IO[bytes]], None] | None = None
-	"""(docname, stream) -> None. Drive has already taken a version of the
+    # bytes
+    export: Callable[[str, str], tuple[IO[bytes], str]] | None = None
+    """(docname, format) -> (stream, mime). Streamed, never stored [006 §2]."""
+    version_bytes: Callable[[str], tuple[IO[bytes], str]] | None = None
+    """(docname) -> (stream, mime). The bytes Drive stores as a version."""
+    restore_version: Callable[[str, IO[bytes]], None] | None = None
+    """(docname, stream) -> None. Drive has already taken a version of the
 	current state, so this call is not destructive."""
 
-	# preview. True when the app calls previews.push_preview; Drive never
-	# renders a document and documents get no gap sweep [006 §3, §8].
-	pushes_preview: bool = False
+    # preview. True when the app calls previews.push_preview; Drive never
+    # renders a document and documents get no gap sweep [006 §3, §8].
+    pushes_preview: bool = False
 
-	# cleanup. (docname) -> None: delete the document and its app-owned
-	# rows. Drive never reaches into app tables [005 §2].
-	on_purge: Callable[[str], None] | None = None
+    # cleanup. (docname) -> None: delete the document and its app-owned
+    # rows. Drive never reaches into app tables [005 §2].
+    on_purge: Callable[[str], None] | None = None
 
-	satellites: tuple[Satellite, ...] = ()
+    satellites: tuple[Satellite, ...] = ()
 
-	# media sweep. (docname) -> the node ids the body still names. Only the
-	# app can read its own body, so only the app can answer [012 §5].
-	used_nodes: Callable[[str], set[str]] | None = None
+    # media sweep. (docname) -> the node ids the body still names. Only the
+    # app can read its own body, so only the app can answer [012 §5].
+    used_nodes: Callable[[str], set[str]] | None = None
 
-	# comments. (node) -> None, after a comment write on the node commits
-	# (§9.3). The app tells the document's open tabs to read the threads
-	# again; a failure is logged and never undoes the write.
-	threads_changed: Callable[[str], None] | None = None
-	# Called after a grant or link change at or above the node commits (§5.11).
-	# The app makes the document's open tabs check their access again.
-	access_changed: Callable[[str], None] | None = None
+    # comments. (node) -> None, after a comment write on the node commits
+    # (§9.3). The app tells the document's open tabs to read the threads
+    # again; a failure is logged and never undoes the write.
+    threads_changed: Callable[[str], None] | None = None
+    # Called after a grant or link change at or above the node commits (§5.11).
+    # The app makes the document's open tabs check their access again.
+    access_changed: Callable[[str], None] | None = None
 ```
 
 Every callable takes and returns names, never documents. `create_empty`,
@@ -2836,17 +2936,17 @@ absence removes a capability, never breaks Drive.
 
 ```python
 class DriveContent:
-	"""Mixin for a content doctype. Provides the four calls, and refuses
-	the three fields Drive owns."""
+    """Mixin for a content doctype. Provides the four calls, and refuses
+    the three fields Drive owns."""
 
-	@property
-	def node(self) -> str: ...
-	@property
-	def node_title(self) -> str: ...        # read-only, from the node
+    @property
+    def node(self) -> str: ...
+    @property
+    def node_title(self) -> str: ...  # read-only, from the node
 
-	def drive_check(self, role: int) -> None: ...   # point check, raises
-	def drive_touch(self) -> None: ...              # debounced
-	def drive_take_version(self, *, kind="auto", label=None) -> int: ...
+    def drive_check(self, role: int) -> None: ...  # point check, raises
+    def drive_touch(self) -> None: ...  # debounced
+    def drive_take_version(self, *, kind="auto", label=None) -> int: ...
 ```
 
 Provides: the node id, the node title as a read-only property, the point
@@ -2866,13 +2966,15 @@ Forbids, checked at boot by `content.validate_registry()` and by a test:
 
 ```python
 # suite/drive/_core/content.py
-def registry() -> dict[str, ContentTypeSpec]: ...     # cached per site
+def registry() -> dict[str, ContentTypeSpec]: ...  # cached per site
 def spec_for(doctype: str) -> ContentTypeSpec: ...
 def validate_registry() -> None: ...
+
 
 def touch(p: Principals, doctype: str, docname: str) -> None: ...
 def list_media(p: Principals, node: str) -> list[dict]: ...
 def sweep_unused_media() -> dict: ...
+
 
 # suite/drive/framework.py
 def doc_has_permission(doc, ptype="read", user=None, debug=False) -> bool: ...
@@ -2908,21 +3010,21 @@ A content doctype adds these lines to `suite/hooks.py`:
 
 ```python
 drive_content_types = [
-	"suite.writer.drive.SPEC",
-	"suite.slides.drive.SPEC",
-	"suite.sheets.drive.SPEC",
+    "suite.writer.drive.SPEC",
+    "suite.slides.drive.SPEC",
+    "suite.sheets.drive.SPEC",
 ]
 
 has_permission = {
-	"Writer Document": "suite.drive.framework.doc_has_permission",
-	"Presentation": "suite.drive.framework.doc_has_permission",
-	"Sheet": "suite.drive.framework.doc_has_permission",
+    "Writer Document": "suite.drive.framework.doc_has_permission",
+    "Presentation": "suite.drive.framework.doc_has_permission",
+    "Sheet": "suite.drive.framework.doc_has_permission",
 }
 
 permission_query_conditions = {
-	"Writer Document": "suite.drive.framework.doc_query_conditions",
-	"Presentation": "suite.drive.framework.doc_query_conditions",
-	"Sheet": "suite.drive.framework.doc_query_conditions",
+    "Writer Document": "suite.drive.framework.doc_query_conditions",
+    "Presentation": "suite.drive.framework.doc_query_conditions",
+    "Sheet": "suite.drive.framework.doc_query_conditions",
 }
 ```
 
@@ -2930,11 +3032,11 @@ A satellite doctype adds two more, pointing at the satellite targets:
 
 ```python
 has_permission = {
-	"Sheet Op Log": "suite.drive.framework.satellite_has_permission",
+    "Sheet Op Log": "suite.drive.framework.satellite_has_permission",
 }
 
 permission_query_conditions = {
-	"Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
+    "Sheet Op Log": "suite.drive.framework.satellite_query_conditions",
 }
 ```
 
@@ -3028,20 +3130,20 @@ from suite import drive
 
 
 SPEC = drive.ContentTypeSpec(
-	doctype="Writer Document",
-	mime="frappe/writer",
-	node_field="node",
-	default_export=None,
-	export_formats=("html",),
-	create_empty=create_empty,
-	duplicate=duplicate,
-	export=export,
-	version_bytes=version_bytes,
-	restore_version=restore_version,
-	pushes_preview=False,
-	on_purge=on_purge,
-	satellites=(),
-	used_nodes=used_nodes,
+    doctype="Writer Document",
+    mime="frappe/writer",
+    node_field="node",
+    default_export=None,
+    export_formats=("html",),
+    create_empty=create_empty,
+    duplicate=duplicate,
+    export=export,
+    version_bytes=version_bytes,
+    restore_version=restore_version,
+    pushes_preview=False,
+    on_purge=on_purge,
+    satellites=(),
+    used_nodes=used_nodes,
 )
 ```
 
@@ -3071,19 +3173,19 @@ from suite import drive
 
 
 SPEC = drive.ContentTypeSpec(
-	doctype="Presentation",
-	mime="frappe/slides",
-	node_field="node",
-	default_export=None,
-	create_empty=create_empty,
-	duplicate=duplicate,
-	export=None,
-	version_bytes=version_bytes,
-	restore_version=restore_version,
-	pushes_preview=True,
-	on_purge=on_purge,
-	satellites=(drive.Satellite(doctype="Slide", link_field="parent"),),
-	used_nodes=used_nodes,
+    doctype="Presentation",
+    mime="frappe/slides",
+    node_field="node",
+    default_export=None,
+    create_empty=create_empty,
+    duplicate=duplicate,
+    export=None,
+    version_bytes=version_bytes,
+    restore_version=restore_version,
+    pushes_preview=True,
+    on_purge=on_purge,
+    satellites=(drive.Satellite(doctype="Slide", link_field="parent"),),
+    used_nodes=used_nodes,
 )
 ```
 
@@ -3108,23 +3210,23 @@ from suite import drive
 
 
 SPEC = drive.ContentTypeSpec(
-	doctype="Sheet",
-	mime="frappe/sheet",
-	node_field="node",
-	default_export=None,
-	create_empty=create_empty,
-	duplicate=duplicate,
-	import_from_file=import_from_file,
-	export=None,
-	version_bytes=version_bytes,
-	restore_version=restore_version,
-	pushes_preview=False,
-	on_purge=on_purge,
-	satellites=(
-		drive.Satellite(doctype="Sheet Op Log", link_field="sheet"),
-		drive.Satellite(doctype="Sheet Collab State", link_field="sheet"),
-	),
-	used_nodes=used_nodes,
+    doctype="Sheet",
+    mime="frappe/sheet",
+    node_field="node",
+    default_export=None,
+    create_empty=create_empty,
+    duplicate=duplicate,
+    import_from_file=import_from_file,
+    export=None,
+    version_bytes=version_bytes,
+    restore_version=restore_version,
+    pushes_preview=False,
+    on_purge=on_purge,
+    satellites=(
+        drive.Satellite(doctype="Sheet Op Log", link_field="sheet"),
+        drive.Satellite(doctype="Sheet Collab State", link_field="sheet"),
+    ),
+    used_nodes=used_nodes,
 )
 ```
 
@@ -3166,47 +3268,47 @@ TARGET = "/api/v2/method/suite.drive.http.routes."
 
 # (method, pattern, handler, path-segment names)
 ROUTES = (
-	("POST",   re.compile(r"^nodes$"),                          "node_create",   ()),
-	("GET",    re.compile(r"^nodes/([^/]+)$"),                  "node_get",      ("node",)),
-	("PATCH",  re.compile(r"^nodes/([^/]+)$"),                  "node_patch",    ("node",)),
-	("DELETE", re.compile(r"^nodes/([^/]+)$"),                  "node_purge",    ("node",)),
-	("GET",    re.compile(r"^nodes/([^/]+)/children$"),         "node_children", ("node",)),
-	# ... one tuple per row of the table in 11.2
+    ("POST", re.compile(r"^nodes$"), "node_create", ()),
+    ("GET", re.compile(r"^nodes/([^/]+)$"), "node_get", ("node",)),
+    ("PATCH", re.compile(r"^nodes/([^/]+)$"), "node_patch", ("node",)),
+    ("DELETE", re.compile(r"^nodes/([^/]+)$"), "node_purge", ("node",)),
+    ("GET", re.compile(r"^nodes/([^/]+)/children$"), "node_children", ("node",)),
+    # ... one tuple per row of the table in 11.2
 )
 
 
 def handle_before_request() -> None:
-	request = frappe.local.request
-	path = request.path
-	if not path.startswith(PREFIX):
-		return
+    request = frappe.local.request
+    path = request.path
+    if not path.startswith(PREFIX):
+        return
 
-	rest = path[len(PREFIX) :].rstrip("/")
-	for method, pattern, handler, names in ROUTES:
-		if method != request.method:
-			continue
-		match = pattern.match(rest)
-		if not match:
-			continue
+    rest = path[len(PREFIX) :].rstrip("/")
+    for method, pattern, handler, names in ROUTES:
+        if method != request.method:
+            continue
+        match = pattern.match(rest)
+        if not match:
+            continue
 
-		# form_dict already holds the JSON body and the query string:
-		# make_form_dict ran at frappe/app.py:221, before this hook at :226
-		frappe.local.form_dict.update(dict(zip(names, match.groups(), strict=True)))
-		frappe.local.form_dict.pop("cmd", None)
+        # form_dict already holds the JSON body and the query string:
+        # make_form_dict ran at frappe/app.py:221, before this hook at :226
+        frappe.local.form_dict.update(dict(zip(names, match.groups(), strict=True)))
+        frappe.local.form_dict.pop("cmd", None)
 
-		target = TARGET + handler
-		request.environ["PATH_INFO"] = target
-		# `path` is assigned from PATH_INFO when the Request is built
-		# (werkzeug/wrappers/request.py:124) and read again by
-		# get_api_version() (frappe/api/__init__.py:104). frappe/app.py:215
-		# already read it, so rewriting environ alone would route to v2 and
-		# answer in the v1 envelope.
-		request.path = target
-		for cached in ("full_path", "url", "base_url"):
-			request.__dict__.pop(cached, None)
-		return
+        target = TARGET + handler
+        request.environ["PATH_INFO"] = target
+        # `path` is assigned from PATH_INFO when the Request is built
+        # (werkzeug/wrappers/request.py:124) and read again by
+        # get_api_version() (frappe/api/__init__.py:104). frappe/app.py:215
+        # already read it, so rewriting environ alone would route to v2 and
+        # answer in the v1 envelope.
+        request.path = target
+        for cached in ("full_path", "url", "base_url"):
+            request.__dict__.pop(cached, None)
+        return
 
-	raise NotFound
+    raise NotFound
 ```
 
 Facts this depends on, all verified on this bench.
@@ -3733,18 +3835,43 @@ destination reads `DriveRestoreDestinationRequired`.
 ```python
 # suite/drive/_core/errors.py
 class DriveError(frappe.ValidationError):
-	http_status_code = 400
+    http_status_code = 400
 
-class DriveNotFound(DriveError):    http_status_code = 404
-class DriveForbidden(DriveError):   http_status_code = 403
-class DriveLocked(DriveError):      http_status_code = 401
-class DriveLinkExpired(DriveError): http_status_code = 410
-class DriveOverQuota(DriveError):   http_status_code = 413
-class DriveFileTooLarge(DriveError): http_status_code = 422
-class DriveConflict(DriveError):    http_status_code = 409
 
-class DriveRestoreDestinationRequired(DriveConflict): pass   # 409
-class DriveMoved(DriveConflict): pass                        # 409
+class DriveNotFound(DriveError):
+    http_status_code = 404
+
+
+class DriveForbidden(DriveError):
+    http_status_code = 403
+
+
+class DriveLocked(DriveError):
+    http_status_code = 401
+
+
+class DriveLinkExpired(DriveError):
+    http_status_code = 410
+
+
+class DriveOverQuota(DriveError):
+    http_status_code = 413
+
+
+class DriveFileTooLarge(DriveError):
+    http_status_code = 422
+
+
+class DriveConflict(DriveError):
+    http_status_code = 409
+
+
+class DriveRestoreDestinationRequired(DriveConflict):
+    pass  # 409
+
+
+class DriveMoved(DriveConflict):
+    pass  # 409
 ```
 
 | Condition | Class | Status |
@@ -4133,20 +4260,21 @@ blob any other way must also write a Link row.
 ```python
 # frappe/storage/gc.py
 
-def blob_reference_columns() -> list[dict]:
-	"""Every Link column pointing at File Blob, from meta.
 
-	Returns [{"doctype": str, "fieldname": str, "issingle": 0 | 1}]. Public
-	function, not a hook. Raises nothing: the caller decides what a
-	discovery failure means."""
+def blob_reference_columns() -> list[dict]:
+    """Every Link column pointing at File Blob, from meta.
+
+    Returns [{"doctype": str, "fieldname": str, "issingle": 0 | 1}]. Public
+    function, not a hook. Raises nothing: the caller decides what a
+    discovery failure means."""
 
 
 def orphan_predicate(blob_alias: str = "b") -> str:
-	"""One NOT EXISTS per discovered column, as one SQL fragment.
+    """One NOT EXISTS per discovered column, as one SQL fragment.
 
-	Normal and child doctypes probe their own table. Single doctypes probe
-	`tabSingles` filtered by doctype and field. Virtual doctypes are
-	skipped: they have no table."""
+    Normal and child doctypes probe their own table. Single doctypes probe
+    `tabSingles` filtered by doctype and field. Virtual doctypes are
+    skipped: they have no table."""
 ```
 
 The candidate query becomes:
@@ -4207,20 +4335,21 @@ without a framework `File` row. Drive's uploads end in a `Drive Node`.
 ```python
 # frappe/storage/upload.py
 
-def finish_upload_to_blob(
-	upload_id: str,
-	*,
-	checksum: str | None = None,
-	filename: str | None = None,
-	is_private: bool | None = None,
-) -> "FileBlob":
-	"""Turn a finished session into a blob. No File row.
 
-	Everything finish_upload does up to and including validate_upload: load
-	the session, enforce its server-owned policy (§13.7), refuse an empty session,
-	claim the session atomically (claim_session), spool the parts or the
-	direct object through put_blob, compare the checksum, validate the
-	content. Then delete the session and return the blob."""
+def finish_upload_to_blob(
+    upload_id: str,
+    *,
+    checksum: str | None = None,
+    filename: str | None = None,
+    is_private: bool | None = None,
+) -> "FileBlob":
+    """Turn a finished session into a blob. No File row.
+
+    Everything finish_upload does up to and including validate_upload: load
+    the session, enforce its server-owned policy (§13.7), refuse an empty session,
+    claim the session atomically (claim_session), spool the parts or the
+    direct object through put_blob, compare the checksum, validate the
+    content. Then delete the session and return the blob."""
 ```
 
 The public `finish_upload` retains its existing checks and rejects
@@ -4242,18 +4371,19 @@ has no `File` row.
 ```python
 # frappe/storage/url.py
 
-def signed_url_for_blob(
-	blob: "str | FileBlob",
-	filename: str,
-	expires_in: int = 3600,
-	*,
-	as_attachment: bool = False,
-) -> str:
-	"""Expiring URL for a blob, with a caller-chosen filename.
 
-	Prefers the driver's native signed URL, as signed_url does. Falls back to
-	/f/<blob>/<filename>?e=<epoch>&s=<sig>, signed with
-	make_signature(blob.name, filename, expires)."""
+def signed_url_for_blob(
+    blob: "str | FileBlob",
+    filename: str,
+    expires_in: int = 3600,
+    *,
+    as_attachment: bool = False,
+) -> str:
+    """Expiring URL for a blob, with a caller-chosen filename.
+
+    Prefers the driver's native signed URL, as signed_url does. Falls back to
+    /f/<blob>/<filename>?e=<epoch>&s=<sig>, signed with
+    make_signature(blob.name, filename, expires)."""
 ```
 
 The file shows inline unless it is active content (html, svg, xml, js),
@@ -4302,23 +4432,24 @@ request over S3 sends the whole object.
 ```python
 # frappe/storage/driver.py
 class StorageDriver(ABC):
-	def read_range(self, key: str, start: int, end: int | None, *, is_private: bool = False) -> IO[bytes]:
-		"""Bytes [start, end] inclusive. Default: read all and slice."""
+    def read_range(self, key: str, start: int, end: int | None, *, is_private: bool = False) -> IO[bytes]:
+        """Bytes [start, end] inclusive. Default: read all and slice."""
+
 
 # frappe/storage/serve.py
 def stream_blob(
-	blob: "str | FileBlob",
-	filename: str,
-	*,
-	as_attachment: bool = False,
-	environ: dict | None = None,
+    blob: "str | FileBlob",
+    filename: str,
+    *,
+    as_attachment: bool = False,
+    environ: dict | None = None,
 ) -> Response:
-	"""Public: serve a blob's bytes to the current request.
+    """Public: serve a blob's bytes to the current request.
 
-	The response modes of build_response, without the permission check and
-	without make_access_log: native redirect, X-Accel-Redirect, send_file for
-	a local path, and a 206 built from read_range for a non-local driver with
-	a Range header. The caller has already authorized the read."""
+    The response modes of build_response, without the permission check and
+    without make_access_log: native redirect, X-Accel-Redirect, send_file for
+    a local path, and a 206 built from read_range for a non-local driver with
+    a Range header. The caller has already authorized the read."""
 ```
 
 `S3Driver.read_range` passes `Range="bytes=<start>-<end>"` to `get_object`.
@@ -4345,15 +4476,16 @@ copied into the framework layout (`driver = s3`) and legacy attachments under
 ```python
 # frappe/storage/relocate.py
 
-def relocate_blobs(batch_size: int = 100, target_driver: str | None = None) -> dict:
-	"""Move every blob whose driver is not the configured one. Resumable.
 
-	Per blob: copy the bytes to the target driver under make_key(target, blob, filename),
-	take the row lock the GC takes (get_value(..., for_update=True)), rewrite
-	`driver` and `key`, commit, then delete the old bytes through
-	frappe.db.after_commit. Returns {"moved", "bytes", "skipped", "errors"}.
-	Commits per batch, so a stopped run resumes: a blob already on the target
-	driver is skipped."""
+def relocate_blobs(batch_size: int = 100, target_driver: str | None = None) -> dict:
+    """Move every blob whose driver is not the configured one. Resumable.
+
+    Per blob: copy the bytes to the target driver under make_key(target, blob, filename),
+    take the row lock the GC takes (get_value(..., for_update=True)), rewrite
+    `driver` and `key`, commit, then delete the old bytes through
+    frappe.db.after_commit. Returns {"moved", "bytes", "skipped", "errors"}.
+    Commits per batch, so a stopped run resumes: a blob already on the target
+    driver is skipped."""
 ```
 
 It needs no Drive knowledge and no Drive code, runs after Build at any time,
@@ -4385,11 +4517,11 @@ Required storage interface (ordinary Python calls, not HTTP-whitelisted):
 
 ```python
 def create_blob_upload(filename: str, size: int, *, is_private: bool = True) -> dict:
-	"""Trusted caller has authorized the destination; open a blob-only session."""
+    """Trusted caller has authorized the destination; open a blob-only session."""
 
 
 def upload_blob_chunk(upload_id: str, offset: int, data: bytes) -> dict:
-	"""Append to a blob-only session after caller authorization."""
+    """Append to a blob-only session after caller authorization."""
 ```
 
 `finish_upload_to_blob` (§13.2) is also an internal Python interface. The

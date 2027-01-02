@@ -474,7 +474,7 @@ def get_calendar_events(account: str, ids: list[str]) -> list[dict]:
     for event in jmap_events.get_events(client, ids):
         try:
             event = format_calendar_event(account, calendar_map, event)
-        except (KeyError, TypeError, AttributeError, ValueError):
+        except KeyError, TypeError, AttributeError, ValueError:
             ReadLogger({"account": account}).exception("calendar-event-unreadable", event_id=event.get("id"))
             continue
         events[event["id"]] = event

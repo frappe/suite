@@ -465,7 +465,7 @@ def _insert_sheet(node: str, plain: str | None) -> str:
 def _version_payload(raw: bytes) -> dict:
     try:
         payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except UnicodeDecodeError, ValueError:
         payload = None
     if not isinstance(payload, dict) or payload.get("schema") != VERSION_SCHEMA:
         frappe.throw(
@@ -1175,7 +1175,7 @@ def _worksheet_layout(
                     open_at[name] = layout.top_left
                     if layout.active:
                         active_at[name] = layout.active
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+    except zipfile.BadZipFile, KeyError, ElementTree.ParseError:
         return {}, {}, {}, {}, {}
     return merges, views, styles, open_at, active_at
 
@@ -1184,7 +1184,7 @@ def _row_number(ref: str | None, previous: int) -> int:
     """A `<row>`'s 1-based number: its `r`, or the next one when `r` is absent, as openpyxl reads it."""
     try:
         return int(ref)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return previous + 1
 
 

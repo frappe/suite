@@ -19,3 +19,6 @@ e2ee3a18c41b3f668df0d0e48857077f6b9635e0
 
 # style: format collab files with Prettier
 045c453fcd037d1e07e0fac215c312e0a88fd92e
+
+# style(python): format with ruff 0.17.8
+9e6c1c38aaafd06c5b2bd74e92e47fa0364050b5

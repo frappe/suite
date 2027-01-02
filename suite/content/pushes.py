@@ -15,7 +15,7 @@ import dataclasses
 import hashlib
 import json
 import secrets
-from collections.abc import Iterator
+from collections.abc import Generator
 from datetime import datetime
 from typing import cast
 
@@ -101,7 +101,7 @@ def replay(app: str, doc_id: str, header: PushHeader, acked_seq: int, head_rev: 
 
 
 @contextlib.contextmanager
-def lock_clause(app: str, doc_id: str, final: bool) -> Iterator[str]:
+def lock_clause(app: str, doc_id: str, final: bool) -> Generator[str]:
     """How a push takes the control row: a final push waits, one per document, so they can't tie up the workers."""
     if not final:
         yield "SKIP LOCKED"

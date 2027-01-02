@@ -549,14 +549,14 @@ def _meet_url(event: dict) -> str | None:
 def _zone(name: object) -> ZoneInfo:
     try:
         return ZoneInfo(_text(name))
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         frappe.throw(_("{0} is not a time zone.").format(_text(name)), BookingRefused)
 
 
 def _zone_or(name: str | None, fallback: ZoneInfo) -> ZoneInfo:
     try:
         return ZoneInfo(name) if name else fallback
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         return fallback
 
 

@@ -402,7 +402,7 @@ def _utc_start(event: dict) -> str:
         return start
     try:
         zone = ZoneInfo(event.get("time_zone") or "UTC")
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         return start
     local = datetime.fromisoformat(start[:19]).replace(tzinfo=zone)
     return local.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
@@ -494,7 +494,7 @@ def _rule(event: dict) -> dict:
 
     try:
         rule = json.loads(event.get("recurrence_rule") or "{}")
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return {}
     return rule if isinstance(rule, dict) else {}
 
@@ -750,7 +750,7 @@ def _availability_window(utc_start: str, utc_end: str) -> tuple[datetime, dateti
     try:
         start = datetime.fromisoformat(normalize_utc_z(utc_start))
         end = datetime.fromisoformat(normalize_utc_z(utc_end))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         frappe.throw(_("The start and end must be times."), frappe.ValidationError)
     if end <= start:
         frappe.throw(_("The end must be after the start."), frappe.ValidationError)

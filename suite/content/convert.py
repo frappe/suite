@@ -321,7 +321,7 @@ def read_answer(answer: dict, max_state: int) -> Converted | Refused:
 
     try:
         state = base64.b64decode(answer["state"], validate=True)
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return Refused("bad_answer")
 
     if answer.get("kind") != "converted" or not 0 < len(state) <= max_state or not is_well_formed(answer):

@@ -135,7 +135,7 @@ def _circle(content: bytes) -> bytes | None:
     """The middle square of the image in `content`, as a round PNG. None when it is not an image."""
     try:
         image = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGBA")
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except OSError, ValueError, Image.DecompressionBombError:
         return None
     square = ImageOps.fit(image, (PICTURE_SIZE, PICTURE_SIZE), Image.Resampling.LANCZOS)
     side = PICTURE_SIZE * _SMOOTHING

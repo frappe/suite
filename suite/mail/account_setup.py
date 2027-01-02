@@ -59,7 +59,7 @@ def setup_stage(stage: SetupStage) -> Iterator[None]:
     """Re-raise a failure inside the block as `stage`'s error, with the same message."""
     try:
         yield
-    except (AccountSetupFailed, frappe.QueryDeadlockError):
+    except AccountSetupFailed, frappe.QueryDeadlockError:
         raise
     except Exception as error:
         raise _ERRORS[stage](frappe.utils.strip_html(str(error)).strip()) from error

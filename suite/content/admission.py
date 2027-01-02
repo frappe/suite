@@ -56,7 +56,7 @@ def enough_memory() -> bool:
 
         _, anon_text = anon_line.split()
         anon_bytes = int(anon_text)
-    except (OSError, StopIteration, ValueError):
+    except OSError, StopIteration, ValueError:
         return True
 
     if max_text == "max":
@@ -84,5 +84,5 @@ def limit_memory() -> None:
         _, size_kb, *_ = size_line.split()
         address_space = int(size_kb) * 1024
         resource.setrlimit(resource.RLIMIT_AS, (address_space + PER_COMPACTION, resource.RLIM_INFINITY))
-    except (OSError, StopIteration, ValueError):
+    except OSError, StopIteration, ValueError:
         pass

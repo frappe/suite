@@ -462,11 +462,11 @@ class SheetsHelper(unittest.TestCase):
 
     def test_cells_set_one_by_one_go_as_few_blocks_and_looks_as_few_ranges(self):
         steps = self.steps(
-            lambda wb, ws: [
-                setattr(ws.cell(row, col), "value", row * col) for row in range(6, 9) for col in range(1, 4)
-            ]
-            + [setattr(cell, "font", sheets.Font(bold=True)) for cell in ws[1]]
-            + [setattr(ws["Z100"], "value", None)]
+            lambda wb, ws: (
+                [setattr(ws.cell(row, col), "value", row * col) for row in range(6, 9) for col in range(1, 4)]
+                + [setattr(cell, "font", sheets.Font(bold=True)) for cell in ws[1]]
+                + [setattr(ws["Z100"], "value", None)]
+            )
         )
 
         self.assertEqual(
