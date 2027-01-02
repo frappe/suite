@@ -56,7 +56,7 @@
   </FloatingPanel>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, FormControl } from 'frappe-ui'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -65,23 +65,56 @@ import { translate as __ } from '@/platform/translation'
 import { cellId } from '../../utils/cells'
 import FloatingPanel from './FloatingPanel.vue'
 
-const props = defineProps({
-  sheet: { type: String, required: true },
-  find: { type: Function, required: true },
-  read: { type: Function, required: true },
-  write: { type: Function, required: true },
-  isProtected: { type: Function, default: null },
-  canReplace: { type: Boolean, default: true },
-  refused: { type: Object, default: null },
-})
-const emit = defineEmits(['close', 'navigateTo'])
+interface FindMatch {
+  id: string
+}
+
+interface RefusedReplacement {
+  cells: Array<{ sheet: string; row: number; col: number }>
+}
+
+interface LastReplaceState {
+  sheet: string
+  ids: Set<string>
+  isRefused: boolean
+  shown: string | null
+}
+
+const props = withDefaults(
+  defineProps<{
+    sheet: string
+    find: (
+      query: string,
+      sheet: string,
+      options?: { all?: boolean },
+    ) => Promise<FindMatch[]> | FindMatch[]
+    read: (ids: string[], sheet: string) => Promise<Record<string, string>> | Record<string, string>
+    write: (
+      before: Record<string, string>,
+      after: Record<string, string>,
+      sheet: string,
+    ) => Promise<void> | void
+    isProtected?: ((id: string) => boolean) | null
+    canReplace?: boolean
+    refused?: RefusedReplacement | null
+  }>(),
+  {
+    isProtected: null,
+    canReplace: true,
+    refused: null,
+  },
+)
+const emit = defineEmits<{
+  close: []
+  navigateTo: [id: string]
+}>()
 
 const findQuery = ref('')
 const replaceQuery = ref('')
-const matches = ref([])
+const matches = ref<FindMatch[]>([])
 const matchIndex = ref(-1)
 const status = ref('')
-const panelRef = ref(null)
+const panelRef = ref<{ $el?: Element } | null>(null)
 
 function focusInput() {
   const doFocus = () => {
@@ -109,7 +142,7 @@ defineExpose({
 let _search = 0
 onBeforeUnmount(() => _search++)
 
-let _lastReplace = null
+let _lastReplace: LastReplaceState | null = null
 const NOT_SAVED = () => __("The replacements weren't saved")
 
 watch(
@@ -159,7 +192,7 @@ async function findNext() {
   emit('navigateTo', matches.value[matchIndex.value].id)
 }
 
-function _replaced(input) {
+function _replaced(input: string) {
   const pattern = new RegExp(findQuery.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
   return input.replace(pattern, () => replaceQuery.value)
 }
@@ -196,8 +229,8 @@ async function replaceAll() {
     sheet,
   )
   if (mine !== _search || sheet !== props.sheet) return
-  const before = {}
-  const after = {}
+  const before: Record<string, string> = {}
+  const after: Record<string, string> = {}
   let skipped = 0
   for (const m of found) {
     const input = inputs[m.id] ?? ''
@@ -210,7 +243,12 @@ async function replaceAll() {
     after[m.id] = _replaced(input)
   }
   const count = Object.keys(after).length
-  const replaced = { sheet, ids: new Set(Object.keys(after)), isRefused: false, shown: null }
+  const replaced: LastReplaceState = {
+    sheet,
+    ids: new Set(Object.keys(after)),
+    isRefused: false,
+    shown: null,
+  }
   _lastReplace = count ? replaced : null
   if (count) await props.write(before, after, sheet)
   if (!(await _buildMatches())) return

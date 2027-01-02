@@ -74,25 +74,27 @@
   </Dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Dialog, Divider, ErrorMessage, FormControl, Spinner, Switch } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, client } from '@/api'
+import type { SaveAiSettingsOutput } from '@/apps/sheets/client/generated'
 
 const DEFAULT_MODEL = 'claude-opus-4-8'
 const DEMO_MODEL = 'mock'
 const API_KEY_PREFIX = 'sk-ant-...'
 
-const props = defineProps({
-  modelValue: { type: Boolean, default: false },
-})
-const emit = defineEmits(['update:modelValue', 'saved'])
+const props = withDefaults(defineProps<{ modelValue?: boolean }>(), { modelValue: false })
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  saved: [settings: SaveAiSettingsOutput]
+}>()
 
 const show = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  set: (v: boolean) => emit('update:modelValue', v),
 })
 
 const loading = ref(false)
@@ -103,8 +105,11 @@ const apiKey = ref('')
 const keyIsSet = ref(false)
 
 const errorMessage = ref('')
-function _flashError(err) {
-  const msg = err && err.message ? String(err.message) : 'Something went wrong'
+function _flashError(err: unknown) {
+  const msg =
+    err && typeof err === 'object' && 'message' in err && err.message
+      ? String(err.message)
+      : 'Something went wrong'
   errorMessage.value = msg
   setTimeout(() => {
     if (errorMessage.value === msg) errorMessage.value = ''

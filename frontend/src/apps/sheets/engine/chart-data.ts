@@ -9,7 +9,7 @@ type DataRow = Record<string, string | number>
 interface CommonProps {
   data: DataRow[]
   title?: string | undefined
-  palette: string | string[]
+  palette: 'categorical' | string[]
   showDataLabels: boolean
 }
 

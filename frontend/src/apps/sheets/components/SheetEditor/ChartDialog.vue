@@ -9,9 +9,10 @@
       >
         <div class="flex min-w-0 flex-col gap-3 md:min-h-0">
           <TabButtons
-            v-model="chartType"
+            :model-value="chartType"
             :options="chartTypeOptions"
             :aria-label="__('Chart type')"
+            @update:model-value="(v) => (chartType = String(v))"
           />
           <div
             class="h-72 shrink-0 overflow-hidden rounded-4 border border-outline-gray-2 bg-surface-base p-1 md:h-auto md:min-h-0 md:flex-1"
@@ -33,7 +34,11 @@
           </div>
         </div>
 
-        <Tabs v-model="settingsTab" class="flex min-w-0 flex-col gap-3 md:min-h-0">
+        <Tabs
+          :model-value="settingsTab"
+          class="flex min-w-0 flex-col gap-3 md:min-h-0"
+          @update:model-value="(v) => (settingsTab = String(v))"
+        >
           <TabList variant="subtle" :aria-label="__('Chart settings')">
             <TabTrigger value="setup" :label="__('Setup')" />
             <TabTrigger value="customize" :label="__('Customize')" />
@@ -263,7 +268,7 @@
   </Dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import {
   Button,
   Checkbox,
@@ -289,18 +294,32 @@ import {
   shallowRef,
   useId,
   watch,
+  type ComputedRef,
 } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-import { CHART_AGGREGATIONS, CHART_PALETTES, CHART_TYPES } from '../../engine/charts.js'
-import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
+import {
+  CHART_AGGREGATIONS,
+  CHART_PALETTES,
+  CHART_TYPES,
+  type ChartOptions,
+  type ChartSpec,
+  type ChartType,
+} from '../../engine/charts.js'
+import {
+  columnShapes,
+  guessEncoding,
+  guessHasHeader,
+  type ColumnShape,
+} from '../../engine/data-shape.js'
+import type { Rect } from '../../engine/types.js'
 import { parseCellId } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
-const CHART_TYPE_LABELS = {
+const CHART_TYPE_LABELS: Record<ChartType, () => string> = {
   line: () => __('Line'),
   bar: () => __('Bar'),
   pie: () => __('Pie'),
@@ -311,20 +330,53 @@ const chartTypeOptions = computed(() =>
   CHART_TYPES.map((value) => ({ value, label: CHART_TYPE_LABELS[value]() })),
 )
 
-const props = defineProps({
-  modelValue: { type: Boolean, default: false },
-  readRange: { type: Function, required: true },
-  usedExtent: { type: Function, required: true },
-  currentSheet: { type: String, default: '' },
-  initialRange: { type: String, default: '' },
-  chartId: { type: String, default: '' },
-  existingConfig: { type: Object, default: null },
-})
-const emit = defineEmits(['update:modelValue', 'confirm'])
+interface ChartReadResult {
+  displays?: unknown[][]
+  numFmts?: (string | null | undefined)[][] | null
+}
+
+interface ChartColumnShape extends ColumnShape {
+  label: string
+}
+
+interface ChartFormOptions extends Omit<Required<ChartOptions>, 'colorScheme'> {
+  colorScheme: string[] | undefined
+}
+
+interface ChartPalette {
+  name: string
+  colors: string[]
+}
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: boolean
+    readRange: (
+      sheet: string,
+      rect: Rect,
+    ) => Promise<ChartReadResult | null> | ChartReadResult | null
+    usedExtent: () => { maxRow: number; maxCol: number } | null
+    currentSheet?: string
+    initialRange?: string
+    chartId?: string
+    existingConfig?: ChartSpec | null
+  }>(),
+  {
+    modelValue: false,
+    currentSheet: '',
+    initialRange: '',
+    chartId: '',
+    existingConfig: null,
+  },
+)
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  confirm: [config: ChartSpec & { id?: string }]
+}>()
 
 const show = computed({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  set: (v: boolean) => emit('update:modelValue', v),
 })
 
 const headingId = useId()
@@ -335,8 +387,8 @@ const chartType = ref('bar')
 const title = ref('')
 const hasHeader = ref(true)
 const xCol = ref(0)
-const yCols = ref([])
-const opts = reactive({
+const yCols = ref<number[]>([])
+const opts = reactive<ChartFormOptions>({
   showLegend: true,
   smooth: false,
   stacked: false,
@@ -346,9 +398,9 @@ const opts = reactive({
   aggregate: 'none',
 })
 
-const matrix = ref([])
-const numFmts = ref(null)
-const columns = ref([])
+const matrix = ref<unknown[][]>([])
+const numFmts = ref<(string | null | undefined)[][] | null>(null)
+const columns = ref<ChartColumnShape[]>([])
 const seriesFilter = ref('')
 
 let headerSetByHand = false
@@ -460,8 +512,8 @@ async function detect() {
   }
 }
 
-function onHeaderToggle(on) {
-  hasHeader.value = on
+function onHeaderToggle(on: boolean | 0 | 1 | undefined) {
+  hasHeader.value = Boolean(on)
   headerSetByHand = true
   detect()
 }
@@ -470,10 +522,10 @@ const columnOptions = computed(() =>
   columns.value.map((c) => ({ label: c.label, value: String(c.idx) })),
 )
 
-function onXAxisChange(opt) {
-  if (!opt) return
+function onXAxisChange(opt: string | number | null | undefined) {
+  if (opt == null) return
   encodingSetByHand = true
-  xCol.value = parseInt(opt, 10)
+  xCol.value = parseInt(String(opt), 10)
   if (yCols.value.includes(xCol.value)) {
     yCols.value = yCols.value.filter((v) => v !== xCol.value)
   }
@@ -484,7 +536,7 @@ const filteredColumns = computed(() => {
   return columns.value.filter((c) => c.idx !== xCol.value && c.label.toLowerCase().includes(q))
 })
 
-function _toggleY(idx) {
+function _toggleY(idx: number) {
   encodingSetByHand = true
   if (yCols.value.includes(idx)) yCols.value = yCols.value.filter((v) => v !== idx)
   else yCols.value = [...yCols.value, idx].sort((a, b) => a - b)
@@ -495,7 +547,7 @@ function selectNumericSeries() {
   yCols.value = columns.value.filter((c) => c.idx !== xCol.value && c.isNumeric).map((c) => c.idx)
 }
 
-const chartTokens = shallowRef(null)
+const chartTokens = shallowRef<ComputedRef<{ categorical?: string[] }> | null>(null)
 const tokenScope = effectScope()
 onScopeDispose(() => tokenScope.stop())
 watch(
@@ -503,7 +555,7 @@ watch(
   async (open) => {
     if (!open || chartTokens.value) return
     const { useChartTokens } = await import('frappe-ui/charts')
-    chartTokens.value ??= tokenScope.run(() => useChartTokens(ref()).tokens)
+    chartTokens.value ??= tokenScope.run(() => useChartTokens(ref()).tokens) ?? null
   },
   { immediate: true },
 )
@@ -515,10 +567,12 @@ const hasCustomColors = computed(
   () => Array.isArray(opts.colorScheme) && opts.colorScheme.length > 0,
 )
 
+const palettes: readonly ChartPalette[] = CHART_PALETTES
+
 const activePaletteName = computed(() => {
-  if (!hasCustomColors.value) return null
   const cur = opts.colorScheme
-  const match = CHART_PALETTES.find(
+  if (!cur || !cur.length) return null
+  const match = palettes.find(
     (p) =>
       p.colors.length === cur.length &&
       p.colors.every((c, i) => c.toLowerCase() === String(cur[i]).toLowerCase()),
@@ -541,7 +595,7 @@ const paletteChoices = computed(() => [
     scheme: undefined,
     active: !hasCustomColors.value,
   },
-  ...CHART_PALETTES.map((p) => ({
+  ...palettes.map((p) => ({
     name: p.name,
     colors: p.colors,
     scheme: [...p.colors],
@@ -549,7 +603,7 @@ const paletteChoices = computed(() => [
   })),
 ])
 
-function setSeriesColor(colIdx, hex) {
+function setSeriesColor(colIdx: number, hex: string) {
   const pos = yCols.value.indexOf(colIdx)
   if (pos < 0) return
   const base = [...effectiveColors.value]
@@ -618,7 +672,7 @@ function onConfirm() {
   show.value = false
 }
 
-function _colLetter(idx) {
+function _colLetter(idx: number) {
   let n = idx + 1,
     s = ''
   while (n > 0) {

@@ -25,7 +25,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { TextInput } from 'frappe-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
@@ -33,12 +33,23 @@ import { translate as __ } from '@/platform/translation'
 
 import PointMenu from './PointMenu.vue'
 
-const props = defineProps({
-  open: { type: Boolean, default: false },
-  anchor: { type: Object, default: null },
-  selected: { type: String, default: 'auto' },
-})
-const emit = defineEmits(['choose', 'apply', 'cancel'])
+const props = withDefaults(
+  defineProps<{
+    open?: boolean
+    anchor?: { x: number; y: number } | null
+    selected?: string
+  }>(),
+  {
+    open: false,
+    anchor: null,
+    selected: 'auto',
+  },
+)
+const emit = defineEmits<{
+  choose: [value: string | { kind: 'custom'; value: string }]
+  apply: []
+  cancel: []
+}>()
 
 const SEPARATORS = [
   { value: 'auto', label: __('Detect automatically') },
@@ -50,23 +61,24 @@ const SEPARATORS = [
 ]
 const MENU_KEYS = ['Escape', 'ArrowUp', 'ArrowDown']
 
-const anchorEl = ref(null)
-const position = ref(null)
+const anchorEl = ref<HTMLElement | null>(null)
+const position = ref<{ left: string; top: string } | null>(null)
 const customValue = ref('')
 const customActive = ref(false)
-const customInputRef = ref(null)
+const customInputRef = ref<{ focus?: () => void } | null>(null)
 
-function picked(isOn) {
+function picked(isOn: boolean) {
   return isOn ? { selected: true, icon: 'lucide-check' } : { selected: false }
 }
 
-function action(label, icon, event) {
+function action(label: string, icon: string, event: 'apply' | 'cancel') {
   return {
     label,
     icon,
-    onClick: (e) => {
+    onClick: (e: Event) => {
       e.preventDefault()
-      emit(event)
+      if (event === 'apply') emit('apply')
+      else emit('cancel')
     },
   }
 }
@@ -78,7 +90,7 @@ const options = computed(() => [
       ...SEPARATORS.map((o) => ({
         label: o.label,
         ...picked(o.value === props.selected && !customActive.value),
-        onClick: (e) => {
+        onClick: (e: Event) => {
           e.preventDefault()
           onChoose(o.value)
         },
@@ -87,9 +99,9 @@ const options = computed(() => [
         label: __('Custom'),
         slot: 'custom',
         ...picked(customActive.value),
-        onClick: (e) => {
+        onClick: (e: Event) => {
           e.preventDefault()
-          customInputRef.value?.focus()
+          customInputRef.value?.focus?.()
         },
       },
     ],
@@ -123,7 +135,7 @@ watch(
 )
 
 watch(
-  () => [props.open, props.anchor],
+  () => [props.open, props.anchor] as const,
   async ([isOpen, anchor]) => {
     position.value = null
     if (!isOpen || !anchor) return
@@ -134,7 +146,7 @@ watch(
   { immediate: true },
 )
 
-function onChoose(value) {
+function onChoose(value: string) {
   customActive.value = false
   _clearCustomSilently()
   emit('choose', value)
@@ -144,7 +156,7 @@ function onMenuClose() {
   if (props.open) emit('cancel')
 }
 
-function keepKeysInInput(event) {
+function keepKeysInInput(event: KeyboardEvent) {
   if (!MENU_KEYS.includes(event.key)) event.stopPropagation()
 }
 

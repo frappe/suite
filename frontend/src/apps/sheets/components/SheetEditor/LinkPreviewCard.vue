@@ -85,7 +85,7 @@
   </FloatingPanel>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Spinner, Tooltip } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
@@ -94,15 +94,40 @@ import { translate as __ } from '@/platform/translation'
 import { showFailure } from './feedback'
 import FloatingPanel from './FloatingPanel.vue'
 
-const props = defineProps({
-  open: { type: Boolean, default: false },
-  anchor: { type: Object, default: null },
-  url: { type: String, default: '' },
-  preview: { type: Object, default: () => ({}) },
-  canEdit: { type: Boolean, default: false },
-  offerReplace: { type: Boolean, default: false },
-})
-defineEmits(['open', 'edit', 'unlink', 'replace', 'enter', 'leave'])
+interface LinkPreview {
+  favicon?: string
+  loading?: boolean
+  title?: string
+  host?: string
+  description?: string
+}
+
+const props = withDefaults(
+  defineProps<{
+    open?: boolean
+    anchor?: { x: number; y: number } | null
+    url?: string
+    preview?: LinkPreview
+    canEdit?: boolean
+    offerReplace?: boolean
+  }>(),
+  {
+    open: false,
+    anchor: null,
+    url: '',
+    preview: () => ({}),
+    canEdit: false,
+    offerReplace: false,
+  },
+)
+defineEmits<{
+  open: []
+  edit: []
+  unlink: []
+  replace: []
+  enter: []
+  leave: []
+}>()
 
 const copied = ref(false)
 const faviconFailed = ref(false)

@@ -37,7 +37,7 @@
       size="sm"
       class="ab-msg"
       :label="error"
-      :tooltip="error"
+      :title="error"
     />
 
     <p v-if="answer" class="ab-answer">{{ answer }}</p>
@@ -58,23 +58,37 @@
   </FloatingPanel>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Badge, Button, Spinner, TextInput } from 'frappe-ui'
 import { nextTick, onMounted, ref } from 'vue'
 
 import FloatingPanel from './FloatingPanel.vue'
 
-defineProps({
-  busy: { type: Boolean, default: false },
-  selectionLabel: { type: String, default: '' },
-  error: { type: String, default: '' },
-  answer: { type: String, default: '' },
-  pending: { type: Object, default: null },
-})
-const emit = defineEmits(['submit', 'close', 'keep', 'undo'])
+withDefaults(
+  defineProps<{
+    busy?: boolean
+    selectionLabel?: string
+    error?: string
+    answer?: string
+    pending?: { count: number } | null
+  }>(),
+  {
+    busy: false,
+    selectionLabel: '',
+    error: '',
+    answer: '',
+    pending: null,
+  },
+)
+const emit = defineEmits<{
+  submit: [text: string]
+  close: []
+  keep: []
+  undo: []
+}>()
 
 const text = ref('')
-const inputRef = ref(null)
+const inputRef = ref<{ focus?: () => void } | null>(null)
 
 function onEnter() {
   const t = text.value.trim()
@@ -84,7 +98,7 @@ function onEnter() {
 
 onMounted(async () => {
   await nextTick()
-  inputRef.value?.focus()
+  inputRef.value?.focus?.()
 })
 </script>
 
