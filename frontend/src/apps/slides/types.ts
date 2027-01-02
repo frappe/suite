@@ -1,4 +1,13 @@
-import type { CropRect } from '@/apps/slides/utils/cropGeometry'
+import type { CropRect, Point } from '@/apps/slides/utils/cropGeometry'
+
+export type { Point }
+
+export interface DrawRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 export interface ConnectorEnd {
   elementId: string
@@ -17,7 +26,7 @@ export interface RoutedConnectorBox {
   width: number
   height: number
   rotation: number
-  points?: Array<{ x: number; y: number }>
+  points?: Point[]
 }
 
 export type ShapeBounds =
@@ -27,7 +36,7 @@ export type ShapeBounds =
       width: number
       height: number
       rotation?: number
-      points?: Array<{ x: number; y: number }>
+      points?: Point[]
     }
   | { x1: number; y1: number; x2: number; y2: number }
 
@@ -53,7 +62,8 @@ export interface CommandHistory {
   execute: (command: unknown) => void
   undo: () => void
   redo: () => void
-  [key: string]: unknown
+  canUndo?: boolean
+  canRedo?: boolean
 }
 
 export interface SlideElementData {
@@ -99,17 +109,19 @@ export interface SlideElementData {
   bandColor?: string
   transform?: string
   transformOrigin?: string
-  points?: Array<{ x: number; y: number }>
-  startArrow?: string
-  endArrow?: string
+  points?: Point[]
   markerStart?: string
   markerEnd?: string
   lineHeight?: string | number
   connector?: ConnectorConfig | null
-  [key: string]: unknown
+  refId?: string
+  originId?: string
+  editorMetadata?: Record<string, unknown>
 }
 
 export interface SlideData {
+  name?: string
+  parent?: string
   clientId?: string
   idx?: number
   background?: string
@@ -120,5 +132,4 @@ export interface SlideData {
   thumbnail?: string | null
   compositePlaceholder?: string
   elements: SlideElementData[]
-  [key: string]: unknown
 }

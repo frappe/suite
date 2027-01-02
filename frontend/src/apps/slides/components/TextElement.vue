@@ -98,13 +98,15 @@ const handleDoubleClick = (e: MouseEvent) => {
 }
 
 const normalizeContent = () => {
-  const content = element.value.content
+  const content: unknown = element.value.content
   if (content && typeof content == 'object') {
     element.value.content = oldBodyHTML(content)
   }
 }
 
-const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content || ''))
+const sanitizedContent = computed(() =>
+  sanitizeSlideHTML(typeof element.value.content === 'string' ? element.value.content : ''),
+)
 
 const isAutoWidth = computed(() => {
   return !element.value.width || String(element.value.width) === 'auto'

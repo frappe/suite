@@ -857,24 +857,25 @@ async function showConvertedSlides(run: number) {
 
 function normalizeCompositeSlide(value: unknown): SlideData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { elements: [] }
+  const raw = Object.fromEntries(Object.entries(value))
   const slide: SlideData = { elements: [] }
-  Object.assign(slide, value)
-  if (typeof slide.elements === 'string') {
+  Object.assign(slide, raw)
+  if (typeof raw.elements === 'string') {
     try {
-      const parsed: unknown = JSON.parse(slide.elements)
+      const parsed: unknown = JSON.parse(raw.elements)
       slide.elements = Array.isArray(parsed) ? parsed : []
     } catch {
       slide.elements = []
     }
   }
   if (!Array.isArray(slide.elements)) slide.elements = []
-  const clientId = slide.client_id || slide.clientId || slide.name
+  const clientId = raw.client_id || raw.clientId || raw.name
   if (typeof clientId === 'string') slide.clientId = clientId
-  const transitionDuration = slide.transition_duration ?? slide.transitionDuration ?? 0
+  const transitionDuration = raw.transition_duration ?? raw.transitionDuration ?? 0
   if (typeof transitionDuration === 'number' || typeof transitionDuration === 'string') {
     slide.transitionDuration = transitionDuration
   }
-  const fadeUnmatched = slide.fade_unmatched_elements ?? slide.fadeUnmatchedElements ?? 0
+  const fadeUnmatched = raw.fade_unmatched_elements ?? raw.fadeUnmatchedElements ?? 0
   if (typeof fadeUnmatched === 'boolean' || typeof fadeUnmatched === 'number') {
     slide.fadeUnmatchedElements = fadeUnmatched
   }

@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useModel } from 'vue'
 
 import { useDragScrub } from '@/apps/slides/composables/useDragScrub'
 import { labelClasses } from '@/apps/slides/utils/constants'
@@ -63,12 +63,7 @@ const props = withDefaults(
   },
 )
 
-const model = computed({
-  get: () => props.modelValue ?? undefined,
-  set: (value: number | undefined) => {
-    if (value !== undefined) emit('update:modelValue', value)
-  },
-})
+const model = useModel(props, 'modelValue')
 
 const live = ref<string | null>(null)
 const current = computed(() => (live.value !== null ? live.value : model.value))

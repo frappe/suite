@@ -3,7 +3,7 @@
     <template #trigger>
       <div
         class="me-0.5 size-4 cursor-pointer rounded-1 ring-[1.5px] ring-outline-gray-2 ring-offset-1"
-        :style="{ backgroundColor: currentColor }"
+        :style="{ backgroundColor: currentColor ?? undefined }"
       ></div>
     </template>
     <template #default>
@@ -26,7 +26,7 @@
           <div class="flex h-8 justify-between py-1">
             <div
               class="h-full w-6 rounded-1 ring-1 ring-outline-gray-1 ring-offset-1"
-              :style="{ backgroundColor: currentColor }"
+              :style="{ backgroundColor: currentColor ?? undefined }"
             ></div>
             <div class="flex flex-col justify-between px-1">
               <div
@@ -98,7 +98,7 @@
 import { useElementBounding, useEyeDropper } from '@vueuse/core'
 import { Button, TextInput as Input, Popover } from 'frappe-ui'
 import tinycolor from 'tinycolor2'
-import { computed, ref, unref, useTemplateRef, watch } from 'vue'
+import { computed, ref, unref, useModel, useTemplateRef, watch } from 'vue'
 
 import opacityCheckered from '@/apps/slides/assets/opacityCheckered.png'
 import EyeDropper from '@/apps/slides/icons/EyeDropper.vue'
@@ -130,12 +130,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const currentColor = computed({
-  get: () => props.modelValue ?? undefined,
-  set: (value: string | undefined) => {
-    if (value !== undefined) emit('update:modelValue', value)
-  },
-})
+const currentColor = useModel(props, 'modelValue')
 
 const currentHue = ref<tinycolor.Instance>()
 const currentOpacity = ref(1)
@@ -175,7 +170,7 @@ const opacitySliderStyles = computed(() => {
 
 const shadeRectStyles = computed(() => {
   return {
-    backgroundColor: currentColor.value,
+    backgroundColor: currentColor.value ?? undefined,
     left: shadeCursorLeft.value,
     top: shadeCursorTop.value,
   }

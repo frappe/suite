@@ -112,8 +112,8 @@ const el = useTemplateRef<HTMLVideoElement>('videoElement')
 const overlay = useTemplateRef<HTMLDivElement>('overlay')
 
 watchEffect(() => {
-  if (el.value && element.value.playbackRate != null) {
-    el.value.playbackRate = element.value.playbackRate
+  if (el.value) {
+    el.value.playbackRate = element.value.playbackRate ?? 1
   }
 })
 

@@ -23,26 +23,14 @@ import {
 } from '@/apps/slides/stores/element'
 import { getElementDiv } from '@/apps/slides/stores/elementRegistry'
 import { currentSlide } from '@/apps/slides/stores/slide'
-import type { SlideElementData } from '@/apps/slides/types'
+import type { DrawRect, Point, SlideElementData } from '@/apps/slides/types'
 import { selectionColor } from '@/apps/slides/utils/constants'
-
-interface Point {
-  x: number
-  y: number
-}
 
 interface Bounds {
   left: number
   top: number
   right: number
   bottom: number
-}
-
-interface DrawRect {
-  left: number
-  top: number
-  width: number
-  height: number
 }
 
 const slideDiv = inject<Ref<HTMLElement | null>>('slideDiv', ref(null))

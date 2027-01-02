@@ -96,14 +96,16 @@ const elementStyles = computed<CSSProperties>(() => ({
   '--table-resize-color': `${selectionColor}80`,
 }))
 
-const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content || ''))
+const sanitizedContent = computed(() =>
+  sanitizeSlideHTML(typeof element.value.content === 'string' ? element.value.content : ''),
+)
 
 watch(
   () => element.value.content,
   (content) => {
     if (props.mode !== 'editor') return
 
-    const width = getTableWidth(content ?? '')
+    const width = getTableWidth(typeof content === 'string' ? content : '')
     if (!width || width === element.value.width) return
     if (isLive() && !(boundElementId() === element.value.id && wasLastTextChangeHere())) return
 

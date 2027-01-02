@@ -49,7 +49,7 @@ import { buildSlideContextOptions } from '@/apps/slides/utils/slideMenu'
 import { buildTableContextOptions } from '@/apps/slides/utils/tableMenu'
 
 const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
-const openLayoutDialog = inject<() => void>('openLayoutDialog', () => {})
+const openLayoutDialog = inject<(index: number) => void>('openLayoutDialog', () => {})
 
 const contextMenuOptions = ref<DropdownOptions>([])
 
@@ -58,8 +58,8 @@ const isEditingTable = computed(
 )
 
 const handleContextMenu = (e: MouseEvent) => {
-  const target = e.target instanceof HTMLElement ? e.target : null
-  if (target?.isContentEditable) {
+  const target = e.target instanceof Element ? e.target : null
+  if (target instanceof HTMLElement && target.isContentEditable) {
     if (!isEditingTable.value) return e.stopPropagation()
     contextMenuOptions.value = buildTableContextOptions()
     return

@@ -123,7 +123,7 @@ import {
   slideIndex,
   updateSelectionBounds,
 } from '@/apps/slides/stores/slide'
-import type { ConnectorConfig, ConnectorEnd, SlideElementData } from '@/apps/slides/types'
+import type { ConnectorConfig, ConnectorEnd, Point, SlideElementData } from '@/apps/slides/types'
 import {
   getBoundTargetIds,
   getConnectorEndpoints,
@@ -155,11 +155,6 @@ interface ResizeStartBounds extends BoxBounds {
   rotation: number
   type: string | undefined
   minWidth: number
-}
-
-interface Point {
-  x: number
-  y: number
 }
 
 const props = withDefaults(

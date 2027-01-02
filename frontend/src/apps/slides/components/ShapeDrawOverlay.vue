@@ -29,7 +29,7 @@ import {
 } from '@/apps/slides/stores/element'
 import { bindPreview, getBindableAt, getTargetBox } from '@/apps/slides/stores/interaction'
 import { slideBounds } from '@/apps/slides/stores/slide'
-import type { ShapeBounds } from '@/apps/slides/types'
+import type { ConnectorEnd, DrawRect, Point, ShapeBounds } from '@/apps/slides/types'
 import {
   getConnectorEndpoints,
   getLineBox,
@@ -38,23 +38,6 @@ import {
 } from '@/apps/slides/utils/connectors'
 import { selectionColor } from '@/apps/slides/utils/constants'
 import { snapToNearest45 } from '@/apps/slides/utils/resize'
-
-interface Point {
-  x: number
-  y: number
-}
-
-interface DrawRect {
-  left: number
-  top: number
-  width: number
-  height: number
-}
-
-interface BindRef {
-  elementId: string
-  anchor: string
-}
 
 const { isDrawing, isShiftLocked, drawRect, startPoint, endPoint, startDrawing, cancelDrawing } =
   useDrawRect()
@@ -72,8 +55,8 @@ const PORT_SNAP_RADIUS = 14
 const isConnector = computed(() => pendingShapeType.value === 'connector')
 const isLine = computed(() => pendingShapeType.value === 'line' || isConnector.value)
 
-const hoverBind = ref<BindRef | null>(null)
-let startBind: BindRef | null = null
+const hoverBind = ref<ConnectorEnd | null>(null)
+let startBind: ConnectorEnd | null = null
 
 const toSlideCoords = (e: MouseEvent): Point => {
   const scale = slideBounds.scale || 1
@@ -83,7 +66,7 @@ const toSlideCoords = (e: MouseEvent): Point => {
   }
 }
 
-const findBind = (e: MouseEvent): BindRef | null => {
+const findBind = (e: MouseEvent): ConnectorEnd | null => {
   if (e.metaKey || e.ctrlKey) return null
   const point = toSlideCoords(e)
   const target = getBindableAt(point, [startBind?.elementId])
@@ -112,7 +95,7 @@ const routeDrawn = (start: Point, end: Point, strokeWidth: number) => {
   const route =
     typeof pendingShapePreset.value.route === 'string' ? pendingShapePreset.value.route : 'straight'
   const connector = { route, start: startBind, end: hoverBind.value }
-  const boxFor = (bind: BindRef | null) => bind && getTargetBox(bind.elementId)
+  const boxFor = (bind: ConnectorEnd | null) => bind && getTargetBox(bind.elementId)
   const line = { ...getLineBox(start, end, strokeWidth), strokeWidth, connector }
   const box = routeConnector(line, boxFor(connector.start), boxFor(connector.end))
   return { box, connector }

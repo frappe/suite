@@ -131,7 +131,7 @@ const imageStyle = computed<CSSProperties>(() => {
 
 const replaceTemplateImage = (file: { file_url: string; name?: string }) => {
   element.value.src = file.file_url
-  if (file.name) element.value.attachmentName = file.name
+  element.value.attachmentName = file.name
 }
 
 const gradientOverlayStyles = computed<CSSProperties>(() => ({

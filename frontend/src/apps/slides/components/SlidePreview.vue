@@ -21,7 +21,6 @@ import type { SlideElementData } from '@/apps/slides/types'
 interface PreviewSlide {
   elements?: Array<SlideElementData | Record<string, unknown>> | string | null
   background?: string | null
-  [key: string]: unknown
 }
 
 const props = withDefaults(
@@ -37,7 +36,7 @@ const props = withDefaults(
 )
 
 const isSlideElement = (item: unknown): item is SlideElementData =>
-  typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string'
+  typeof item === 'object' && item !== null
 
 const elements = computed<SlideElementData[]>(() => {
   const value = props.slide?.elements

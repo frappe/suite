@@ -18,37 +18,27 @@
 import { Dialog } from 'frappe-ui'
 import { computed, provide } from 'vue'
 
+import type { Slide, Template } from '@/apps/slides/client/generated'
 import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
 import { presentationTheme, templateList } from '@/apps/slides/stores/presentation'
 import { templateMediaUrl } from '@/apps/slides/stores/templateLayouts'
 import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
 
-interface SlideLayout {
-  idx?: number | string
-  thumbnail?: string | null
-  [key: string]: unknown
-}
-
-interface PresentationTemplate {
-  name: string
-  layouts?: SlideLayout[]
-}
-
 const LAYOUT_PREVIEW_SCALE = 800 / 3 / 960
 
-const emit = defineEmits<{ insert: [layout: SlideLayout] }>()
+const emit = defineEmits<{ insert: [layout: Slide] }>()
 
 provide('templateMediaUrl', templateMediaUrl)
 
-const layouts = computed<SlideLayout[]>(() => {
-  const list: PresentationTemplate[] | undefined = templateList.value
+const layouts = computed<Slide[]>(() => {
+  const list: Template[] | undefined = templateList.value
   const template = list?.find((t) => t.name === presentationTheme.value)
   return template?.layouts || []
 })
 
 const showLayoutDialog = defineModel<boolean>('open', { required: true })
 
-const insertSlideWithLayout = (layout: SlideLayout) => {
+const insertSlideWithLayout = (layout: Slide) => {
   showLayoutDialog.value = false
   emit('insert', layout)
 }
