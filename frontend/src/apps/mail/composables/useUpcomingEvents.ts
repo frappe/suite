@@ -1,7 +1,7 @@
 import { effectScope, ref, watch } from 'vue'
 
+import type { CalendarEventItem } from '@/apps/calendar'
 import { userStore as calendarUserStore } from '@/apps/calendar/stores/user'
-import type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { userStore } from '@/apps/mail/stores/user'
 
