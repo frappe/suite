@@ -10,6 +10,8 @@ import unittest
 from contextlib import nullcontext
 from unittest import mock
 
+from suite.mail import store as mail_store
+from suite.mail.store import Entity
 from suite.mail.store.indexes.email_address import (
     EmailAddressIndex,
     _sanitize_name,
@@ -181,6 +183,28 @@ class Index(unittest.TestCase):
 
         self.index.index_addresses([{"name": "Jane Roe", "email": "jane@example.com"}])
         self.assertEqual(self.get("jane@example.com")["name"], "Jane Roe")
+
+    def test_a_rebuild_from_old_cached_mail_keeps_the_newer_name(self):
+        self.index.index_addresses([{"name": "Jane Smith", "email": "jane@example.com"}])
+        old = {
+            "from_name": "Jane Doe",
+            "from_email": "jane@example.com",
+            "recipients": [{"display_name": "John Roe", "email": "john@example.com"}],
+        }
+        data_store = mock.Mock()
+        data_store.scan.side_effect = lambda entity: {"m1": old} if entity == Entity.EMAIL else {}
+
+        with (
+            mock.patch.object(mail_store, "get_data_store", return_value=data_store),
+            mock.patch.object(mail_store, "get_email_address_index", return_value=self.index),
+            mock.patch(
+                "suite.mail.doctype.user_account.user_account.get_enabled_account_user", return_value=None
+            ),
+        ):
+            mail_store.rebuild_email_address_index("account", in_background=False)
+
+        self.assertEqual(self.get("jane@example.com")["name"], "Jane Smith")
+        self.assertEqual(self.get("john@example.com")["name"], "John Roe")
 
     def test_one_batch_merges_its_own_copies_the_same_way(self):
         self.index.index_addresses(

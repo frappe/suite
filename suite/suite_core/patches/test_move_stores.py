@@ -1,5 +1,6 @@
 import errno
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -19,8 +20,8 @@ class MoveStorePatchTests:
     """Regression tests shared by the store relocation patches.
 
     The patches move (or drop) directories on disk, so each branch is exercised against a
-    throwaway bench laid out in a temp directory: a populated move, a pre-existing destination,
-    a rerun after success, and a symlinked source.
+    throwaway bench laid out in a temp directory: a populated move, a rerun after
+    success, and a symlinked source.
     """
 
     module = None
@@ -218,6 +219,19 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(self.old_path, "mail", "opened", "email_address")))
         self.assertEqual(self.count_addresses("opened"), 1)
 
+    def test_a_linked_index_does_not_take_the_place_of_a_real_one(self):
+        self.write_index(self.site_path, "elsewhere", "a@x.com", "b@x.com")
+        self.write_index(self.new_path, "opened", "c@x.com")
+        linked_to = os.path.join(self.site_path, "mail", "elsewhere", "email_address")
+        os.makedirs(os.path.join(self.old_path, "mail", "opened"))
+        os.symlink(linked_to, os.path.join(self.old_path, "mail", "opened", "email_address"))
+
+        self.module.execute()
+
+        self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(self.count_addresses("opened"), 1)
+        self.assertTrue(os.path.exists(os.path.join(linked_to, "meta.json")))
+
     def test_no_process_may_write_to_an_index_while_it_is_replaced(self):
         account = "a%40example.com"
         self.write_index(self.old_path, account, "a@x.com", "b@x.com")
@@ -245,7 +259,7 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         with open(os.path.join(old_index, "meta.json"), "w") as f:
             f.write("unreadable")
 
-        with self.assertRaisesRegex(RuntimeError, old_index):
+        with self.assertRaisesRegex(RuntimeError, re.escape(old_index)):
             self.module.execute()
 
         self.assertTrue(os.path.isdir(old_index))

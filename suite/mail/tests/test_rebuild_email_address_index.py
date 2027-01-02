@@ -62,11 +62,17 @@ class RebuildEmailAddressIndex(unittest.TestCase):
         addresses = self.rebuild(connectable_user=MEMBER)
 
         self.assertIn(
-            {"name": "Jane Doe", "email": "jane@example.com", "last_sent_at": 1792490400}, addresses
+            {
+                "name": "Jane Doe",
+                "email": "jane@example.com",
+                "last_sent_at": 1792490400,
+                "is_refetched": True,
+            },
+            addresses,
         )
 
     def test_indexes_undated_when_nobody_can_connect(self):
         addresses = self.rebuild(connectable_user=None)
 
-        self.assertIn({"name": "Jane Doe", "email": "jane@example.com"}, addresses)
-        self.assertIn({"name": "Me", "email": "me@example.com"}, addresses)
+        self.assertIn({"name": "Jane Doe", "email": "jane@example.com", "is_refetched": True}, addresses)
+        self.assertIn({"name": "Me", "email": "me@example.com", "is_refetched": True}, addresses)

@@ -81,7 +81,12 @@ def _index_writes_held(source: str, target: str) -> Generator[None]:
     """
 
     namespace = [unquote(name) for name in os.path.relpath(target, get_search_base_path()).split(os.sep)]
-    entities = {entry.name for path in (source, target) for entry in os.scandir(path) if entry.is_dir()}
+    entities = {
+        entry.name
+        for path in (source, target)
+        for entry in os.scandir(path)
+        if entry.is_dir(follow_symlinks=False)
+    }
     with ExitStack() as locks:
         for entity in sorted(entities):
             locks.enter_context(write_lock(index_lockname(entity, namespace), 30, 300))
@@ -96,7 +101,7 @@ def _count_documents(account_path: str) -> int:
 
     count = 0
     for entry in list(os.scandir(account_path)):
-        if not entry.is_dir() or not tantivy.Index.exists(entry.path):
+        if not entry.is_dir(follow_symlinks=False) or not tantivy.Index.exists(entry.path):
             continue
         try:
             count += tantivy.Index.open(entry.path).searcher().num_docs
@@ -119,6 +124,6 @@ def _replace(source: str, target: str) -> None:
         try:
             os.rename(source, target)
             return
-        except OSError:
-            if not tries_left:
+        except OSError as error:
+            if error.errno not in _TARGET_HOLDS_FILES or not tries_left:
                 raise
