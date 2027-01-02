@@ -19,7 +19,8 @@
         "frontend/src/apps/draw/collab/converter-entry.ts",
         "frontend/src/apps/sheets/engine/difftest/compare-engines.js",
         "frontend/src/apps/sheets/engine/difftest/run.js",
-        "scripts/generate-brand-assets.mjs"
+        "scripts/generate-brand-assets.mjs",
+        "tools/vue-mapper/start.js"
       ],
       "project": [
         "realtime/**/*.js",
@@ -27,9 +28,15 @@
         "suite/meet/type-policy/**/*.mjs",
         "frontend/src/**/*.{js,ts,tsx,vue}",
         "scripts/**/*.{js,mjs,cjs,ts}",
+        "tools/vue-mapper/*.js",
         "*.{js,mjs,cjs,ts}"
       ],
-      "ignoreDependencies": ["@workadventure/noise-suppression", "@noble/hashes", "hyperformula"],
+      "ignoreDependencies": [
+        "@typescript/native",
+        "@workadventure/noise-suppression",
+        "@noble/hashes",
+        "hyperformula"
+      ],
       "ignoreUnresolved": ["~icons/lucide/*", "unplugin-icons/types/vue"],
       "github-actions": false
     },

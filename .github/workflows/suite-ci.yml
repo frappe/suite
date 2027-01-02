@@ -12,6 +12,7 @@ on:
       - "frontend/**"
       - "scripts/**"
       - "tools/oxlint/**"
+      - "tools/vue-mapper/**"
       - "**/*.js"
       - "**/*.mjs"
       - "**/*.cjs"
@@ -699,14 +700,14 @@ jobs:
             run_frontend=1
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
-            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/oxlint/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
           else
             if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
               changed_files="$(git diff --name-only HEAD~1 HEAD)"
             else
               changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
             fi
-            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/oxlint/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
           fi
 
           echo "run=$run_frontend" >> $GITHUB_OUTPUT

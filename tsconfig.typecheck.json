@@ -21,6 +21,13 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
+  "contentMappers": [
+    {
+      "package": "./tools/vue-mapper",
+      "extensions": [".vue"],
+      "options": { "languageFeatures": false }
+    }
+  ],
   "include": [
     "frontend/src/env.d.ts",
     "frontend/src/build-modules.d.ts",

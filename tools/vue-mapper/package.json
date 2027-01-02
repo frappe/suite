@@ -1,0 +1,18 @@
+{
+  "name": "suite-vue-mapper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "start.js"
+      ],
+      "extensions": [
+        ".vue"
+      ],
+      "dynamicConfig": true
+    }
+  }
+}

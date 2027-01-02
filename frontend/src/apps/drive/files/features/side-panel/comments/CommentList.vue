@@ -661,7 +661,17 @@ defineExpose({ startDocumentComment })
         />
       </div>
       <div class="px-4 pb-4 pt-1">
-        <TabButtons v-model="filter" :options="filters" fluid :aria-label="__('Show')" />
+        <TabButtons
+          :model-value="filter"
+          :options="filters"
+          fluid
+          :aria-label="__('Show')"
+          @update:model-value="
+            (value) => {
+              if (value === 'open' || value === 'mine' || value === 'resolved') filter = value
+            }
+          "
+        />
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto pb-2">
         <p v-if="isEmpty" class="px-4 text-p-sm text-ink-gray-5">{{ emptyText }}</p>
