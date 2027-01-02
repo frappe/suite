@@ -25,8 +25,8 @@
   </div>
 </template>
 
-<script setup>
-import { computed, inject } from 'vue'
+<script setup lang="ts">
+import { computed, inject, ref, type CSSProperties, type Ref } from 'vue'
 
 import CornerHandle from '@/apps/slides/components/CornerHandle.vue'
 import ResizeHandle from '@/apps/slides/components/ResizeHandle.vue'
@@ -36,31 +36,44 @@ import { activeElement } from '@/apps/slides/stores/element'
 import { pendingConnector, pendingPoints } from '@/apps/slides/stores/interaction'
 import { selectionBounds, slideBounds } from '@/apps/slides/stores/slide'
 
-const props = defineProps({
-  elementType: {
-    type: String,
-    required: true,
-  },
-  dimensions: {
-    type: Object,
-    default: () => ({}),
-  },
-})
+interface ResizerContext {
+  currentResizer?: Ref<string | null>
+  startResize?: (e: MouseEvent, direction: string) => void
+}
 
-const { currentResizer, startResize } = inject('resizer', {})
-const { isHovered, isRounding } = inject('cornerRadius', {})
+interface CornerRadiusContext {
+  isHovered?: Ref<boolean>
+  isRounding?: Ref<boolean>
+}
+
+const props = withDefaults(
+  defineProps<{
+    elementType: string
+    dimensions?: { width?: number; height?: number }
+  }>(),
+  {
+    dimensions: () => ({}),
+  },
+)
+
+const { currentResizer = ref<string | null>(null), startResize = () => {} } =
+  inject<ResizerContext>('resizer', {})
+const { isHovered = ref(false), isRounding = ref(false) } = inject<CornerRadiusContext>(
+  'cornerRadius',
+  {},
+)
 
 const showRotateHandle = computed(() => {
   return !['line', 'text', 'table', 'video'].includes(props.elementType)
 })
 
-const isResizeHandleVisible = (resizer) => {
+const isResizeHandleVisible = (resizer: string) => {
   if (!currentResizer.value) return true
   return currentResizer.value === resizer
 }
 
 const resizeHandles = computed(() => {
-  let directions = []
+  let directions: string[] = []
   if (['rectangle', 'oval'].includes(props.elementType)) {
     directions = [
       'left',
@@ -100,15 +113,15 @@ const resizeHandles = computed(() => {
   }))
 })
 
-const getElbowEnd = (direction) => {
+const getElbowEnd = (direction: string): { x: number; y: number } | null => {
   const points = pendingPoints.value ?? activeElement.value?.points
   if (!points) return null
-  return direction === 'line-left' ? points[0] : points.at(-1)
+  return (direction === 'line-left' ? points[0] : points.at(-1)) ?? null
 }
 
 const isElbow = computed(() => !!activeElement.value?.points)
 
-const isEndBound = (direction) => {
+const isEndBound = (direction: string) => {
   const connector = pendingConnector.value ?? activeElement.value?.connector
   if (!connector) return false
   if (direction === 'line-left') return !!connector.start
@@ -116,7 +129,7 @@ const isEndBound = (direction) => {
   return false
 }
 
-const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 
 const ROUNDABLE = ['rectangle', 'image', 'video']
 
@@ -125,15 +138,16 @@ const cornerHandles = computed(() => {
 
   if (!isHovered.value && !isRounding.value) return []
 
-  const shortestSidePx = Math.min(selectionBounds.width, selectionBounds.height) * slideBounds.scale
+  const shortestSidePx =
+    Math.min(selectionBounds.width, selectionBounds.height) * (slideBounds.scale || 1)
   return shortestSidePx >= 44 ? CORNERS : []
 })
 
-const getScaledValue = (value) => `${value / slideBounds.scale}px`
+const getScaledValue = (value: number) => `${value / (slideBounds.scale || 1)}px`
 
-const getTextIndicatorPosition = () => {
-  const resizer = currentResizer.value
-  const offsetX = `${20 / slideBounds.scale + selectionBounds.width}px`
+const getTextIndicatorPosition = (): CSSProperties => {
+  const resizer = currentResizer.value ?? ''
+  const offsetX = `${20 / (slideBounds.scale || 1) + selectionBounds.width}px`
   const offsetY = getScaledValue(12)
 
   return {
@@ -143,7 +157,7 @@ const getTextIndicatorPosition = () => {
   }
 }
 
-const getLineIndicatorPosition = () => {
+const getLineIndicatorPosition = (): CSSProperties => {
   const offset = getScaledValue(8)
 
   return {
@@ -153,8 +167,8 @@ const getLineIndicatorPosition = () => {
   }
 }
 
-const getMediaIndicatorPosition = () => {
-  const resizer = currentResizer.value
+const getMediaIndicatorPosition = (): CSSProperties => {
+  const resizer = currentResizer.value ?? ''
   const offset = getScaledValue(8)
   const horizontal = resizer.includes('right') ? { right: offset } : { left: offset }
   const vertical = resizer.includes('bottom') ? { bottom: offset } : { top: offset }
@@ -162,7 +176,7 @@ const getMediaIndicatorPosition = () => {
   return { ...horizontal, ...vertical }
 }
 
-const getPositionStyles = () => {
+const getPositionStyles = (): CSSProperties => {
   if (['text', 'table'].includes(props.elementType)) {
     return getTextIndicatorPosition()
   } else if (props.elementType === 'line') {
@@ -171,7 +185,7 @@ const getPositionStyles = () => {
   return getMediaIndicatorPosition()
 }
 
-const indicatorStyles = computed(() => {
+const indicatorStyles = computed<CSSProperties>(() => {
   if (!currentResizer.value) return {}
 
   const positionStyles = getPositionStyles()

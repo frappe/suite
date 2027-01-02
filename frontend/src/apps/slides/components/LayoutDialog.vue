@@ -5,7 +5,7 @@
         v-for="layout in layouts"
         :key="layout.idx"
         class="aspect-video cursor-pointer overflow-hidden rounded-6 border border-outline-gray-1 hover:border-outline-gray-2"
-        :style="getThumbnailCardStyles(layout.thumbnail)"
+        :style="getThumbnailCardStyles(layout.thumbnail ?? '')"
         @click="insertSlideWithLayout(layout)"
       >
         <SlidePreview v-if="layout.thumbnail == ''" :slide="layout" :scale="LAYOUT_PREVIEW_SCALE" />
@@ -14,10 +14,11 @@
   </Dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Dialog } from 'frappe-ui'
 import { computed, provide } from 'vue'
 
+import type { Slide, Template } from '@/apps/slides/client/generated'
 import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
 import { presentationTheme, templateList } from '@/apps/slides/stores/presentation'
 import { templateMediaUrl } from '@/apps/slides/stores/templateLayouts'
@@ -25,18 +26,19 @@ import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
 
 const LAYOUT_PREVIEW_SCALE = 800 / 3 / 960
 
-const emit = defineEmits(['insert'])
+const emit = defineEmits<{ insert: [layout: Slide] }>()
 
 provide('templateMediaUrl', templateMediaUrl)
 
-const layouts = computed(() => {
-  const template = templateList.value?.find((t) => t.name === presentationTheme.value)
+const layouts = computed<Slide[]>(() => {
+  const list: Template[] | undefined = templateList.value
+  const template = list?.find((t) => t.name === presentationTheme.value)
   return template?.layouts || []
 })
 
-const showLayoutDialog = defineModel('open', { required: true })
+const showLayoutDialog = defineModel<boolean>('open', { required: true })
 
-const insertSlideWithLayout = (layout) => {
+const insertSlideWithLayout = (layout: Slide) => {
   showLayoutDialog.value = false
   emit('insert', layout)
 }

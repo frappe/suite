@@ -50,7 +50,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Select, Switch } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -82,17 +82,17 @@ const headerMode = computed(() => {
   return 'none'
 })
 
-const setHeaderMode = (value) =>
+const setHeaderMode = (value: string | number | null | undefined) =>
   setTableHeaders({
     row: value === 'row' || value === 'both',
     column: value === 'column' || value === 'both',
   })
 
-const toggleFromRow = (e, toggle) => {
-  if (!e.target.closest('button')) toggle()
+const toggleFromRow = (e: MouseEvent, toggle: () => void) => {
+  if (e.target instanceof Element && !e.target.closest('button')) toggle()
 }
 
-const setBandedRows = (value) => setElementProperty('bandedRows', value)
+const setBandedRows = (value: boolean) => setElementProperty('bandedRows', value)
 
 const bandColor = useElementProperty('bandColor')
 

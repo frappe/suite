@@ -21,7 +21,6 @@
       :style="videoStyles"
       :autoplay="inSlideShowMode ? element.autoplay : false"
       :loop="element.loop"
-      :playbackRate="element.playbackRate"
       preload="auto"
       :poster="getAttachmentUrl(element.poster)"
       @timeupdate="updateProgress"
@@ -40,10 +39,9 @@
     >
       <template v-if="isActive">
         <div :class="toggleButtonClasses">
-          <component
-            :is="isPlaying ? Pause : Play"
-            size="16"
-            class="stroke-[1.5] ps-[0.5px] text-white"
+          <span
+            :class="[isPlaying ? 'lucide-pause' : 'lucide-play', 'size-4 ps-[0.5px] text-white']"
+            aria-hidden="true"
           />
         </div>
         <div ref="progressBar" :class="progressBarClasses" @click.stop="seekTimestamp">
@@ -74,38 +72,55 @@
   </div>
 </template>
 
-<script setup>
-import { computed, inject, onBeforeUnmount, ref, useTemplateRef } from 'vue'
+<script setup lang="ts">
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watchEffect,
+  type CSSProperties,
+  type Ref,
+} from 'vue'
 
 import { useMediaUrl } from '@/apps/slides/composables/useMediaUrl'
 import { useBoxShadow } from '@/apps/slides/composables/useShadow'
 import { activeElementIds } from '@/apps/slides/stores/element'
+import type { SlideElementData } from '@/apps/slides/types'
 import { defaultBorderColor } from '@/apps/slides/utils/constants'
 import { getAttachmentUrl } from '@/apps/slides/utils/mediaUploads'
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+  }>(),
+  {
+    mode: 'editor',
   },
+)
+
+const element = defineModel<SlideElementData>('element', {
+  required: true,
 })
 
-const element = defineModel('element', {
-  type: Object,
-  default: null,
-})
-
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const inSlideShowMode = inject('inSlideShowMode', ref(false))
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const inSlideShowMode = inject<Ref<boolean>>('inSlideShowMode', ref(false))
 const mediaUrl = useMediaUrl()
 
-const el = useTemplateRef('videoElement')
-const overlay = useTemplateRef('overlay')
+const el = useTemplateRef<HTMLVideoElement>('videoElement')
+const overlay = useTemplateRef<HTMLDivElement>('overlay')
+
+watchEffect(() => {
+  if (el.value) {
+    el.value.playbackRate = element.value.playbackRate ?? 1
+  }
+})
 
 const toggleButtonClasses =
   'absolute inset-[calc(50%-16px)] flex size-8 cursor-pointer items-center justify-center rounded-6 bg-white-overlay-200 opacity-95'
 
-const getBarClasses = (type) => {
+const getBarClasses = (type: 'current' | 'duration') => {
   const commonClasses = 'bg-white-overlay-900 h-full absolute left-0 top-0'
   if (type == 'current') {
     return `${commonClasses} opacity-80 transition-width duration-100 ease-linear`
@@ -118,12 +133,12 @@ const progressBarClasses = computed(() => {
   return `${baseClasses} ${inViewerMode.value ? 'bottom-0' : 'bottom-[10px]'}`
 })
 
-const progressBarStyles = computed(() => ({
+const progressBarStyles = computed<CSSProperties>(() => ({
   opacity: controlsVisible.value ? 1 : 0,
   pointerEvents: controlsVisible.value ? 'auto' : 'none',
 }))
 
-const editorOverlayStyles = computed(() => ({
+const editorOverlayStyles = computed<CSSProperties>(() => ({
   background: `radial-gradient(circle at center, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.1) 5%, rgba(0, 0, 0, 0) 100%),
         linear-gradient(to top, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0.1) 15%, rgba(0, 0, 0, 0) 100%)`,
   opacity: isActive.value ? 1 : 0,
@@ -136,7 +151,7 @@ const hoverRevealed = ref(false)
 
 const boxShadow = useBoxShadow(element)
 
-const videoStyles = computed(() => {
+const videoStyles = computed<CSSProperties>(() => {
   return {
     width: '100%',
     height: element.value.height ? '100%' : 'auto',
@@ -171,7 +186,7 @@ const controlsVisible = computed(() => {
 })
 
 const controlsHideDelay = 1000
-let hideTimeout = null
+let hideTimeout: ReturnType<typeof setTimeout> | undefined
 
 const revealControls = () => {
   clearTimeout(hideTimeout)
@@ -192,6 +207,7 @@ onBeforeUnmount(() => clearTimeout(hideTimeout))
 
 const togglePlaying = () => {
   const video = el.value
+  if (!video) return
   if (video.paused) {
     video.play()
   } else {
@@ -199,7 +215,7 @@ const togglePlaying = () => {
   }
 }
 
-const handleVideoClick = (e) => {
+const handleVideoClick = (e: MouseEvent) => {
   if (!isPlayable.value) return
   if (!inViewerMode.value && e.target === overlay.value) return
   e.stopPropagation()
@@ -221,13 +237,15 @@ const updateDuration = () => {
   duration.value = video.duration
 }
 
-const progressBarRef = useTemplateRef('progressBar')
+const progressBarRef = useTemplateRef<HTMLDivElement>('progressBar')
 
-const seekTimestamp = (e) => {
-  const progressBarRect = progressBarRef.value.getBoundingClientRect()
+const seekTimestamp = (e: MouseEvent) => {
+  const progressBar = progressBarRef.value
+  const video = el.value
+  if (!progressBar || !video) return
+  const progressBarRect = progressBar.getBoundingClientRect()
   const percentage = (e.clientX - progressBarRect.left) / progressBarRect.width
   const seekTo = Number(percentage.toFixed(2)) * duration.value
-  const video = el.value
   video.currentTime = seekTo
 }
 

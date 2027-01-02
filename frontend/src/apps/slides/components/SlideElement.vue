@@ -9,8 +9,8 @@
   </div>
 </template>
 
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type CSSProperties } from 'vue'
 
 import ImageElement from '@/apps/slides/components/ImageElement.vue'
 import ShapeElement from '@/apps/slides/components/ShapeElement.vue'
@@ -25,35 +25,35 @@ import {
 } from '@/apps/slides/stores/interaction'
 import { slideBounds } from '@/apps/slides/stores/slide'
 import { getTransitionKey } from '@/apps/slides/stores/transition'
+import type { SlideElementData } from '@/apps/slides/types'
 import { selectionColor } from '@/apps/slides/utils/constants'
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+    highlight?: boolean
+  }>(),
+  {
+    mode: 'editor',
+    highlight: false,
   },
-  highlight: {
-    type: Boolean,
-    default: false,
-  },
-})
+)
 
-const getElementKey = (element) => `${props.mode}-${getTransitionKey(element)}`
+const getElementKey = (el: SlideElementData) => `${props.mode}-${getTransitionKey(el)}`
+
+const element = defineModel<SlideElementData>('element', {
+  required: true,
+})
 
 const isActive = computed(() => {
   return activeElementIds.value.includes(element.value.id)
-})
-
-const element = defineModel('element', {
-  type: Object,
-  default: null,
 })
 
 const follower = computed(() =>
   props.mode == 'editor' ? followerGeometry.value[element.value.id] : undefined,
 )
 
-const elementStyle = computed(() => {
+const elementStyle = computed<CSSProperties>(() => {
   const isActiveInEditor = isActive.value && props.mode == 'editor' && !follower.value
   const offsetLeft = isActiveInEditor ? interactionOffset.left : 0
   const offsetTop = isActiveInEditor ? interactionOffset.top : 0
@@ -61,18 +61,13 @@ const elementStyle = computed(() => {
   const offsetHeight = isActiveInEditor ? interactionOffset.height : 0
   const box = follower.value ?? element.value
 
-  let elementWidth = box.width
-  if (elementWidth != null) {
-    elementWidth = `${elementWidth + offsetWidth}px`
-  } else {
-    elementWidth = 'auto'
-  }
+  const elementWidth = box.width != null ? `${box.width + offsetWidth}px` : 'auto'
 
-  let elementHeight = box.height
+  let elementHeight: string
   if (element.value.type == 'shape' && element.value.shapeType == 'line' && !box.points) {
     elementHeight = `${element.value.strokeWidth}px`
-  } else if (elementHeight != null) {
-    elementHeight = `${elementHeight + offsetHeight}px`
+  } else if (box.height != null) {
+    elementHeight = `${box.height + offsetHeight}px`
   } else {
     elementHeight = 'auto'
   }
@@ -87,6 +82,8 @@ const elementStyle = computed(() => {
 
   const transform = [offsetTransform, getTransform(rotation)].filter(Boolean).join(' ')
 
+  const scale = slideBounds.scale || 1
+
   return {
     position: 'absolute',
     color: '#000000',
@@ -95,23 +92,23 @@ const elementStyle = computed(() => {
     left: `${box.left}px`,
     top: `${box.top}px`,
     outline: props.highlight
-      ? `${selectionColor}92 ${element.value.locked ? 'dashed' : 'solid'} ${1.5 / slideBounds.scale}px`
+      ? `${selectionColor}92 ${element.value.locked ? 'dashed' : 'solid'} ${1.5 / scale}px`
       : 'none',
-    outlineOffset: `-${0.75 / slideBounds.scale}px`,
+    outlineOffset: `-${0.75 / scale}px`,
     boxSizing: 'border-box',
     zIndex: element.value.zIndex,
     transform: transform,
     transformOrigin: getTransformOrigin(),
     minWidth: element.value.type == 'text' ? '2px' : '',
-    pointerEvents: element.value.points ? 'none' : '',
+    pointerEvents: element.value.points ? 'none' : undefined,
   }
 })
 
 const isRotatable = computed(() => {
-  return ['shape', 'image'].includes(element.value.type)
+  return Boolean(element.value.type && ['shape', 'image'].includes(element.value.type))
 })
 
-const getTransform = (rotation) => {
+const getTransform = (rotation: number) => {
   if (element.value.type == 'text') {
     const t = element.value.transform
     return t && t !== 'none' ? t : ''
@@ -126,7 +123,7 @@ const getTransformOrigin = () => {
   return 'center center'
 }
 
-const getDynamicComponent = (type) => {
+const getDynamicComponent = (type: string | undefined) => {
   switch (type) {
     case 'image':
       return ImageElement

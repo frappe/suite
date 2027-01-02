@@ -166,6 +166,7 @@ const resolveSide = (key, box, anchor, aim) => {
 
 const resolveEnd = (key, box, anchor, aim) => getPort(box, resolveSide(key, box, anchor, aim))
 
+/** @returns {import('@/apps/slides/types').RoutedConnectorBox} */
 export const routeConnector = (line, startBox, endBox) => {
   if (line.connector?.route === 'elbow') return routeElbow(line, startBox, endBox)
   const free = getConnectorEndpoints(line)

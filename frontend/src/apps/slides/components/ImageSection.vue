@@ -16,7 +16,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { computed, useTemplateRef } from 'vue'
 
@@ -40,7 +40,7 @@ const cropOptions = computed(() => [
 
 const fileName = computed(() => mediaFileName(activeElement.value?.src))
 
-const handleCropAction = (action) => {
+const handleCropAction = (action: string) => {
   const el = activeElement.value
   if (action == 'crop') {
     activeElementIds.value = [el.id]
@@ -49,12 +49,13 @@ const handleCropAction = (action) => {
   if (action == 'reset') resetImageCrop(el)
 }
 
-const filePicker = useTemplateRef('filePicker')
+const filePicker = useTemplateRef<HTMLInputElement>('filePicker')
 
-const openFilePicker = () => filePicker.value.click()
+const openFilePicker = () => filePicker.value?.click()
 
-const replaceImage = (e) => {
-  const file = e.target.files[0]
+const replaceImage = (e: Event) => {
+  if (!(e.target instanceof HTMLInputElement)) return
+  const file = e.target.files?.[0]
   if (file) handleUploadedMedia([file], activeElement.value)
   e.target.value = ''
 }

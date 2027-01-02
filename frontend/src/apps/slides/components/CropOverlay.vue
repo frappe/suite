@@ -20,8 +20,8 @@
     </div>
   </div>
 </template>
-<script setup>
-import { computed, onBeforeUnmount, onDeactivated, useTemplateRef } from 'vue'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onDeactivated, useTemplateRef, type CSSProperties } from 'vue'
 
 import CropHandle from '@/apps/slides/components/CropHandle.vue'
 import { useCropExit } from '@/apps/slides/composables/useCropExit'
@@ -47,16 +47,17 @@ const HANDLES = [
 
 const GHOST_OPACITY = 0.4
 
-const controlsFrame = useTemplateRef('controlsFrame')
+const controlsFrame = useTemplateRef<HTMLElement>('controlsFrame')
 
-const getFrameStyles = (zIndex) => {
+const getFrameStyles = (zIndex: number): CSSProperties => {
   const el = cropElement.value
+  if (!el) return {}
   return {
     position: 'absolute',
-    left: `${el.left + interactionOffset.left}px`,
-    top: `${el.top + interactionOffset.top}px`,
-    width: `${el.width + interactionOffset.width}px`,
-    height: `${el.height + interactionOffset.height}px`,
+    left: `${(el.left ?? 0) + interactionOffset.left}px`,
+    top: `${(el.top ?? 0) + interactionOffset.top}px`,
+    width: `${(el.width ?? 0) + interactionOffset.width}px`,
+    height: `${(el.height ?? 0) + interactionOffset.height}px`,
     transform: `rotate(${el.rotation || 0}deg)`,
     transformOrigin: 'center center',
     zIndex,
@@ -68,15 +69,15 @@ const ghostFrameStyles = computed(() => getFrameStyles(10000))
 
 const controlsFrameStyles = computed(() => getFrameStyles(10001))
 
-const borderInset = computed(() => getBorderInset(cropElement.value))
+const borderInset = computed(() => (cropElement.value ? getBorderInset(cropElement.value) : 0))
 
-const contentBoxStyles = computed(() => ({
+const contentBoxStyles = computed<CSSProperties>(() => ({
   position: 'absolute',
   inset: `${borderInset.value}px`,
-  transform: `scale(${cropElement.value.invertX || 1}, ${cropElement.value.invertY || 1})`,
+  transform: `scale(${cropElement.value?.invertX || 1}, ${cropElement.value?.invertY || 1})`,
 }))
 
-const imageBoxStyles = computed(() => {
+const imageBoxStyles = computed<CSSProperties>(() => {
   const box = getCroppedImageBox(draftCrop.value, { width: 100, height: 100 })
   return {
     position: 'absolute',
@@ -88,25 +89,28 @@ const imageBoxStyles = computed(() => {
   }
 })
 
-const fadedImageStyles = computed(() => ({
+const fadedImageStyles = computed<CSSProperties>(() => ({
   ...imageBoxStyles.value,
   opacity: GHOST_OPACITY,
 }))
 
-const brightWindowStyles = {
+const brightWindowStyles: CSSProperties = {
   position: 'absolute',
   inset: 0,
   overflow: 'hidden',
 }
 
-const windowStyles = computed(() => ({
-  position: 'absolute',
-  inset: `${borderInset.value}px`,
-  outline: `${selectionColor} dashed ${1.5 / slideBounds.scale}px`,
-  outlineOffset: `-${0.75 / slideBounds.scale}px`,
-  cursor: 'move',
-  pointerEvents: 'auto',
-}))
+const windowStyles = computed<CSSProperties>(() => {
+  const scale = slideBounds.scale || 1
+  return {
+    position: 'absolute',
+    inset: `${borderInset.value}px`,
+    outline: `${selectionColor} dashed ${1.5 / scale}px`,
+    outlineOffset: `-${0.75 / scale}px`,
+    cursor: 'move',
+    pointerEvents: 'auto',
+  }
+})
 
 const { startPan } = useCropPan(borderInset)
 

@@ -17,7 +17,7 @@
 
     <template v-if="hasTransition">
       <NumberControl
-        :model-value="parseFloat(currentSlide.transitionDuration) || 0"
+        :model-value="parseFloat(String(currentSlide.transitionDuration ?? '')) || 0"
         :label="__('Duration')"
         suffix="s"
         :min="0"
@@ -36,7 +36,7 @@
         <Checkbox
           size="sm"
           class="cursor-pointer"
-          :model-value="currentSlide.fadeUnmatchedElements"
+          :model-value="Boolean(currentSlide.fadeUnmatchedElements)"
           @update:model-value="setFadeUnmatched"
         />
       </PropertyRow>
@@ -54,7 +54,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Checkbox, Select, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -66,6 +66,7 @@ import { editSlideCommand } from '@/apps/slides/stores/commands'
 import { commandHistory } from '@/apps/slides/stores/historyMeta'
 import { currentSlide, slideIndex, slides } from '@/apps/slides/stores/slide'
 import { getCommandsToSetTransition } from '@/apps/slides/stores/transition'
+import type { SlideData } from '@/apps/slides/types'
 import { chevronClasses, selectValueClasses } from '@/apps/slides/utils/constants'
 import { translate as __ } from '@/platform/translation'
 
@@ -82,33 +83,35 @@ const hasTransition = computed(
   () => currentSlide.value.transition && currentSlide.value.transition != 'None',
 )
 
-const setSlideTransition = (option) => {
+const setSlideTransition = (option: string | number | null | undefined) => {
+  const value = option != null ? String(option) : undefined
   pushSlideCommands(
     getCommandsToSetTransition(currentSlide.value, {
-      transition: option,
-      transitionDuration: option == 'None' ? 0 : 1,
-      fadeUnmatchedElements: option == 'Magic Move',
+      transition: value,
+      transitionDuration: value == 'None' ? 0 : 1,
+      fadeUnmatchedElements: value == 'Magic Move',
     }),
   )
 }
 
-const setFadeUnmatched = (value) => {
+const setFadeUnmatched = (value: boolean | 0 | 1 | undefined) => {
   if (Boolean(value) === Boolean(currentSlide.value.fadeUnmatchedElements)) return
-  commandHistory.execute(
+  commandHistory?.execute(
     editSlideCommand({
       slideId: currentSlide.value.clientId,
       property: 'fadeUnmatchedElements',
       oldValue: currentSlide.value.fadeUnmatchedElements,
-      newValue: value,
+      newValue: Boolean(value),
     }),
   )
 }
 
 const applyTransitionToAllSlides = () => {
-  const sourceSlide = currentSlide.value
-  const commands = []
+  const sourceSlide: SlideData = currentSlide.value
+  const allSlides: SlideData[] = slides.value
+  const commands: unknown[] = []
 
-  slides.value.forEach((slide, index) => {
+  allSlides.forEach((slide, index) => {
     if (index === slideIndex.value) return
     commands.push(
       ...getCommandsToSetTransition(slide, {

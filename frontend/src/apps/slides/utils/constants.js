@@ -13,6 +13,7 @@ const labelClasses = 'select-none font-text text-base text-ink-gray-5'
 const chevronClasses = 'lucide-chevron-down ml-auto size-4 shrink-0 text-ink-gray-4'
 const selectValueClasses = 'block text-right font-text text-base text-ink-gray-7'
 
+/** @returns {import('vue').CSSProperties} */
 const getHandleBaseStyles = (scale) => ({
   position: 'absolute',
   zIndex: 9999,
@@ -24,6 +25,13 @@ const getHandleBaseStyles = (scale) => ({
 
 const STEM_GAP = 10
 
+/**
+ * @returns {{
+ *   handle: import('vue').CSSProperties
+ *   stem: import('vue').CSSProperties
+ *   icon: import('vue').CSSProperties
+ * }}
+ */
 const getStemHandleStyles = (scale, color = selectionColor) => {
   const size = 20 / scale
   const gap = STEM_GAP / scale

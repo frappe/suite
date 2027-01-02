@@ -97,7 +97,6 @@
   "frontend/src/apps/sheets/components/SheetEditor/ImportLocationDialog.vue": 1,
   "frontend/src/apps/sheets/components/SheetEditor/SheetMenuBar.vue": 1,
   "frontend/src/apps/sheets/components/SheetEditor/SortDialog.vue": 2,
-  "frontend/src/apps/slides/utils/clipboardTable.ts": 1,
   "frontend/src/apps/writer/components/CollabTextEditor.vue": 1,
   "frontend/src/apps/writer/components/CoreEditor.vue": 4,
   "frontend/src/apps/writer/extensions/clean-styles.ts": 2,

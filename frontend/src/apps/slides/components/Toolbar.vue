@@ -33,7 +33,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
 import { useTemplateRef } from 'vue'
 
@@ -45,12 +45,13 @@ import { allowedImageFileTypes } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 import { lineTools, shapeTools } from '@/apps/slides/utils/toolbarTools'
 
-const filePicker = useTemplateRef('filePicker')
+const filePicker = useTemplateRef<HTMLInputElement>('filePicker')
 
-const openFilePicker = () => filePicker.value.click()
+const openFilePicker = () => filePicker.value?.click()
 
-const addMedia = (e) => {
-  const file = e.target.files[0]
+const addMedia = (e: Event) => {
+  if (!(e.target instanceof HTMLInputElement)) return
+  const file = e.target.files?.[0]
   if (file) handleUploadedMedia([file])
   e.target.value = ''
 }

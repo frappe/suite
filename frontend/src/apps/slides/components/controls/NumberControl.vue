@@ -31,60 +31,68 @@
   </Teleport>
 </template>
 
-<script setup>
-import { computed, ref } from 'vue'
+<script setup lang="ts">
+import { computed, ref, useModel } from 'vue'
 
 import { useDragScrub } from '@/apps/slides/composables/useDragScrub'
 import { labelClasses } from '@/apps/slides/utils/constants'
 
-const model = defineModel({ type: Number })
-const emit = defineEmits(['changeStart', 'changeEnd'])
-const props = defineProps({
-  label: String,
-  maxDigits: Number,
-  suffix: String,
-  placeholder: {
-    type: String,
-    default: '',
+const emit = defineEmits<{
+  changeStart: []
+  changeEnd: []
+  'update:modelValue': [value: number]
+}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue?: number | null
+    label?: string
+    maxDigits?: number
+    suffix?: string
+    placeholder?: string
+    min?: number
+    max?: number
+    step?: number
+    disabled?: boolean
+    derived?: boolean
+  }>(),
+  {
+    placeholder: '',
+    step: 1,
+    disabled: false,
+    derived: false,
   },
-  min: Number,
-  max: Number,
-  step: {
-    type: Number,
-    default: 1,
-  },
-  disabled: Boolean,
-  derived: Boolean,
-})
+)
 
-const live = ref(null)
+const model = useModel(props, 'modelValue')
+
+const live = ref<string | null>(null)
 const current = computed(() => (live.value !== null ? live.value : model.value))
 
-const inputRef = ref(null)
+const inputRef = ref<HTMLInputElement | null>(null)
 
-function clamp(value) {
+function clamp(value: number) {
   if (props.min != null && value < props.min) return props.min
   if (props.max != null && value > props.max) return props.max
   return value
 }
 
-function snapToStep(value, step) {
+function snapToStep(value: number, step: number) {
   const decimals = (String(step).split('.')[1] || '').length
   return Number(value.toFixed(decimals))
 }
 
-function incrementFor(event) {
+function incrementFor(event: { shiftKey?: boolean; metaKey?: boolean; altKey?: boolean }) {
   if (event.shiftKey) return props.step * 10
   if (event.metaKey || event.altKey) return props.step / 10
   return props.step
 }
 
-function applyDelta(base, units, increment) {
+function applyDelta(base: number, units: number, increment: number) {
   model.value = clamp(snapToStep(base + units * increment, increment))
 }
 
-function onInput(event) {
-  live.value = event.target.value
+function onInput(event: Event) {
+  if (event.target instanceof HTMLInputElement) live.value = event.target.value
 }
 
 function onChange() {
@@ -104,7 +112,7 @@ function onBlur() {
   emit('changeEnd')
 }
 
-function onArrowStep(event) {
+function onArrowStep(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     event.stopPropagation()
     inputRef.value?.blur()
@@ -125,7 +133,7 @@ function onArrowStep(event) {
   applyDelta(base, direction, incrementFor(event))
 }
 
-function onRowMouseDown(event) {
+function onRowMouseDown(event: MouseEvent) {
   if (event.target === inputRef.value) return
   startScrub(event)
 }
@@ -142,7 +150,8 @@ const {
     scrubStartValue = Number(model.value) || 0
     emit('changeStart')
   },
-  onStep: (steps, event) => applyDelta(scrubStartValue, steps, incrementFor(event)),
+  onStep: (steps: number, event: MouseEvent) =>
+    applyDelta(scrubStartValue, steps, incrementFor(event)),
   onEnd: () => emit('changeEnd'),
 })
 

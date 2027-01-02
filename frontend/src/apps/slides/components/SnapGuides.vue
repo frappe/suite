@@ -2,34 +2,43 @@
   <div v-for="(style, name) in guideStyles" :key="name" :style="style"></div>
 </template>
 
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type CSSProperties } from 'vue'
 
 import { pairElementId } from '@/apps/slides/stores/element'
 import { getElementDiv } from '@/apps/slides/stores/elementRegistry'
 import { guideVisibilityMap, selectionBounds, slideBounds } from '@/apps/slides/stores/slide'
 import { guideColor } from '@/apps/slides/utils/constants'
 
-const props = defineProps({
-  activeGuides: {
-    type: Object,
-    default: () => ({ x: null, y: null }),
+type GuideLine = 'left' | 'top' | 'right' | 'bottom' | 'centerX' | 'centerY'
+type EdgeGuideKey = 'leftEdge' | 'rightEdge' | 'topEdge' | 'bottomEdge'
+
+interface ActiveGuide {
+  source: string
+  line: GuideLine
+}
+
+const props = withDefaults(
+  defineProps<{
+    activeGuides?: { x: ActiveGuide | null; y: ActiveGuide | null }
+    ongoingInteraction?: boolean
+  }>(),
+  {
+    activeGuides: () => ({ x: null, y: null }),
+    ongoingInteraction: false,
   },
-  ongoingInteraction: {
-    type: Boolean,
-    default: false,
-  },
-})
+)
 
 const GUIDE_COLOR = `${guideColor}80`
 const EDGE_GUIDE_COLOR = guideColor
-const commonStyles = { position: 'absolute', zIndex: 9999 }
+const commonStyles: CSSProperties = { position: 'absolute', zIndex: 9999 }
 
 const guideThickness = () => 1 / (slideBounds.scale || 1)
 
-const getScaledValue = (value, axis) => {
-  if (axis == 'X') return (value - slideBounds.left) / slideBounds.scale
-  return (value - slideBounds.top) / slideBounds.scale
+const getScaledValue = (value: number, axis: 'X' | 'Y') => {
+  const scale = slideBounds.scale || 1
+  if (axis == 'X') return (value - (slideBounds.left ?? 0)) / scale
+  return (value - (slideBounds.top ?? 0)) / scale
 }
 
 const pairedBounds = computed(() => {
@@ -52,7 +61,7 @@ const selectionEdges = computed(() => ({
   bottom: selectionBounds.top + selectionBounds.height,
 }))
 
-const getVerticalCenterStyle = () => {
+const getVerticalCenterStyle = (): CSSProperties | null => {
   const snapped = props.ongoingInteraction && props.activeGuides?.x?.source === 'slide'
   if (!snapped && !guideVisibilityMap.centerY) return null
 
@@ -67,7 +76,7 @@ const getVerticalCenterStyle = () => {
   }
 }
 
-const getHorizontalCenterStyle = () => {
+const getHorizontalCenterStyle = (): CSSProperties | null => {
   const snapped = props.ongoingInteraction && props.activeGuides?.y?.source === 'slide'
   if (!snapped && !guideVisibilityMap.centerX) return null
 
@@ -82,7 +91,7 @@ const getHorizontalCenterStyle = () => {
   }
 }
 
-const getVerticalElementStyle = () => {
+const getVerticalElementStyle = (): CSSProperties | null => {
   const guide = props.activeGuides?.x
   if (!props.ongoingInteraction || guide?.source !== 'element' || !pairedBounds.value) return null
 
@@ -104,7 +113,7 @@ const getVerticalElementStyle = () => {
   }
 }
 
-const getHorizontalElementStyle = () => {
+const getHorizontalElementStyle = (): CSSProperties | null => {
   const guide = props.activeGuides?.y
   if (!props.ongoingInteraction || guide?.source !== 'element' || !pairedBounds.value) return null
 
@@ -126,7 +135,7 @@ const getHorizontalElementStyle = () => {
   }
 }
 
-const getEdgeStyle = (direction) => {
+const getEdgeStyle = (direction: EdgeGuideKey): CSSProperties | null => {
   if (!guideVisibilityMap[direction]) return null
 
   const isVertical = ['leftEdge', 'rightEdge'].includes(direction)
@@ -155,6 +164,8 @@ const guideStyles = computed(() => {
     bottomEdge: getEdgeStyle('bottomEdge'),
   }
 
-  return Object.fromEntries(Object.entries(guides).filter(([, style]) => style))
+  return Object.fromEntries(
+    Object.entries(guides).filter((entry): entry is [string, CSSProperties] => Boolean(entry[1])),
+  )
 })
 </script>

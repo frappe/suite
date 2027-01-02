@@ -51,7 +51,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -75,7 +75,8 @@ const isMultiSelect = computed(() => activeElementIds.value?.length > 1)
 
 const positionScrub = useInteractionScrub(['left', 'top'])
 
-const previewPosition = (axis, value) => positionScrub.preview(axis == 'X' ? 'left' : 'top', value)
+const previewPosition = (axis: 'X' | 'Y', value: number | undefined) =>
+  positionScrub.preview(axis == 'X' ? 'left' : 'top', value)
 
 const isElbow = computed(() => !!activeElement.value?.points)
 
@@ -92,7 +93,7 @@ const canSetWidthMode = computed(() => {
 
 const widthMode = computed(() => (activeElement.value?.width ? 'fixed' : 'auto'))
 
-const setWidthMode = (mode) => {
+const setWidthMode = (mode: string | number) => {
   if (mode == widthMode.value) return
   if (mode == 'auto') return setAutoWidth()
   setFixedWidth()
@@ -117,7 +118,11 @@ const ensureFixedWidth = () => {
   if (!activeElement.value.width) addFixedWidthToElement()
 }
 
-const deriveLockedHeight = (property, value, startBounds) => {
+const deriveLockedHeight = (
+  property: string,
+  value: number,
+  startBounds: { width: number; height: number },
+) => {
   if (property != 'width' || !hasLockedAspect.value) return
   return { height: value * (startBounds.height / startBounds.width) }
 }
@@ -126,15 +131,15 @@ const sizeScrub = useInteractionScrub(['width', 'height'], ensureFixedWidth, {
   getLinkedValues: deriveLockedHeight,
 })
 
-let rotateStartAngle = null
+let rotateStartAngle: number | null = null
 
 const beginRotateChange = () => {
   if (rotateStartAngle != null) return
   rotateStartAngle = activeElement.value?.rotation || 0
 }
 
-const previewRotate = (value) => {
-  if (rotateStartAngle == null) return
+const previewRotate = (value: number | undefined) => {
+  if (rotateStartAngle == null || value == null) return
   rotationDelta.value = value - rotateStartAngle
 }
 
@@ -145,13 +150,13 @@ const commitRotateChange = () => {
 }
 
 const positionFields = [
-  { axis: 'X', property: 'left', label: 'Left' },
-  { axis: 'Y', property: 'top', label: 'Top' },
+  { axis: 'X' as const, property: 'left' as const, label: 'Left' },
+  { axis: 'Y' as const, property: 'top' as const, label: 'Top' },
 ]
 
 const sizeFields = [
-  { property: 'width', label: 'Width' },
-  { property: 'height', label: 'Height' },
+  { property: 'width' as const, label: 'Width' },
+  { property: 'height' as const, label: 'Height' },
 ]
 
 const widthModes = [

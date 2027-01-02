@@ -1,7 +1,7 @@
 <template>
   <EditorContent
     v-if="showEditor"
-    :editor="activeEditor"
+    :editor="activeEditor ?? undefined"
     class="tableElement"
     :data-resizable-columns="canResizeColumns || null"
     :style="elementStyles"
@@ -17,9 +17,9 @@
   ></div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { EditorContent } from '@tiptap/vue-3'
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch, type CSSProperties, type Ref } from 'vue'
 
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import {
@@ -35,6 +35,7 @@ import {
   isLive,
   wasLastTextChangeHere,
 } from '@/apps/slides/stores/liveDeck'
+import type { SlideElementData } from '@/apps/slides/types'
 import {
   getDefaultBandColor,
   getDefaultGridColor,
@@ -52,19 +53,20 @@ import {
 
 const { activeEditor } = useTextEditor()
 
-const props = defineProps({
-  mode: {
-    type: String,
-    default: 'editor',
+const props = withDefaults(
+  defineProps<{
+    mode?: string
+  }>(),
+  {
+    mode: 'editor',
   },
-})
+)
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const inSlideShowMode = inject('inSlideShowMode', ref(false))
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const inSlideShowMode = inject<Ref<boolean>>('inSlideShowMode', ref(false))
 
-const element = defineModel('element', {
-  type: Object,
-  default: null,
+const element = defineModel<SlideElementData>('element', {
+  required: true,
 })
 
 const showEditor = computed(
@@ -79,7 +81,7 @@ const headerTint = computed(() =>
   isBackgroundColorDark(element.value.color || '#000000') ? '5%' : '14%',
 )
 
-const elementStyles = computed(() => ({
+const elementStyles = computed<CSSProperties>(() => ({
   color: element.value.color,
   opacity: (element.value.opacity ?? 100) / 100,
   transform: `scale(${element.value.invertX || 1}, ${element.value.invertY || 1})`,
@@ -94,14 +96,16 @@ const elementStyles = computed(() => ({
   '--table-resize-color': `${selectionColor}80`,
 }))
 
-const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content || ''))
+const sanitizedContent = computed(() =>
+  sanitizeSlideHTML(typeof element.value.content === 'string' ? element.value.content : ''),
+)
 
 watch(
   () => element.value.content,
   (content) => {
     if (props.mode !== 'editor') return
 
-    const width = getTableWidth(content)
+    const width = getTableWidth(typeof content === 'string' ? content : '')
     if (!width || width === element.value.width) return
     if (isLive() && !(boundElementId() === element.value.id && wasLastTextChangeHere())) return
 
@@ -110,9 +114,9 @@ watch(
   },
 )
 
-const getTable = () => activeEditor.value?.view.dom.querySelector('table')
+const getTable = () => activeEditor.value?.view.dom.querySelector<HTMLTableElement>('table')
 
-const handleMouseDown = (e) => {
+const handleMouseDown = (e: MouseEvent) => {
   if (inReadonlyMode.value) return
   if (!isEditable.value && !isResizingColumn(activeEditor.value?.view)) return
 
@@ -152,7 +156,7 @@ watch(
   },
 )
 
-const handleDoubleClick = (e) => {
+const handleDoubleClick = (e: MouseEvent) => {
   e.stopPropagation()
   if (inSlideShowMode.value || isEditable.value || inReadonlyMode.value || element.value.locked)
     return
@@ -160,7 +164,7 @@ const handleDoubleClick = (e) => {
   activeElementIds.value = [element.value.id]
   focusElementId.value = element.value.id
 
-  if (activeElement.value.id == element.value.id && activeEditor.value) {
+  if (activeElement.value?.id == element.value.id && activeEditor.value) {
     setEditableState()
   }
 }

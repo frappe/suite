@@ -198,7 +198,7 @@ describe('a saved copy of a presentation with a picture', () => {
 
   beforeEach(() => {
     presentationDoc.value = { node: 'n1' }
-    slides.value = [{ elements: [{ type: 'image', src: 'media-node-1' }] }]
+    slides.value = [{ elements: [{ id: 'e1', type: 'image', src: 'media-node-1' }] }]
     localStorage.setItem(RECORD, JSON.stringify({ node: 'n1', keys: ['/private/files/m1.png'] }))
   })
 

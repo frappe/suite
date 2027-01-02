@@ -31,7 +31,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Switch } from 'frappe-ui'
 import { computed, useTemplateRef } from 'vue'
 
@@ -42,23 +42,25 @@ import { setElementProperty, useElementProperty } from '@/apps/slides/composable
 import { activeElement } from '@/apps/slides/stores/element'
 import { handleUploadedMedia, mediaFileName } from '@/apps/slides/utils/mediaUploads'
 
-const setAutoplay = (value) => setElementProperty('autoplay', value)
-const setLoop = (value) => setElementProperty('loop', value)
+const setAutoplay = (value: boolean) => setElementProperty('autoplay', value)
+const setLoop = (value: boolean) => setElementProperty('loop', value)
 
-const toggleFromRow = (e, property) => {
-  if (!e.target.closest('button')) setElementProperty(property, !activeElement.value[property])
+const toggleFromRow = (e: MouseEvent, property: 'autoplay' | 'loop') => {
+  if (e.target instanceof Element && !e.target.closest('button'))
+    setElementProperty(property, !activeElement.value[property])
 }
 
 const playbackRate = useElementProperty('playbackRate')
 
 const fileName = computed(() => mediaFileName(activeElement.value?.src))
 
-const filePicker = useTemplateRef('filePicker')
+const filePicker = useTemplateRef<HTMLInputElement>('filePicker')
 
-const openFilePicker = () => filePicker.value.click()
+const openFilePicker = () => filePicker.value?.click()
 
-const replaceVideo = (e) => {
-  const file = e.target.files[0]
+const replaceVideo = (e: Event) => {
+  if (!(e.target instanceof HTMLInputElement)) return
+  const file = e.target.files?.[0]
   if (file) handleUploadedMedia([file], activeElement.value)
   e.target.value = ''
 }

@@ -1,48 +1,41 @@
 <template>
   <div :style="resizerStyles" @mousedown="$emit('startResize', $event)"></div>
 </template>
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type CSSProperties } from 'vue'
 
 import { slideBounds } from '@/apps/slides/stores/slide'
 import { getHandleBaseStyles, portColor, selectionColor } from '@/apps/slides/utils/constants'
 
-const props = defineProps({
-  direction: {
-    type: String,
-    required: true,
+const props = withDefaults(
+  defineProps<{
+    direction: string
+    currentResizer?: string | null
+    filled?: boolean
+    snapping?: boolean
+    position?: { x: number; y: number } | null
+  }>(),
+  {
+    currentResizer: null,
+    filled: false,
+    snapping: false,
+    position: null,
   },
-  currentResizer: {
-    type: String,
-    default: null,
-  },
-  filled: {
-    type: Boolean,
-    default: false,
-  },
-  snapping: {
-    type: Boolean,
-    default: false,
-  },
-  position: {
-    type: Object,
-    default: null,
-  },
-})
+)
 
-defineEmits(['startResize'])
+defineEmits<{ startResize: [e: MouseEvent] }>()
 
-const scaledPx = (value) => `${value / slideBounds.scale}px`
+const scaledPx = (value: number) => `${value / (slideBounds.scale || 1)}px`
 
 const EDGE_THICKNESS = 7
 const EDGE_LENGTH = 18
 
-const getWidthResizerStyles = () => {
+const getWidthResizerStyles = (): CSSProperties => {
   const resizer = props.direction
 
   const offset = `-${scaledPx(EDGE_THICKNESS / 2)}`
   return {
-    ...getHandleBaseStyles(slideBounds.scale),
+    ...getHandleBaseStyles(slideBounds.scale || 1),
     borderRadius: '9999px',
     cursor: 'ew-resize',
     left: resizer.includes('left') ? offset : 'auto',
@@ -53,12 +46,12 @@ const getWidthResizerStyles = () => {
   }
 }
 
-const getHeightResizerStyles = () => {
+const getHeightResizerStyles = (): CSSProperties => {
   const resizer = props.direction
 
   const offset = `-${scaledPx(EDGE_THICKNESS / 2)}`
   return {
-    ...getHandleBaseStyles(slideBounds.scale),
+    ...getHandleBaseStyles(slideBounds.scale || 1),
     borderRadius: '9999px',
     cursor: 'ns-resize',
     left: `calc(50% - ${scaledPx(EDGE_LENGTH / 2)})`,
@@ -69,18 +62,21 @@ const getHeightResizerStyles = () => {
   }
 }
 
-const getDimensionResizerStyles = () => {
+const cursorStyles = {
+  'top-left': 'nwse-resize',
+  'top-right': 'nesw-resize',
+  'bottom-left': 'nesw-resize',
+  'bottom-right': 'nwse-resize',
+}
+
+const isCornerKey = (key: string): key is keyof typeof cursorStyles => key in cursorStyles
+
+const getDimensionResizerStyles = (): CSSProperties => {
   const resizer = props.direction
-  const cursorStyles = {
-    'top-left': 'nwse-resize',
-    'top-right': 'nesw-resize',
-    'bottom-left': 'nesw-resize',
-    'bottom-right': 'nwse-resize',
-  }
   const size = props.currentResizer ? 11 : 9
   const offset = `-${scaledPx(size / 2)}`
   return {
-    ...getHandleBaseStyles(slideBounds.scale),
+    ...getHandleBaseStyles(slideBounds.scale || 1),
     borderRadius: '9999px',
     top: resizer.includes('top') ? offset : 'auto',
     bottom: resizer.includes('bottom') ? offset : 'auto',
@@ -88,18 +84,18 @@ const getDimensionResizerStyles = () => {
     right: resizer.includes('right') ? offset : 'auto',
     width: scaledPx(size),
     height: scaledPx(size),
-    cursor: cursorStyles[resizer],
+    cursor: isCornerKey(resizer) ? cursorStyles[resizer] : undefined,
   }
 }
 
-const getLineResizerStyles = () => {
+const getLineResizerStyles = (): CSSProperties => {
   const resizer = props.direction
   const snapped = props.snapping && props.filled
 
   const size = props.currentResizer ? 11 : 9
   const offset = `-${scaledPx(size / 2)}`
   const at = props.position
-  const centred = (value) => `calc(${value}px - ${scaledPx(size / 2)})`
+  const centred = (value: number) => `calc(${value}px - ${scaledPx(size / 2)})`
   const spot = at
     ? { left: centred(at.x), top: centred(at.y) }
     : {
@@ -107,9 +103,9 @@ const getLineResizerStyles = () => {
         right: resizer === 'line-right' ? offset : 'auto',
         top: `calc(50% - ${scaledPx(size / 2)})`,
       }
-  /** @type {import('vue').CSSProperties} */
-  const style = {
-    ...getHandleBaseStyles(slideBounds.scale),
+  const scale = slideBounds.scale || 1
+  const style: CSSProperties = {
+    ...getHandleBaseStyles(scale),
     backgroundColor: snapped ? portColor : props.filled ? selectionColor : '#ffffff',
     borderRadius: '9999px',
     cursor: 'ew-resize',
@@ -117,11 +113,11 @@ const getLineResizerStyles = () => {
     width: scaledPx(size),
     height: scaledPx(size),
   }
-  if (snapped) style.border = `${1 / slideBounds.scale}px solid ${portColor}`
+  if (snapped) style.border = `${1 / scale}px solid ${portColor}`
   return style
 }
 
-const resizerStyles = computed(() => {
+const resizerStyles = computed<CSSProperties>(() => {
   switch (props.direction) {
     case 'text-left':
     case 'text-right':

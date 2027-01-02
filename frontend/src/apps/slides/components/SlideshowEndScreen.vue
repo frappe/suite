@@ -23,10 +23,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button } from 'frappe-ui'
 
-defineEmits(['restartSlideShow'])
+defineEmits<{ restartSlideShow: [] }>()
 </script>
 
 <style lang="scss" scoped></style>

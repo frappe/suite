@@ -34,7 +34,7 @@
   </Popover>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Popover, Tooltip } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
@@ -49,7 +49,7 @@ const label = computed(() =>
   hovered.value.rows ? `${hovered.value.rows} × ${hovered.value.columns}` : 'Insert table',
 )
 
-const triggerClass = (isOpen) => [
+const triggerClass = (isOpen: boolean) => [
   'flex cursor-pointer items-center gap-1 rounded-4 py-2 pl-2 pr-1 hover:bg-surface-gray-3',
   { 'bg-surface-gray-3': isOpen },
 ]
@@ -58,7 +58,7 @@ const resetHovered = () => {
   hovered.value = { rows: 0, columns: 0 }
 }
 
-const insertTable = (rows, columns, close) => {
+const insertTable = (rows: number, columns: number, close: () => void) => {
   close()
   resetHovered()
   addTableElement(getEmptyTableCells(rows, columns))

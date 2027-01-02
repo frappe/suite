@@ -73,7 +73,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -97,6 +97,7 @@ import {
   rememberMarkers,
 } from '@/apps/slides/stores/element'
 import { getTargetBox } from '@/apps/slides/stores/interaction'
+import type { SlideElementData } from '@/apps/slides/types'
 import { routeConnector } from '@/apps/slides/utils/connectors'
 import { MAX_BORDER_RADIUS } from '@/apps/slides/utils/constants'
 import { normalizeMarker } from '@/apps/slides/utils/lineMarkers'
@@ -110,25 +111,27 @@ const strokeStyleOptions = [
 
 const displayStrokeStyle = computed(() => firstEditableElement.value.strokeStyle || 'solid')
 
-const setStrokeStyle = (value) => setElementProperty('strokeStyle', value)
+const setStrokeStyle = (value: string | undefined) => setElementProperty('strokeStyle', value)
 
 const lineTypes = [
   { value: 'straight', label: 'Straight', icon: LineStraight },
   { value: 'elbow', label: 'Elbow', icon: LineElbow },
 ]
 
-const setLineType = (route) => {
+const setLineType = (route: string | number) => {
   const line = activeElement.value
-  const connector = { ...line.connector, route }
-  const boxFor = (end) => end && getTargetBox(end.elementId)
+  const connector = { ...line.connector, route: String(route) }
+  const boxFor = (end: { elementId?: string } | null | undefined) =>
+    end && getTargetBox(end.elementId)
   const geometry = routeConnector(
     { ...line, connector },
     boxFor(connector.start),
     boxFor(connector.end),
   )
+  const geometryProperties = ['left', 'top', 'width', 'height', 'rotation', 'points'] as const
   setElementProperties([
     { property: 'connector', oldValue: line.connector, newValue: connector },
-    ...['left', 'top', 'width', 'height', 'rotation', 'points'].map((property) => ({
+    ...geometryProperties.map((property) => ({
       property,
       oldValue: line[property],
       newValue: geometry[property],
@@ -136,15 +139,19 @@ const setLineType = (route) => {
   ])
 }
 
-const setMarker = (property, value) => {
+const setMarker = (property: 'markerStart' | 'markerEnd', value: string | undefined) => {
   setElementProperty(property, value)
   rememberMarkers(firstEditableElement.value)
 }
 
-const hasLine = computed(() => activeElements.value.some((el) => el.shapeType === 'line'))
-const isLineSelection = computed(() => activeElements.value.every((el) => el.shapeType === 'line'))
+const hasLine = computed(() =>
+  activeElements.value.some((el: SlideElementData) => el.shapeType === 'line'),
+)
+const isLineSelection = computed(() =>
+  activeElements.value.every((el: SlideElementData) => el.shapeType === 'line'),
+)
 const isRectangleSelection = computed(() =>
-  activeElements.value.every((el) => el.shapeType === 'rectangle'),
+  activeElements.value.every((el: SlideElementData) => el.shapeType === 'rectangle'),
 )
 
 const strokeMin = computed(() => (hasLine.value ? 0.5 : 0))
@@ -155,7 +162,8 @@ const strokeWidthProperty = useElementProperty('strokeWidth')
 const strokeWidth = {
   ...strokeWidthProperty,
   begin: () => strokeWidthProperty.begin(['strokeWidth', 'top', 'height']),
-  set: (value) => strokeWidthProperty.setEach((el) => setStrokeWidthInPlace(el, value)),
+  set: (value: number | undefined) =>
+    strokeWidthProperty.setEach((el: SlideElementData) => setStrokeWidthInPlace(el, value)),
 }
 
 const fillColor = useElementProperty('fillColor')

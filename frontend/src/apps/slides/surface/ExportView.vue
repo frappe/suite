@@ -2,7 +2,7 @@
   <div class="slides-container">
     <div
       v-for="slide in slides"
-      :key="slide.cliendId"
+      :key="slide.clientId"
       class="slide-page"
       :style="getSlidePageStyles(slide)"
     >
@@ -17,14 +17,23 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import type { CSSProperties } from 'vue'
+
 import SlideElement from '@/apps/slides/components/SlideElement.vue'
+import type { SlideElementData } from '@/apps/slides/types'
 
-defineProps({
-  slides: { type: Array, required: true },
-})
+interface ExportSlide {
+  clientId?: string
+  background?: string
+  elements?: SlideElementData[]
+}
 
-const getSlidePageStyles = (slide) => {
+defineProps<{
+  slides: ExportSlide[]
+}>()
+
+const getSlidePageStyles = (slide: ExportSlide): CSSProperties => {
   return {
     inset: 0,
     background: slide.background || 'white',

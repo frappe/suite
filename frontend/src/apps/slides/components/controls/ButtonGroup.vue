@@ -29,24 +29,35 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
+import type { Component } from 'vue'
 
 import { labelClasses } from '@/apps/slides/utils/constants'
 
-const props = defineProps({
-  label: String,
-  options: {
-    type: Array,
-    default: () => [],
-  },
-  active: {
-    type: Array,
-    default: () => [],
-  },
-})
+interface ButtonGroupOption {
+  value: string
+  label: string
+  icon: Component | string
+  disabled?: boolean
+}
 
-const emit = defineEmits(['select', 'hover'])
+const props = withDefaults(
+  defineProps<{
+    label?: string
+    options?: ButtonGroupOption[]
+    active?: string[]
+  }>(),
+  {
+    options: () => [],
+    active: () => [],
+  },
+)
+
+const emit = defineEmits<{
+  select: [value: string]
+  hover: [value: string | null]
+}>()
 
 const rowClasses = 'flex h-7 w-full items-center justify-between'
 const buttonClasses =
@@ -54,7 +65,7 @@ const buttonClasses =
 const activeClasses = 'bg-surface-gray-3 text-ink-gray-7'
 const disabledClasses = 'pointer-events-none'
 
-const getButtonClasses = (option) => [
+const getButtonClasses = (option: ButtonGroupOption) => [
   buttonClasses,
   props.active.includes(option.value) && activeClasses,
   option.disabled && disabledClasses,

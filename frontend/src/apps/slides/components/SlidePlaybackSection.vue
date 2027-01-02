@@ -36,7 +36,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Button, Select, toast } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -46,6 +46,7 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { pushSlideCommands, useSlideProperty } from '@/apps/slides/composables/editProperty'
 import { editSlideCommand } from '@/apps/slides/stores/commands'
 import { currentSlide, slides } from '@/apps/slides/stores/slide'
+import type { SlideData, SlideElementData } from '@/apps/slides/types'
 import { advanceSeconds } from '@/apps/slides/utils/advanceAfter'
 import { chevronClasses, selectValueClasses } from '@/apps/slides/utils/constants'
 import { translate as __ } from '@/platform/translation'
@@ -66,10 +67,12 @@ const advancesAutomatically = computed(
 const advanceMode = computed(() => (advancesAutomatically.value ? 'after delay' : 'on click'))
 
 const waitsForVideo = computed(() =>
-  currentSlide.value.elements.some((element) => element.type === 'video' && !element.loop),
+  currentSlide.value.elements.some(
+    (element: SlideElementData) => element.type === 'video' && !element.loop,
+  ),
 )
 
-const setAdvance = (option) => {
+const setAdvance = (option: string | number | null | undefined) => {
   const automatically = option == 'after delay'
   if (automatically === advancesAutomatically.value) return
   delay.begin()
@@ -78,17 +81,20 @@ const setAdvance = (option) => {
 }
 
 const applyToAllSlides = () => {
-  const sourceSlide = currentSlide.value
-  const commands = slides.value
-    .filter((slide) => slide.advanceAfter != sourceSlide.advanceAfter)
-    .map((slide) =>
-      editSlideCommand({
-        slideId: slide.clientId,
-        property: 'advanceAfter',
-        oldValue: slide.advanceAfter,
-        newValue: sourceSlide.advanceAfter,
-      }),
-    )
+  const sourceSlide: SlideData = currentSlide.value
+  const allSlides: SlideData[] = slides.value
+  const commands = allSlides.flatMap((slide) =>
+    slide.advanceAfter != sourceSlide.advanceAfter
+      ? [
+          editSlideCommand({
+            slideId: slide.clientId,
+            property: 'advanceAfter',
+            oldValue: slide.advanceAfter,
+            newValue: sourceSlide.advanceAfter,
+          }),
+        ]
+      : [],
+  )
 
   pushSlideCommands(commands)
 

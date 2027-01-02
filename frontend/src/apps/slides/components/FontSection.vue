@@ -44,7 +44,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { Combobox, TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -82,7 +82,7 @@ const decorOptions = [
   { value: 'italic', label: 'Italic', icon: 'lucide-italic' },
   { value: 'underline', label: 'Underline', icon: 'lucide-underline' },
   { value: 'strike', label: 'Strikethrough', icon: 'lucide-strikethrough' },
-]
+] as const
 
 const caseOptions = [
   { value: 'none', label: 'As typed', icon: 'lucide-ban' },
@@ -96,7 +96,7 @@ const decorValues = computed(() =>
   decorOptions.flatMap((option) => (editorStyles[option.value] ? [option.value] : [])),
 )
 
-const onDecorToggle = (values) => {
+const onDecorToggle = (values: string[]) => {
   const changed = decorOptions.find(
     (option) => decorValues.value.includes(option.value) !== values.includes(option.value),
   )

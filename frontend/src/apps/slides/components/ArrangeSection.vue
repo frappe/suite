@@ -24,7 +24,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
 import ButtonGroup from '@/apps/slides/components/controls/ButtonGroup.vue'
@@ -64,7 +64,9 @@ const alignVerticalOptions = [
   { value: 'bottom', label: 'Align bottom', icon: AlignBottom },
 ]
 
-const isOnlyLines = computed(() => activeElements.value.every((el) => el.shapeType === 'line'))
+const isOnlyLines = computed(() =>
+  activeElements.value.every((el: { shapeType?: string }) => el.shapeType === 'line'),
+)
 
 const flipOptions = [
   { value: 'horizontal', label: 'Flip horizontal', icon: FlipHorizontal },
@@ -80,11 +82,20 @@ const alignGuideMap = {
   top: 'topEdge',
   verticalCenter: 'centerX',
   bottom: 'bottomEdge',
-}
+} as const
 
-const onAlignHover = (direction) => {
-  for (const key in guideVisibilityMap) guideVisibilityMap[key] = false
-  if (!direction || activeElementIds.value.length > 1) return
+const isAlignDirection = (dir: string): dir is keyof typeof alignGuideMap => dir in alignGuideMap
+
+const onAlignHover = (direction: string | null) => {
+  Object.assign(guideVisibilityMap, {
+    centerX: false,
+    centerY: false,
+    leftEdge: false,
+    rightEdge: false,
+    topEdge: false,
+    bottomEdge: false,
+  })
+  if (!direction || activeElementIds.value.length > 1 || !isAlignDirection(direction)) return
   guideVisibilityMap[alignGuideMap[direction]] = true
 }
 </script>

@@ -2,7 +2,7 @@
   <Section :label="__('Paragraph')">
     <PropertyRow :label="__('Align')">
       <TabButtons
-        :modelValue="editorStyles.textAlign"
+        :modelValue="editorStyles.textAlign ?? undefined"
         :options="alignOptions"
         @update:modelValue="(value) => updateProperty('textAlign', value)"
       />
@@ -15,13 +15,13 @@
       />
     </PropertyRow>
     <NumberControl
-      :modelValue="parseFloat(editorStyles.lineHeight) || 1.5"
+      :modelValue="parseFloat(String(editorStyles.lineHeight ?? '')) || 1.5"
       :label="__('Line height')"
       :min="1"
       :max="5"
       :max-digits="3"
       :step="0.1"
-      @update:modelValue="(value) => updateProperty('lineHeight', parseFloat(value))"
+      @update:modelValue="(value) => updateProperty('lineHeight', parseFloat(String(value)))"
     />
     <NumberControl
       :modelValue="editorStyles.letterSpacing || 0"
@@ -31,12 +31,12 @@
       :max="50"
       :max-digits="3"
       :step="1"
-      @update:modelValue="(value) => updateProperty('letterSpacing', parseFloat(value))"
+      @update:modelValue="(value) => updateProperty('letterSpacing', parseFloat(String(value)))"
     />
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { TabButtons } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -67,7 +67,7 @@ const listStyle = computed(() =>
 
 const showListStyle = computed(
   () =>
-    activeElements.value.every((el) => el.type !== 'table') ||
+    activeElements.value.every((el: { type?: string }) => el.type !== 'table') ||
     focusElementId.value === activeElement.value?.id,
 )
 </script>

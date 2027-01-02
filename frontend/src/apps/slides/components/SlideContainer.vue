@@ -27,7 +27,7 @@
         <SlideElement
           v-for="element in currentSlide?.elements"
           :key="`editor-${element.id}`"
-          :ref="(comp) => registerElementDiv(element.id, comp?.$el)"
+          :ref="(comp) => registerElementDiv(element.id, comp && '$el' in comp ? comp.$el : null)"
           mode="editor"
           :element
           :data-index="element.id"
@@ -53,7 +53,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core'
 import {
   computed,
@@ -67,6 +67,8 @@ import {
   ref,
   useTemplateRef,
   watch,
+  type CSSProperties,
+  type Ref,
 } from 'vue'
 
 import ConnectorPorts from '@/apps/slides/components/ConnectorPorts.vue'
@@ -121,6 +123,7 @@ import {
   slideIndex,
   updateSelectionBounds,
 } from '@/apps/slides/stores/slide'
+import type { ConnectorConfig, ConnectorEnd, Point, SlideElementData } from '@/apps/slides/types'
 import {
   getBoundTargetIds,
   getConnectorEndpoints,
@@ -141,19 +144,40 @@ import {
 import { getMinTableWidth } from '@/apps/slides/utils/tableWidths'
 import { translate } from '@/platform/translation'
 
-const props = defineProps({
-  fit: { type: Boolean, default: false },
-})
+interface BoxBounds {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
-const emit = defineEmits(['update:hasOngoingInteraction'])
+interface ResizeStartBounds extends BoxBounds {
+  rotation: number
+  type: string | undefined
+  minWidth: number
+}
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
-const ownsKeyboard = inject('ownsKeyboard', () => true)
+const props = withDefaults(
+  defineProps<{
+    fit?: boolean
+  }>(),
+  {
+    fit: false,
+  },
+)
 
-const slideContainerRef = useTemplateRef('slideContainer')
-const slideRef = useTemplateRef('slideRef')
-const selectionBoxRef = useTemplateRef('selectionBox')
-const elementContextMenuRef = useTemplateRef('elementContextMenu')
+const emit = defineEmits<{
+  'update:hasOngoingInteraction': [value: boolean]
+}>()
+
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
+const ownsKeyboard = inject<() => boolean>('ownsKeyboard', () => true)
+
+const slideContainerRef = useTemplateRef<HTMLDivElement>('slideContainer')
+const slideRef = useTemplateRef<HTMLDivElement>('slideRef')
+const selectionBoxRef = useTemplateRef<InstanceType<typeof SelectionBox>>('selectionBox')
+const elementContextMenuRef =
+  useTemplateRef<InstanceType<typeof ElementContextMenu>>('elementContextMenu')
 
 const { isDragging, positionDelta, startDragging } = useDragAndDrop()
 
@@ -172,9 +196,9 @@ const { isRotating, rotationDelta, startRotate } = useRotator()
 
 const { isRounding, maxRadius, startRound } = useCornerRadius()
 
-const hoveredElementId = ref(null)
+const hoveredElementId = ref<string | null>(null)
 const isHovered = computed(() => hoveredElementId.value === activeElement.value?.id)
-const setHovered = (id) => (hoveredElementId.value = id)
+const setHovered = (id: string | null) => (hoveredElementId.value = id)
 
 const hasOngoingInteraction = computed(
   () => isDragging.value || isResizing.value || isRotating.value,
@@ -199,6 +223,7 @@ const PROPERTIES_PANEL_WIDTH = 288
 const { isNavigationPanelOpen } = useNavigationPanel()
 const containerSize = ref({ width: 0, height: 0 })
 useResizeObserver(slideContainerRef, ([entry]) => {
+  if (!entry) return
   containerSize.value = { width: entry.contentRect.width, height: entry.contentRect.height }
 })
 
@@ -210,7 +235,7 @@ const visibleArea = computed(() => {
   return { left, width: width - left - right, height }
 })
 
-const scaleToFit = (marginX, marginY) => {
+const scaleToFit = (marginX: number, marginY: number) => {
   const { width, height } = visibleArea.value
   if (!width || !height) return MAX_EDIT_SCALE
   return Math.max(
@@ -277,7 +302,7 @@ const getSlideCursor = () => {
   return 'default'
 }
 
-const highlightElement = (element) => {
+const highlightElement = (element: SlideElementData) => {
   const toHighlight =
     activeElementIds.value.length > 1 && activeElementIds.value.includes(element.id)
   const isAutoBindTarget =
@@ -285,7 +310,7 @@ const highlightElement = (element) => {
   return toHighlight || pairElementId.value == element.id || isAutoBindTarget
 }
 
-const slideStyles = computed(() => ({
+const slideStyles = computed<CSSProperties>(() => ({
   ...slidePosition.value,
   transformOrigin: transformOrigin.value,
   transform: transform.value,
@@ -297,7 +322,7 @@ const slideStyles = computed(() => ({
 
 const mediaDragOver = ref(false)
 
-const showOverlay = (e) => {
+const showOverlay = (e: DragEvent) => {
   e.preventDefault()
   if (inReadonlyMode.value) return
   mediaDragOver.value = true
@@ -307,11 +332,16 @@ const hideOverlay = () => {
   mediaDragOver.value = false
 }
 
-const triggerSelection = (e, id) => {
+const triggerSelection = (e: MouseEvent, id: string | null | undefined) => {
   if (!id) return
 
   if (activeElementIds.value.includes(id)) {
-    if (['text', 'table'].includes(activeElement.value?.type) && !activeElement.value.locked) {
+    if (
+      activeElement.value &&
+      activeElement.value.type &&
+      ['text', 'table'].includes(activeElement.value.type) &&
+      !activeElement.value.locked
+    ) {
       focusElementId.value = id
       setEditableState()
     }
@@ -329,13 +359,13 @@ const triggerSelection = (e, id) => {
   focusElementId.value = null
 }
 
-const handleMouseUp = (e, id) => {
+const handleMouseUp = (e: MouseEvent, id: string | null | undefined) => {
   pairElementId.value = null
 
   if (!isDragging.value) triggerSelection(e, id)
 }
 
-const triggerDrag = (e, id) => {
+const triggerDrag = (e: MouseEvent, id: string | null | undefined) => {
   if (id ? findSlideElement(id)?.locked : isSelectionLocked.value) return
 
   const notEditable = id && focusElementId.value !== id
@@ -364,13 +394,13 @@ const triggerDrag = (e, id) => {
 
 const DRAG_START_THRESHOLD = 4
 
-const watchForDragIntent = (downEvent, id) => {
+const watchForDragIntent = (downEvent: MouseEvent, id: string | null | undefined) => {
   const cancelDragIntent = () => {
     window.removeEventListener('mousemove', detectDrag)
     window.removeEventListener('mouseup', cancelDragIntent)
   }
 
-  const detectDrag = (moveEvent) => {
+  const detectDrag = (moveEvent: MouseEvent) => {
     if (!moveEvent.buttons) return cancelDragIntent()
 
     const dx = moveEvent.clientX - downEvent.clientX
@@ -386,7 +416,7 @@ const watchForDragIntent = (downEvent, id) => {
   window.addEventListener('mouseup', cancelDragIntent)
 }
 
-const duplicateAndDrag = (e, id) => {
+const duplicateAndDrag = (e: MouseEvent, id: string | null | undefined) => {
   if (isSelectionLocked.value) return
 
   duplicateElements(e, activeElements.value, slideIndex.value, false).then(() => {
@@ -394,8 +424,8 @@ const duplicateAndDrag = (e, id) => {
   })
 }
 
-const findElementUnderPointer = (e) => {
-  if (!e.target?.matches?.('[data-selection-box]')) return null
+const findElementUnderPointer = (e: MouseEvent) => {
+  if (!(e.target instanceof Element) || !e.target.matches('[data-selection-box]')) return null
 
   for (const node of document.elementsFromPoint(e.clientX, e.clientY)) {
     if (!slideRef.value?.contains(node)) continue
@@ -408,7 +438,7 @@ const findElementUnderPointer = (e) => {
   return null
 }
 
-const handleMouseDown = (e, element) => {
+const handleMouseDown = (e: MouseEvent, element?: SlideElementData) => {
   if (inReadonlyMode.value || e.button == 2) return
 
   e.stopPropagation()
@@ -437,9 +467,9 @@ const activeDiv = computed(() => {
 })
 
 useResizeObserver(activeDiv, (entries) => {
-  if (!activeElement.value) return
-
   const entry = entries[0]
+  if (!activeElement.value || !entry) return
+
   const { width, height } = entry.contentRect
 
   updateSelectionBounds({
@@ -450,9 +480,9 @@ useResizeObserver(activeDiv, (entries) => {
   })
 })
 
-let dragStartBounds = null
+let dragStartBounds: { left: number; top: number } | null = null
 
-const snapRotatedPosition = (target, rotation) => {
+const snapRotatedPosition = (target: BoxBounds, rotation: number) => {
   const boundingBox = getRotatedBoundingBox(target, rotation)
   const snapped = snapForDrag(boundingBox)
   return {
@@ -461,12 +491,13 @@ const snapRotatedPosition = (target, rotation) => {
   }
 }
 
-const handlePositionChange = (total) => {
+const handlePositionChange = (total: { left: number; top: number }) => {
   if (!dragStartBounds) return
 
+  const scale = slideBounds.scale || 1
   const target = {
-    left: dragStartBounds.left + total.left / slideBounds.scale,
-    top: dragStartBounds.top + total.top / slideBounds.scale,
+    left: dragStartBounds.left + total.left / scale,
+    top: dragStartBounds.top + total.top / scale,
     width: selectionBounds.width,
     height: selectionBounds.height,
   }
@@ -478,9 +509,9 @@ const handlePositionChange = (total) => {
   updateSelectionBounds({ left: desired.left, top: desired.top })
 }
 
-let resizeStartBounds = null
+let resizeStartBounds: ResizeStartBounds | null = null
 
-const startElementResize = (e, resizer) => {
+const startElementResize = (e: MouseEvent, resizer: string) => {
   ensureExplicitHeight(activeElement.value)
 
   resizeStartBounds = {
@@ -499,7 +530,8 @@ const startElementResize = (e, resizer) => {
   startResize(e, resizer)
 }
 
-const setOffsetFromBox = (box) => {
+const setOffsetFromBox = (box: BoxBounds) => {
+  if (!resizeStartBounds) return
   interactionOffset.left = box.left - resizeStartBounds.left
   interactionOffset.top = box.top - resizeStartBounds.top
   interactionOffset.width = box.width - resizeStartBounds.width
@@ -508,7 +540,8 @@ const setOffsetFromBox = (box) => {
   updateSelectionBounds({ left: box.left, top: box.top, width: box.width, height: box.height })
 }
 
-const resizeBox = (cursorMovement) => {
+const resizeBox = (cursorMovement: Point) => {
+  if (!resizeStartBounds) return
   const keepAspect = isShiftHeld.value
   const fromCenter = isAltHeld.value
   const box = getResizedBox(resizeStartBounds, currentResizer.value, cursorMovement, {
@@ -525,26 +558,35 @@ const resizeBox = (cursorMovement) => {
 
 const PORT_SNAP_RADIUS = 14
 
-const boxFor = (bound) => bound && getTargetBox(bound.elementId)
+const boxFor = (bound: ConnectorEnd | null | undefined) => bound && getTargetBox(bound.elementId)
 
-const bindDraggedEnd = (line, end, cursor) => {
-  const other = line.connector[end === 'start' ? 'end' : 'start']
+const bindDraggedEnd = (
+  line: SlideElementData,
+  end: 'start' | 'end',
+  cursor: Point,
+): ConnectorConfig => {
+  const existing = line.connector
+  const other = existing?.[end === 'start' ? 'end' : 'start']
   const target = isMetaHeld.value ? null : getBindableAt(cursor, [line.id, other?.elementId])
-  const anchor =
-    target && (snapToPort(target.box, cursor, PORT_SNAP_RADIUS / slideBounds.scale) || 'auto')
-  bindPreview.value = target ? { elementId: target.elementId, anchor } : null
+  const anchor = target
+    ? snapToPort(target.box, cursor, PORT_SNAP_RADIUS / (slideBounds.scale || 1)) || 'auto'
+    : null
+  const bound: ConnectorEnd | null =
+    target && anchor ? { elementId: target.elementId, anchor } : null
+  bindPreview.value = bound
 
-  const connector = {
-    ...line.connector,
-    [end]: target ? { elementId: target.elementId, anchor } : null,
+  const connector: ConnectorConfig = {
+    route: existing?.route ?? 'straight',
+    start: end === 'start' ? bound : (existing?.start ?? null),
+    end: end === 'end' ? bound : (existing?.end ?? null),
   }
   pendingConnector.value = connector
   return connector
 }
 
-const draggedEnd = () => (currentResizer.value === 'line-left' ? 'start' : 'end')
+const draggedEnd = (): 'start' | 'end' => (currentResizer.value === 'line-left' ? 'start' : 'end')
 
-const routeDraggedEnd = (box, cursorMovement) => {
+const routeDraggedEnd = (box: BoxBounds & { rotation: number }, cursorMovement: Point) => {
   const line = activeElement.value
   const end = draggedEnd()
   const grabbed = getLineEndpoints(line)[end]
@@ -560,7 +602,7 @@ const routeDraggedEnd = (box, cursorMovement) => {
   )
 }
 
-const resizeElbowEnd = (cursorMovement) => {
+const resizeElbowEnd = (cursorMovement: Point) => {
   const line = activeElement.value
   const end = draggedEnd()
   const grabbed = getConnectorEndpoints(line)[end]
@@ -578,10 +620,11 @@ const resizeElbowEnd = (cursorMovement) => {
     boxFor(connector.end),
   )
   setOffsetFromBox(box)
-  pendingPoints.value = box.points
+  pendingPoints.value = box.points ?? null
 }
 
-const resizeLine = (cursorMovement) => {
+const resizeLine = (cursorMovement: Point) => {
+  if (!resizeStartBounds) return
   if (activeElement.value.points) return resizeElbowEnd(cursorMovement)
 
   const resized = getResizedLine(resizeStartBounds, currentResizer.value, cursorMovement, {
@@ -593,12 +636,14 @@ const resizeLine = (cursorMovement) => {
   rotationDelta.value = box.rotation - resizeStartBounds.rotation
 }
 
-const setOffsetFromTextBox = (box) => {
+const setOffsetFromTextBox = (box: { left: number; width: number }) => {
+  if (!resizeStartBounds) return
   interactionOffset.width = box.width - resizeStartBounds.width
   interactionOffset.left = box.left - resizeStartBounds.left
 }
 
-const resizeText = (cursorMovement) => {
+const resizeText = (cursorMovement: Point) => {
+  if (!resizeStartBounds) return
   if (!activeElement.value.width) addFixedWidthToElement()
 
   const box = getResizedTextBox(resizeStartBounds, currentResizer.value, cursorMovement)
@@ -618,9 +663,10 @@ const resizeText = (cursorMovement) => {
 const handleResize = () => {
   if (!resizeStartBounds) return
 
+  const scale = slideBounds.scale || 1
   const cursorMovement = {
-    x: pointerDelta.value.x / slideBounds.scale,
-    y: pointerDelta.value.y / slideBounds.scale,
+    x: pointerDelta.value.x / scale,
+    y: pointerDelta.value.y / scale,
   }
   const handle = currentResizer.value
   if (handle === 'text-left' || handle === 'text-right') return resizeText(cursorMovement)
@@ -629,6 +675,7 @@ const handleResize = () => {
 }
 
 const updateSlideBounds = () => {
+  if (!slideRef.value) return
   const slideRect = slideRef.value.getBoundingClientRect()
 
   slideBounds.width = slideRect.width
@@ -646,8 +693,8 @@ const handleSlideTransform = () => {
 
 watch(
   () => activeElementIds.value,
-  (newVal, oldVal) => {
-    selectionBoxRef.value?.handleSelectionChange(newVal, oldVal)
+  (newVal) => {
+    selectionBoxRef.value?.handleSelectionChange(newVal)
   },
 )
 
@@ -673,9 +720,9 @@ watch(
   () => handleResize(),
 )
 
-const onCopy = (event) => handleCopy(event, ownsKeyboard)
-const onCut = (event) => handleCut(event, ownsKeyboard)
-const onPaste = (event) => handlePaste(event, ownsKeyboard)
+const onCopy = (event: ClipboardEvent) => handleCopy(event, ownsKeyboard)
+const onCut = (event: ClipboardEvent) => handleCut(event, ownsKeyboard)
+const onPaste = (event: ClipboardEvent) => handlePaste(event, ownsKeyboard)
 
 const initSlideAndListeners = () => {
   if (!slideRef.value) return

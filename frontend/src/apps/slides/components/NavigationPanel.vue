@@ -14,7 +14,7 @@
         <div :style="virtualContainerStyles">
           <div
             v-for="virtualRow in virtualRows"
-            :key="virtualRow.key"
+            :key="String(virtualRow.key)"
             :class="getRowClasses(orderedSlides[virtualRow.index])"
             :style="getRowStyles(virtualRow)"
             @click="handleSlideClick(orderedSlides[virtualRow.index])"
@@ -47,10 +47,21 @@
   </div>
 </template>
 
-<script setup>
-import { useVirtualizer } from '@tanstack/vue-virtual'
+<script setup lang="ts">
+import { useVirtualizer, type VirtualItem } from '@tanstack/vue-virtual'
 import { ContextMenu } from 'frappe-ui'
-import { computed, inject, nextTick, onActivated, ref, useAttrs, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  inject,
+  nextTick,
+  onActivated,
+  ref,
+  useAttrs,
+  useTemplateRef,
+  watch,
+  type CSSProperties,
+  type Ref,
+} from 'vue'
 
 import ThumbnailContainer from '@/apps/slides/components/ThumbnailContainer.vue'
 import { useDragSort } from '@/apps/slides/composables/useDragSort'
@@ -60,25 +71,28 @@ import { resetFocus } from '@/apps/slides/stores/element'
 import { commandHistory } from '@/apps/slides/stores/historyMeta'
 import { presentationDoc, slidesLength } from '@/apps/slides/stores/presentation'
 import { focusedSlide, slideIndex, slides } from '@/apps/slides/stores/slide'
+import type { SlideData } from '@/apps/slides/types'
 import { labelClasses } from '@/apps/slides/utils/constants'
 import { buildSlideContextOptions } from '@/apps/slides/utils/slideMenu'
 
 const attrs = useAttrs()
 
-const inReadonlyMode = inject('inReadonlyMode', ref(false))
+const inReadonlyMode = inject<Ref<boolean>>('inReadonlyMode', ref(false))
 
-const emit = defineEmits(['changeSlide'])
+const emit = defineEmits<{
+  changeSlide: [index: number]
+}>()
 
-const openLayoutDialog = inject('openLayoutDialog', () => {})
+const openLayoutDialog = inject<(index: number) => void>('openLayoutDialog', () => {})
 
-const activeOptions = ref([])
+const activeOptions = ref<ReturnType<typeof buildSlideContextOptions>>([])
 
 const menuWrapper = computed(() => (inReadonlyMode.value ? 'div' : ContextMenu))
 const menuWrapperProps = computed(() =>
   inReadonlyMode.value ? {} : { options: activeOptions.value },
 )
 
-const handleSlideContextMenu = (index) => {
+const handleSlideContextMenu = (index: number) => {
   if (inReadonlyMode.value) return
   activeOptions.value = buildSlideContextOptions({ index, openLayoutDialog })
 }
@@ -94,20 +108,20 @@ const thumbnailScale = THUMBNAIL_WIDTH / SLIDE_WIDTH
 const thumbnailHeight = THUMBNAIL_WIDTH * SLIDE_ASPECT
 const rowSize = thumbnailHeight + ROW_GAP * 2
 
-const scrollableArea = useTemplateRef('scrollableArea')
+const scrollableArea = useTemplateRef<HTMLDivElement>('scrollableArea')
 
 const { isNavigationPanelOpen, toggleNavigationPanel } = useNavigationPanel()
 
-const handleSortEnd = (sortChange) => {
+const handleSortEnd = (sortChange: { oldIndex: number; newIndex: number } | null) => {
   if (!sortChange) return
 
   resetFocus()
-  commandHistory.execute(reorderSlidesCommand(sortChange))
+  commandHistory?.execute(reorderSlidesCommand(sortChange))
 }
 
 const slideSort = useDragSort(scrollableArea, slidesLength, rowSize, handleSortEnd)
 
-function startSort(event, index) {
+function startSort(event: MouseEvent, index: number) {
   slideSort.handleSortStart(event, index)
 }
 
@@ -138,7 +152,7 @@ const toggleButtonClasses = computed(() => {
   return `${baseClasses} absolute top-1/2 transform -transform-y-1/2 h-12 w-4 justify-center rounded-r-6 shadow-xl`
 })
 
-const orderedSlides = computed(() => {
+const orderedSlides = computed<SlideData[]>(() => {
   const startIndex = slideSort.itemStartIndex.value
   const previewIndex = slideSort.itemPreviewIndex.value
 
@@ -166,15 +180,15 @@ const rowVirtualizer = useVirtualizer(
 const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems())
 const totalSize = computed(() => rowVirtualizer.value.getTotalSize())
 
-const virtualContainerStyles = computed(() => ({
+const virtualContainerStyles = computed<CSSProperties>(() => ({
   height: `${totalSize.value}px`,
   width: '100%',
   position: 'relative',
 }))
 
-const isSlideActive = (slide) => slideIndex.value === slides.value.indexOf(slide)
+const isSlideActive = (slide: SlideData) => slideIndex.value === slides.value.indexOf(slide)
 
-const handleSlideClick = async (slide) => {
+const handleSlideClick = async (slide: SlideData) => {
   if (slideSort.shouldIgnoreClick()) return
 
   const index = slides.value.indexOf(slide)
@@ -187,14 +201,14 @@ const handleSlideClick = async (slide) => {
   emit('changeSlide', index)
 }
 
-const scrollToVirtualItem = (index, behavior = 'smooth') => {
+const scrollToVirtualItem = (index: number, behavior: 'auto' | 'smooth' = 'smooth') => {
   rowVirtualizer.value.scrollToIndex(index, {
     align: 'center',
     behavior,
   })
 }
 
-const isItemFullyVisible = (scrollElement, virtualItem) => {
+const isItemFullyVisible = (scrollElement: HTMLElement, virtualItem: VirtualItem) => {
   const viewportTop = scrollElement.scrollTop
   const viewportBottom = viewportTop + scrollElement.clientHeight
 
@@ -204,7 +218,7 @@ const isItemFullyVisible = (scrollElement, virtualItem) => {
   return itemTop >= viewportTop && itemBottom <= viewportBottom
 }
 
-const scrollToSlide = (index) => {
+const scrollToSlide = (index: number) => {
   const scrollElement = scrollableArea.value
   if (!scrollElement) return
 
@@ -219,9 +233,12 @@ const scrollToSlide = (index) => {
   }
 }
 
-const getRowClasses = (slide) => ['virtual-row-wrapper', { 'is-active': isSlideActive(slide) }]
+const getRowClasses = (slide: SlideData) => [
+  'virtual-row-wrapper',
+  { 'is-active': isSlideActive(slide) },
+]
 
-const getRowStyles = (virtualRow) => ({
+const getRowStyles = (virtualRow: VirtualItem): CSSProperties => ({
   position: 'absolute',
   top: 0,
   left: 0,

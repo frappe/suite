@@ -1,36 +1,37 @@
 <template>
   <div :style="styles" :class="indicatorClasses">
-    <div v-if="['text', 'table', 'line'].includes(type)">{{ Math.round(dimensions.width) }}</div>
+    <div v-if="type && ['text', 'table', 'line'].includes(type)">
+      {{ Math.round(dimensions.width ?? 0) }}
+    </div>
     <template v-else>
       <div>
-        {{ Math.round(dimensions.width) }} {{ __('×') }} {{ Math.round(dimensions.height) }}
+        {{ Math.round(dimensions.width ?? 0) }} {{ __('×') }}
+        {{ Math.round(dimensions.height ?? 0) }}
       </div>
     </template>
   </div>
 </template>
 
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type CSSProperties } from 'vue'
 
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { isBackgroundColorDark } from '@/apps/slides/utils/color'
 
-const props = defineProps({
-  type: {
-    type: String,
-    default: null,
+const props = withDefaults(
+  defineProps<{
+    type?: string | null
+    dimensions?: { width?: number; height?: number }
+    indicatorStyles?: CSSProperties
+  }>(),
+  {
+    type: null,
+    dimensions: () => ({}),
+    indicatorStyles: () => ({}),
   },
-  dimensions: {
-    type: Object,
-    default: () => ({}),
-  },
-  indicatorStyles: {
-    type: Object,
-    default: () => ({}),
-  },
-})
+)
 
-const styles = computed(() => ({
+const styles = computed<CSSProperties>(() => ({
   position: 'absolute',
   zIndex: 9999,
   ...props.indicatorStyles,

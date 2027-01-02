@@ -55,6 +55,7 @@
     "frontend/src/apps/*/client/**/*.ts",
     "frontend/src/apps/*/client/**/*.vue",
     "frontend/src/apps/writer/collab/**/*.ts",
+    "frontend/src/apps/slides/tinycolor2.d.ts",
     "frontend/src/apps/slides/collab/**/*.ts",
     "frontend/src/apps/slides/components/**/*.ts",
     "frontend/src/apps/slides/components/**/*.vue",

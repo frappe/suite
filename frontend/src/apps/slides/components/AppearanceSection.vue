@@ -9,7 +9,7 @@
       :max="100"
       :max-digits="3"
       :step="1"
-      @update:modelValue="(value) => updateProperty('opacity', parseFloat(value))"
+      @update:modelValue="(value) => updateProperty('opacity', parseFloat(String(value)))"
     />
     <NumberControl
       v-else
@@ -27,7 +27,7 @@
   </Section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
 import NumberControl from '@/apps/slides/components/controls/NumberControl.vue'
@@ -41,7 +41,7 @@ const { editorStyles, updateProperty } = useTextEditor()
 const opacity = useElementProperty('opacity')
 
 const textOpacity = computed(() => {
-  const value = parseFloat(editorStyles.opacity)
+  const value = parseFloat(String(editorStyles.opacity ?? ''))
   return Number.isNaN(value) ? 100 : value
 })
 

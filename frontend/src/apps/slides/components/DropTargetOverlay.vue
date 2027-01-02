@@ -8,7 +8,7 @@
   ></div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { nextTick } from 'vue'
 
 import { inCropMode } from '@/apps/slides/stores/imageCrop'
@@ -16,27 +16,27 @@ import { currentSlide } from '@/apps/slides/stores/slide'
 import { selectionColor } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 
-const emit = defineEmits(['hideOverlay'])
+const emit = defineEmits<{ hideOverlay: [] }>()
 
-const handleDragLeave = (e) => {
+const handleDragLeave = (e: DragEvent) => {
   e.preventDefault()
   emit('hideOverlay')
 }
 
-const getTargetElement = (e) => {
-  const target = document.elementFromPoint(e.clientX, e.clientY).closest('[data-index]')
+const getTargetElement = (e: DragEvent) => {
+  const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-index]')
 
   if (!target) return null
 
   const elementId = target.getAttribute('data-index')
   const element = currentSlide.value.elements.find((el) => el.id == elementId)
 
-  if (element && !element.locked && ['image', 'video'].includes(element.type)) {
+  if (element && !element.locked && element.type && ['image', 'video'].includes(element.type)) {
     return element
   }
 }
 
-const handleMediaDrop = async (e) => {
+const handleMediaDrop = async (e: DragEvent) => {
   e.preventDefault()
   emit('hideOverlay')
 
@@ -44,7 +44,7 @@ const handleMediaDrop = async (e) => {
 
   nextTick(() => {
     const targetElement = getTargetElement(e)
-    handleUploadedMedia(e.dataTransfer.files, targetElement)
+    if (e.dataTransfer?.files) handleUploadedMedia(e.dataTransfer.files, targetElement)
   })
 }
 </script>
