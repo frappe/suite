@@ -49,6 +49,7 @@ from suite.drive._core.errors import (
     rollback_savepoint as _rollback_savepoint,
 )
 from suite.drive._core.move_access import MoveAccess
+from suite.drive._core.node_details import BreadcrumbShape
 from suite.drive._core.principals import Principals, agent_columns
 from suite.drive._core.quota import admit, consume_storage_reservation, release, root_for_node
 from suite.drive._core.roles import EDIT, MANAGE, READ, UPLOAD
@@ -503,7 +504,9 @@ def _authorized_source_kind(principals: Principals, from_node: str) -> str:
     return source.kind
 
 
-def breadcrumbs(row: frappe._dict, principals: Principals, *, inclusive: bool = False) -> list[dict]:
+def breadcrumbs(
+    row: frappe._dict, principals: Principals, *, inclusive: bool = False
+) -> list[BreadcrumbShape]:
     """Return §11.3's trail from the highest visible ancestor down to the parent.
 
     The chain above a shared folder is not the caller's to see: §5.2 hides an
@@ -530,7 +533,7 @@ def breadcrumbs(row: frappe._dict, principals: Principals, *, inclusive: bool = 
         if chain
         else {}
     )
-    trail: list[dict] = []
+    trail: list[BreadcrumbShape] = []
     for node_id in chain:
         if roles.get(node_id, 0) < READ or node_id not in ancestors:
             trail = []
@@ -541,7 +544,7 @@ def breadcrumbs(row: frappe._dict, principals: Principals, *, inclusive: bool = 
     return trail
 
 
-def crumb(row: frappe._dict, role: int) -> dict:
+def crumb(row: frappe._dict, role: int) -> BreadcrumbShape:
     """Return one §11.3 breadcrumb step for an ancestor row and the caller's role there."""
     return {"name": row.name, "title": row.title, "kind": row.kind, "role": role}
 

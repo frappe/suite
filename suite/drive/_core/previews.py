@@ -16,6 +16,7 @@ from PIL import Image, ImageOps
 
 from suite.drive._core.access import require
 from suite.drive._core.errors import DriveForbidden, DriveNotFound
+from suite.drive._core.node_details import PreviewShape
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import EDIT
 from suite.drive._core.roots import reject_illegal_root_operation
@@ -230,7 +231,7 @@ def copy_preview(source: str, target: str) -> bool:
     return True
 
 
-def preview_expansions(nodes: Iterable[str]) -> dict[str, dict]:
+def preview_expansions(nodes: Iterable[str]) -> dict[str, PreviewShape]:
     """Mint batched preview URLs after an adapter explicitly requests expansion."""
     node_ids = tuple(dict.fromkeys(node for node in nodes if isinstance(node, str) and node))
     if not node_ids:

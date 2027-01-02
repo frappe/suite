@@ -61,8 +61,8 @@ to a baseline.
 10. **Debt is explicit.** Every architecture check (`suite/tests/test_architecture.py`,
     `scripts/check-import-boundaries.mjs`) carries an exact baseline
     whose entries name an owner and a removal condition. The count baselines
-    under `baselines/` (lint errors and out-of-scope type errors) and the ty
-    `exclude` list in `pyproject.toml` follow the same rule. The baseline shrinks; a new violation fails the
+    under `baselines/` (lint errors and out-of-scope type errors) follow the
+    same rule. The baseline shrinks; a new violation fails the
     check, and so does a fix that leaves its entry behind (run the check with
     `--update-baseline`).
 11. **Commit subjects** follow Conventional Commits: `<type>(<scope>): <description>`.
@@ -184,8 +184,8 @@ suite/<product>/
   bench runtime packages listed in `[tool.ty.analysis].allowed-unresolved-imports`
   (Frappe ships no `py.typed`, so `mypy` already treated `frappe.*` as `Any`,
   though typed third-party libraries such as `werkzeug`/`pydantic` are not
-  type-checked outside a bench). **Target:** no legacy modules in `exclude`.
-  Remove a module from it when `ty` reports nothing there; never add one.
+  type-checked outside a bench). No legacy module is excluded; never add one
+  to `exclude`.
 - Annotate every signature: `-> None`, `str | None`, keyword-only arguments
   after `*` for anything a caller could confuse. Use `Mapping` for read-only
   inputs and a frozen `dataclass` for a value with several fields.
@@ -419,7 +419,7 @@ run from the app directory inside a bench. A count baseline lives under
 |---|---|---|
 | Python format | `ruff format --check .` | enforced |
 | Python lint | `ruff check .` | enforced |
-| Python types | `uvx ty==1.5.0 check` (`suite/drive`, `suite/composition`, `suite/content`, `suite/writer/content`, `suite/sheets/content`) | legacy module list in `pyproject.toml` only shrinks |
+| Python types | `uvx ty==1.5.0 check` (`suite/drive`, `suite/composition`, `suite/content`, `suite/writer/content`, `suite/sheets/content`) | enforced, no legacy module excluded |
 | Architecture (imports, Drive table writes) | `bench --site <site> run-tests --module suite.tests.test_architecture` | exact baseline |
 | Backend tests | `bench --site <site> run-tests --app suite` | enforced |
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |

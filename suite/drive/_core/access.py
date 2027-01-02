@@ -30,6 +30,7 @@ from suite.drive._core.errors import (
     DriveNotFound,
     rollback_savepoint,
 )
+from suite.drive._core.node_details import AccessShape
 from suite.drive._core.people import PersonOnNode, enabled_people
 from suite.drive._core.principals import TICKET_TTL, Principals, make_ticket, ticket_ok
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, ROLES
@@ -573,7 +574,7 @@ def add_creator_grant(
     return True
 
 
-def describe(node: Mapping, principals: Principals) -> dict:
+def describe(node: Mapping, principals: Principals) -> AccessShape:
     """Answer §11.3's `access` expansion from the resolution `require` runs.
 
     Same rows, same accumulator, same deciding-link rule, so an
@@ -596,7 +597,7 @@ def describe_page(
     child_rows: Mapping[str, list],
     chain_rows: list,
     principals: Principals,
-) -> dict[str, dict]:
+) -> dict[str, AccessShape]:
     """Describe a page of children from the rows the folder page already read.
 
     §5.3 buys the whole page in three queries and `effective_roles` spends them
@@ -628,7 +629,7 @@ def describe_page(
 
 def _describe_rows(
     rows: list, depth: Mapping[str, int], principals: Principals, ticket_results: dict
-) -> dict:
+) -> AccessShape:
     principals = _allow_open(rows, principals)
     unlocked = [row for row in rows if _grant_is_unlocked(row, principals, ticket_results)]
     acc = Acc.for_chain(depth, principals)
@@ -657,7 +658,7 @@ def _describe_rows(
     }
 
 
-def _system_description() -> dict:
+def _system_description() -> AccessShape:
     return {
         "role": MANAGE,
         "via_link": None,
@@ -668,7 +669,7 @@ def _system_description() -> dict:
     }
 
 
-def _empty_description() -> dict:
+def _empty_description() -> AccessShape:
     return {
         "role": NONE,
         "via_link": None,

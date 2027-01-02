@@ -120,7 +120,7 @@ def throw_again(refusal: Exception) -> NoReturn:
     raise refusal
 
 
-def _refuse(kind: type, message: str, **fields) -> None:
+def _refuse(kind: type[Exception], message: str, **fields: object) -> NoReturn:
     """Throw `kind` so the envelope carries its message and any extra `fields`, as §11.6's `free_title`."""
     if kind is DriveLocked:
         frappe.local.response_headers["WWW-Authenticate"] = 'DriveLink realm="drive"'
@@ -490,7 +490,7 @@ def node_put_content(
     upload_id: Given = None,
     checksum: Given = None,
     content_modified: Given = None,
-) -> dict:
+) -> shapes.NodeShape:
     """Replace one file's bytes from the caller's own finished upload session."""
     principals = _principals()
     replaced = upload_core.finish_upload(
@@ -652,7 +652,7 @@ def upload_finish(
     checksum: Given = None,
     content_modified: Given = None,
     replaces: Given = None,
-) -> dict:
+) -> shapes.NodeShape:
     """Turn one finished session into a new file, or into a replacement head."""
     principals = _principals()
     node = upload_core.finish_upload(
@@ -670,7 +670,7 @@ def upload_finish(
 @frappe.whitelist(methods=["POST"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
-def upload_from_file(parent_node: Given = None, file: Given = None) -> dict:
+def upload_from_file(parent_node: Given = None, file: Given = None) -> shapes.NodeShape:
     """Move one private File the caller uploaded into a new file below `parent_node`."""
     node = upload_core.from_file(
         _principals(),
@@ -700,7 +700,7 @@ def _chunk_bytes() -> bytes:
 @_route
 def roots_discover() -> shapes.RootLocations:
     """Return the signed-in caller's active Files locations."""
-    return roots.discover(_principals())
+    return shapes.root_locations_shape(roots.discover(_principals()))
 
 
 @frappe.whitelist(methods=["GET"])
@@ -711,7 +711,7 @@ def root_usage(root: Given = None, expand: Given = None) -> shapes.RootUsage:
     `?expand=breakdown` adds bytes by type and the largest nodes.
     """
     breakdown = "breakdown" in shapes.expansions(expand, allowed=shapes.USAGE_EXPANSIONS)
-    return dict(roots.usage_for(shapes.required_text(root, "root"), _principals(), breakdown=breakdown))
+    return roots.usage_for(shapes.required_text(root, "root"), _principals(), breakdown=breakdown)
 
 
 @frappe.whitelist(methods=["PATCH"])
@@ -824,14 +824,14 @@ def node_put_grant(
     never by `$LINK:<token>` here: the token is the credential, and a path is
     what proxies log and browsers keep.
     """
-    role, expires_on, password = _grant_write(role, expires_on, password)
+    wanted_role, expiry, secret = _grant_write(role, expires_on, password)
     written = access.grant(
         shapes.required_text(node, "node"),
         _path_principal(principal),
-        role,
+        wanted_role,
         _principals(),
-        expires_on=expires_on,
-        password=password,
+        expires_on=expiry,
+        password=secret,
         send_to=shapes.text(send_to, "send_to"),
         notify=shapes.flag(notify, "notify", False),
     )
@@ -852,27 +852,28 @@ def grant_patch(
     node and principal are read from the row, so the token never leaves the
     body of a listing. Every refusal of §5.9 applies as it does on `PUT`.
     """
-    role, expires_on, password = _grant_write(role, expires_on, password)
+    wanted_role, expiry, secret = _grant_write(role, expires_on, password)
     written = access.update_grant(
         shapes.required_text(grant, "grant"),
         _principals(),
-        role=role,
-        expires_on=expires_on,
-        password=password,
+        role=wanted_role,
+        expires_on=expiry,
+        password=secret,
     )
     return shapes.grant_shape(written)
 
 
-def _grant_write(role: Given, expires_on: Given, password: Given) -> tuple[int, datetime | None, str | None]:
+def _grant_write(
+    role: Given, expires_on: Given, password: Given
+) -> tuple[int, datetime | None, str | access.Keep | None]:
     """Read the three fields a grant write shares between `PUT` and `PATCH`."""
     if role is None or role == "":
         frappe.throw(_("Drive argument role is required"), frappe.ValidationError)
-    if password is None and "password" not in frappe.form_dict:
-        password = access.KEEP
+    omitted = password is None and "password" not in frappe.form_dict
     return (
         shapes.whole(role, "role", 0),
         shapes.moment(expires_on, "expires_on"),
-        password if password is access.KEEP else shapes.text(password, "password") or None,
+        access.KEEP if omitted else shapes.text(password, "password") or None,
     )
 
 
@@ -946,9 +947,11 @@ def link_unlock(token: Given = None, password: Given = None) -> shapes.UnlockTic
     lockout answer 429 with `Retry-After`, which the boundary keeps distinct
     from a wrong password (§6.3).
     """
-    return access.unlock_link(
-        shapes.required_text(token, "token"),
-        shapes.required_text(password, "password"),
+    return shapes.unlock_ticket_shape(
+        access.unlock_link(
+            shapes.required_text(token, "token"),
+            shapes.required_text(password, "password"),
+        )
     )
 
 
@@ -963,7 +966,7 @@ def view_list(
     term: Given = None,
     type: Given = None,
     expand: Given = None,
-) -> shapes.Page[shapes.NodeShape | shapes.ArchivedRootShape]:
+) -> shapes.Page[shapes.NodeShape] | shapes.Page[shapes.ArchivedRootShape]:
     """Page one of §11.2's seven frozen discovery views.
 
     Session only. Five of the seven are answered from the caller's own
@@ -1004,7 +1007,8 @@ def view_list(
         **_view_filters(name, root, content_doctype, term, type),
     )
     if name == "archived-roots":
-        return shapes.page(result, [dict(row) for row in result["rows"]])
+        archived: list[shapes.ArchivedRootShape] = list(result["rows"])
+        return shapes.page(result, archived)
     rows = shapes.node_shapes(result["rows"])
     _mark_favourites(principals, rows)
     for answer, row in zip(rows, result["rows"], strict=True):
@@ -1058,7 +1062,9 @@ def view_clear_recents(nodes: Given = None) -> shapes.Count:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
-def node_versions(node: Given = None, limit: Given = None, cursor: Given = None) -> dict:
+def node_versions(
+    node: Given = None, limit: Given = None, cursor: Given = None
+) -> shapes.Page[shapes.VersionShape]:
     """Page one readable node's version history, newest sequence first."""
     result = versions.list_versions(
         _principals(),
@@ -1296,7 +1302,9 @@ def comment_delete(comment: Given = None) -> shapes.Count:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)
 @_route
-def node_activity(node: Given = None, limit: Given = None, cursor: Given = None) -> dict:
+def node_activity(
+    node: Given = None, limit: Given = None, cursor: Given = None
+) -> shapes.Page[shapes.ActivityShape]:
     """Page one readable node's history, newest first (§9.4). A Guest is refused with a Drive error."""
     result = activity_core.history(
         _principals(),
@@ -1382,7 +1390,7 @@ def notifications_read(notifications: Given = None, all: Given = None) -> shapes
 @_route
 def settings_get() -> shapes.UserSettings:
     """Answer the caller's own `Drive Settings` row, or its field defaults."""
-    return webdav_settings.user_settings(frappe.session.user)
+    return shapes.user_settings_shape(webdav_settings.user_settings(frappe.session.user))
 
 
 @frappe.whitelist(methods=["PATCH"])
@@ -1397,14 +1405,14 @@ def settings_patch(webdav_enabled: Given = None) -> shapes.UserSettings:
         frappe.throw(_("Drive argument webdav_enabled is required"), frappe.ValidationError)
     user = frappe.session.user
     webdav_settings.set_user_webdav_enabled(user, shapes.flag(webdav_enabled, "webdav_enabled", False))
-    return webdav_settings.user_settings(user)
+    return shapes.user_settings_shape(webdav_settings.user_settings(user))
 
 
 @frappe.whitelist(methods=["GET"])
 @_route
 def site_settings_get() -> shapes.SiteSettings | shapes.AdminSiteSettings:
     """Answer the site's Drive settings, with the admin fields for an admin."""
-    return webdav_settings.site_settings()
+    return shapes.site_settings_shape(webdav_settings.site_settings())
 
 
 @frappe.whitelist(methods=["PATCH"])
@@ -1417,14 +1425,14 @@ def site_settings_patch(webdav_enabled: Given = None) -> shapes.AdminSiteSetting
     if webdav_enabled is None:
         frappe.throw(_("Drive argument webdav_enabled is required"), frappe.ValidationError)
     webdav_settings.set_global_webdav_enabled(shapes.flag(webdav_enabled, "webdav_enabled", False))
-    return webdav_settings.site_settings()
+    return shapes.admin_site_settings_shape(webdav_settings.site_settings())
 
 
 @frappe.whitelist(methods=["GET"])
 @_route
 def webdav_get() -> shapes.WebdavHidden | shapes.WebdavOff | shapes.WebdavConnection:
     """Answer what the WebDAV panel shows the caller: `webdav_config` unchanged."""
-    return webdav_settings.webdav_access()
+    return shapes.webdav_shape(webdav_settings.webdav_access())
 
 
 @frappe.whitelist(
