@@ -8,6 +8,7 @@ export { AC_FUNS, parseAcToken }
  * @param {{ formulaInputRef: import('vue').Ref, formulaValue: import('vue').Ref<string>, sheetNames: import('vue').Ref<string[]> }} opts
  */
 export function useFormulaAutocomplete({ formulaInputRef, formulaValue, sheetNames }) {
+  /** @type {import('vue').Ref<{ name: string, kind: 'fn' | 'sheet' }[]>} */
   const acItems = ref([])
   const acIdx = ref(0)
   const acUp = ref(false)

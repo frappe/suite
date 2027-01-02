@@ -12,7 +12,7 @@ export function useClipboard({
   gridWrapRef,
   readOnly,
   isOpening = () => false,
-  holdEdit = null,
+  holdEdit = /** @type {((run: () => void) => unknown) | null} */ (null),
   currentSheet,
   activeCell,
   clipboardHas,

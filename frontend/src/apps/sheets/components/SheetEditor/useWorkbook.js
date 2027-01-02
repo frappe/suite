@@ -41,6 +41,10 @@ export function useWorkbook({
 }) {
   let engine = null
 
+  /**
+   * @param {Uint8Array | null} [snapshotBytes]
+   * @param {import('../../core/client').WorkerPort} [port]
+   */
   async function startEngine(snapshotBytes = null, port = undefined) {
     stopEngine()
     const cache = createDisplayCache()

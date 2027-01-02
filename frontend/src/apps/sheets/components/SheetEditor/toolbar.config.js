@@ -2,7 +2,12 @@ import { translate as __ } from '@/platform/translation'
 
 import { BORDER_STYLES } from '../../engine/borders.js'
 
-export function buildAlignOptions({ setAlign, setValign, align = null, valign = null }) {
+export function buildAlignOptions({
+  setAlign,
+  setValign,
+  align = /** @type {string | null} */ (null),
+  valign = /** @type {string | null} */ (null),
+}) {
   const item = (label, icon, value, current, set) => ({
     label,
     icon,
@@ -35,7 +40,7 @@ export const TEXT_WRAP_ICON = {
   wrap: 'lucide-corner-down-left',
 }
 
-export function buildTextWrapOptions({ setTextWrap, wrap = null }) {
+export function buildTextWrapOptions({ setTextWrap, wrap = /** @type {string | null} */ (null) }) {
   const labels = { overflow: 'Overflow', clip: 'Clip', wrap: 'Wrap' }
   return Object.entries(labels).map(([mode, label]) => ({
     label,
@@ -45,7 +50,10 @@ export function buildTextWrapOptions({ setTextWrap, wrap = null }) {
   }))
 }
 
-export function buildNumberFormatOptions(groups, { current = null, choose, openCustom }) {
+export function buildNumberFormatOptions(
+  groups,
+  { current = /** @type {string | null} */ (null), choose, openCustom },
+) {
   return [
     ...groups.map((g) => ({
       group: g.group,
@@ -62,7 +70,10 @@ export function buildNumberFormatOptions(groups, { current = null, choose, openC
   ]
 }
 
-export function buildCurrencyOptions(picks, { current = null, choose }) {
+export function buildCurrencyOptions(
+  picks,
+  { current = /** @type {string | null} */ (null), choose },
+) {
   return picks.map((c) => {
     const fmt = `currency:${c.code}:${c.code === 'JPY' ? 0 : 2}`
     return { label: c.label, selected: fmt === current, onClick: () => choose(fmt) }

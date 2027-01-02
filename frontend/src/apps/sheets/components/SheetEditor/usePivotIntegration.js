@@ -40,14 +40,16 @@ function _rectIntersects(ext, sel) {
  *     idle: () => Promise<void>,
  *   },
  *   sheetNames: () => string[],
+ *   formats: object,
  *   currentSheet: import('vue').Ref<string>,
+ *   activeCell: import('vue').Ref<string>,
  *   renderVersion: import('vue').Ref<number>,
- *   getGrid: () => object,
+ *   getGrid: () => object | null,
  *   contextMenu: { open: boolean },
  *   switchSheet: (name: string) => void,
  *   syncNames: () => void,
  *   history: { push: () => void },
- *   isDirty: import('vue').Ref<boolean>,
+ *   isDirty: { value: boolean },
  *   repopulateGrid: () => void,
  *   showPivot?: (id: string, table: readonly unknown[][], write: () => void) => void,
  * }} opts
@@ -72,6 +74,7 @@ export function usePivotIntegration({
   const pivotDialogOpen = ref(false)
   const pivotInitialRange = ref('')
   const pivotEditId = ref('')
+  /** @type {import('vue').Ref<import('../../engine/pivot').PivotConfig | null>} */
   const pivotEditConfig = ref(null)
   const pivotVersion = ref(0)
   const pivotBuilding = ref(false)
@@ -159,6 +162,7 @@ export function usePivotIntegration({
     })
   })
 
+  /** @type {{ label: string, icon: string, theme?: 'red', onClick: () => void }[]} */
   const pivotBannerMenuOptions = [
     { label: 'Edit pivot', icon: 'lucide-edit-2', onClick: onPivotEdit },
     { label: 'Delete pivot', icon: 'lucide-trash-2', theme: 'red', onClick: onPivotDelete },

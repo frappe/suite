@@ -27,11 +27,11 @@ export function useLinkCard({
 }) {
   const linkCard = reactive({
     open: false,
-    id: null,
+    id: /** @type {string | null} */ (null),
     r: 0,
     c: 0,
     url: '',
-    anchor: null,
+    anchor: /** @type {{ x: number, y: number } | null} */ (null),
     preview: {},
     offerReplace: false,
   })

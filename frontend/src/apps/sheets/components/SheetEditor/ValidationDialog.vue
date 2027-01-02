@@ -151,17 +151,18 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { chipPaletteColor } from '../../canvas/chip-geometry'
+import type { RuleOperator } from '../../engine/validation'
 import ColorPicker from './ColorPicker.vue'
 
 export interface ValidationRule {
   type: string
   options?: string[]
   colors?: Record<string, string>
-  operator?: string
+  operator?: RuleOperator | undefined
   min?: number | undefined
   max?: number | undefined
   message?: string | undefined
-  severity?: string | undefined
+  severity?: 'reject' | 'warn' | undefined
 }
 
 interface ListItem {
@@ -169,17 +170,28 @@ interface ListItem {
   color: string
 }
 
+interface DialogState {
+  open: boolean
+  type: string
+  operator: RuleOperator
+  val1: string
+  val2: string
+  listItems: ListItem[]
+  message: string
+  severity: 'reject' | 'warn'
+  hasRule: boolean
+}
+
 const emit = defineEmits<{ apply: [rule: ValidationRule]; remove: [] }>()
 
 const vdListEl = ref<HTMLElement | null>(null)
-const initialListItems: ListItem[] = []
-const validationDialog = reactive({
+const validationDialog = reactive<DialogState>({
   open: false,
   type: 'list',
   operator: 'between',
   val1: '',
   val2: '',
-  listItems: initialListItems,
+  listItems: [],
   message: '',
   severity: 'reject',
   hasRule: false,

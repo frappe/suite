@@ -27,6 +27,7 @@ export function useAiAssist({
   const askBusy = ref(false)
   const askError = ref('')
   const askAnswer = ref('')
+  /** @type {import('vue').Ref<{ count: number } | null>} */
   const aiPending = ref(null)
   const askSelectionLabel = ref('')
 

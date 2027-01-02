@@ -164,11 +164,24 @@ function _cellIn(cell) {
  *   all of it applied; usedCells(sn) → Promise of its filled cells;
  *   read(sn, rect, { numbers }) reads a rect.
  * @param {() => string[]} opts.sheetNames – the tab list
+ * @param {import('vue').Ref<string>} opts.currentSheet – the open tab's name
  * @param {() => string}  opts.getCurrentTitle – current document title
+ * @param {() => import('../../engine/formats').FormatsEngine} [opts.getFormats]
+ * @param {() => import('../../engine/merge').MergeEngine} [opts.getMerge]
+ * @param {() => import('../../engine/cond-format').CondFormatEngine} [opts.getCondFormat]
+ * @param {() => object} [opts.getCharts]
+ * @param {() => object[]} [opts.getSheetStores] – the other stores kept per sheet
+ * @param {() => object} [opts.getHiddenGridlines]
+ * @param {() => object} [opts.getTabColors]
+ * @param {() => object | undefined} [opts.getViews]
+ * @param {(views: Record<string, unknown>) => void} [opts.setViews]
+ * @param {(from: string, to: string) => boolean} [opts.renameSheet]
+ * @param {() => void} [opts.syncNames]
+ * @param {(name: string) => void} [opts.switchSheet]
  * @param {() => void}    opts.repopulateGrid  – full canvas repaint
  * @param {() => void}    opts.syncFlags       – sync undo/redo button state
  * @param {() => void}    opts.recordUndoStep  – record the workbook as one undo step
- * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
+ * @param {{ value: boolean }} opts.isDirty – dirty flag ref
  * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
  * @param {(at: Record<string, string>, active: Record<string, string>) => void} [opts.openAt] – show each imported sheet from the cell its file was saved scrolled to, with the cell it had active
  * @param {() => Promise<void>} [opts.flush] – resolves once the server has every change made so far
