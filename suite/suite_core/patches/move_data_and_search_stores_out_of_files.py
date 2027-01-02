@@ -1,3 +1,4 @@
+import errno
 import os
 import shutil
 from contextlib import suppress
@@ -10,6 +11,7 @@ from suite.store import get_data_base_path, get_search_base_path
 
 _LEVELS_ABOVE_AN_ACCOUNT = 2
 _REPLACE_TRIES = 10
+_TARGET_HOLDS_FILES = (errno.EEXIST, errno.ENOTEMPTY)
 
 
 def execute() -> None:
@@ -47,14 +49,15 @@ def _move(source: str, target: str, keep_fuller: bool, levels: int) -> None:
     try:
         os.rename(source, target)
         return
-    except OSError:
-        if not os.path.isdir(target):
+    except OSError as error:
+        if error.errno not in _TARGET_HOLDS_FILES:
             raise
 
     if levels:
         for name in os.listdir(source):
-            if os.path.isdir(os.path.join(source, name)):
-                _move(os.path.join(source, name), os.path.join(target, name), keep_fuller, levels - 1)
+            path = os.path.join(source, name)
+            if os.path.isdir(path) and not os.path.islink(path):
+                _move(path, os.path.join(target, name), keep_fuller, levels - 1)
     elif keep_fuller and _count_documents(source) > _count_documents(target):
         _replace(source, target)
         return

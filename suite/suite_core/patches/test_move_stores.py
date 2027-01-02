@@ -1,3 +1,4 @@
+import errno
 import os
 import shutil
 import tempfile
@@ -122,6 +123,19 @@ class MoveDataStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         self.assertEqual(self.read_blob(self.new_path, "mail", "untouched", "data.mdb"), b"old")
         self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "data.mdb"), b"new")
 
+    def test_a_link_inside_the_store_costs_nothing_where_it_points(self):
+        elsewhere = os.path.join(self.site_path, "elsewhere")
+        self.write_blob(elsewhere, "opened", "data.mdb", content=b"elsewhere")
+        self.write_blob(self.new_path, "mail", "opened", "data.mdb", content=b"new")
+        os.makedirs(self.old_path)
+        os.symlink(elsewhere, os.path.join(self.old_path, "mail"))
+
+        self.module.execute()
+
+        self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(self.read_blob(elsewhere, "opened", "data.mdb"), b"elsewhere")
+        self.assertEqual(self.read_blob(self.new_path, "mail", "opened", "data.mdb"), b"new")
+
 
 class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
     module = move_data_and_search_stores_out_of_files
@@ -174,3 +188,14 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         self.assertEqual(created_again, [account_path])
         self.assertFalse(os.path.exists(self.old_path))
         self.assertEqual(self.count_addresses("opened"), 2)
+
+    def test_a_store_on_another_filesystem_stops_the_move_and_loses_nothing(self):
+        self.write_index(self.old_path, "opened", "a@x.com", "b@x.com")
+        self.write_index(self.new_path, "opened", "c@x.com")
+
+        with mock.patch("os.rename", side_effect=OSError(errno.EXDEV, "Invalid cross-device link")):
+            with self.assertRaises(OSError):
+                self.module.execute()
+
+        self.assertTrue(os.path.isdir(os.path.join(self.old_path, "mail", "opened", "email_address")))
+        self.assertEqual(self.count_addresses("opened"), 1)
