@@ -156,12 +156,6 @@ interface AutocompleteOption {
   icon?: string
 }
 
-declare global {
-  interface AudioContext {
-    setSinkId?: (deviceId: string) => Promise<void>
-  }
-}
-
 defineProps<{
   isDialogOpen?: boolean
 }>()

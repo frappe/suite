@@ -10,12 +10,6 @@ import SPLASH_DEVICES from './splash-devices.json'
 
 export type { PushApp } from './frappe-push-notification'
 
-declare global {
-  interface Window {
-    push_relay_server_url?: string
-  }
-}
-
 export function installPwa(
   session: Pick<Session, 'status' | 'user' | 'onLogout'>,
   routes: PwaRoutes,

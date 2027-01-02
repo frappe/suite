@@ -2,12 +2,6 @@ import { api, client } from '@/api'
 
 import type { RootsDiscoverOutput, RootUsageOutput } from './generated'
 
-declare global {
-  interface Window {
-    drive_roots?: unknown
-  }
-}
-
 export type RootUsage = Pick<
   RootUsageOutput,
   'used_bytes' | 'reserved_bytes' | 'quota_bytes' | 'effective_quota'

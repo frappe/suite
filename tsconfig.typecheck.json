@@ -75,6 +75,7 @@
     "frontend/src/apps/mail/stores/**/*.vue",
     "frontend/src/apps/mail/types/**/*.ts",
     "frontend/src/apps/mail/types/**/*.vue",
+    "frontend/src/apps/meet/globals.d.ts",
     "frontend/src/apps/meet/data/**/*.ts",
     "frontend/src/apps/meet/data/**/*.vue",
     "frontend/src/apps/meet/utils/diagnostics/**/*.ts",

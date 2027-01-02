@@ -62,6 +62,5 @@
   "frontend/src/apps/people/pages/ContactView.vue": 1,
   "frontend/src/apps/slides/utils/clipboardTable.ts": 1,
   "frontend/src/apps/writer/extensions/clean-styles.ts": 2,
-  "frontend/src/apps/writer/extensions/tabs.ts": 7,
-  "frontend/src/realtime.ts": 1
+  "frontend/src/apps/writer/extensions/tabs.ts": 7
 }

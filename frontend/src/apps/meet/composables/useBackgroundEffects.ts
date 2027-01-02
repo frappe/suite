@@ -17,14 +17,6 @@ import {
 } from '../utils/compositing'
 import { WebGLManager } from '../utils/webglShaders'
 
-declare global {
-  interface MediaStreamTrackProcessorInit {
-    track?: MediaStreamTrack
-  }
-  var SelfieSegmentation:
-    typeof import('@mediapipe/selfie_segmentation').SelfieSegmentation | undefined
-}
-
 export interface BackgroundEffectOptions {
   autoFramingEnabled?: boolean
   autoFramingPaused?: boolean
