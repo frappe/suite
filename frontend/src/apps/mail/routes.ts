@@ -3,7 +3,6 @@ import type { RouteLocationNormalized, RouteParamsGeneric, RouteRecordRaw } from
 import { userStore } from '@/apps/mail/stores/user'
 import { restoreDraftCopies } from '@/apps/mail/utils/draftCopies'
 import { openedMailboxId } from '@/apps/mail/utils/unifiedFolders'
-
 import '@/apps/mail/runtime'
 
 const mailboxProps = (route: RouteLocationNormalized) => ({

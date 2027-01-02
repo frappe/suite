@@ -1,5 +1,6 @@
 export type ChatMessageToken =
-  { type: 'text'; text: string } | { type: 'link'; text: string; url: string }
+  | { type: 'text'; text: string }
+  | { type: 'link'; text: string; url: string }
 
 const URL_REGEX = /https?:\/\/[^\s<>]+/g
 const CLOSING_PUNCTUATION = '.,;:!?\'"’”…'

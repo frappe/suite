@@ -102,7 +102,8 @@ export interface RequestScope<Output = unknown> {
 }
 
 export type RequestOutcome<Output = unknown> =
-  { ok: true; output: Output } | { ok: false; error: TransportError }
+  | { ok: true; output: Output }
+  | { ok: false; error: TransportError }
 
 export interface RequestContext {
   partition(): string

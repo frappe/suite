@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import {

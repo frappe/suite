@@ -72,7 +72,10 @@ function detectSeparator(values: readonly unknown[]): string | null {
 }
 
 export type SeparatorChoice =
-  string | { kind: 'custom'; value?: string | null | undefined } | null | undefined
+  | string
+  | { kind: 'custom'; value?: string | null | undefined }
+  | null
+  | undefined
 
 export function resolveSeparator(
   values: readonly unknown[],

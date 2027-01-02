@@ -10,7 +10,8 @@ export interface SocketLike {
 }
 
 export type Room =
-  { type: 'doc'; doctype: string; name: string } | { type: 'doctype'; doctype: string }
+  | { type: 'doc'; doctype: string; name: string }
+  | { type: 'doctype'; doctype: string }
 
 export interface Realtime {
   subscribe<T = unknown>(event: string, handler: (payload: T) => void): () => void

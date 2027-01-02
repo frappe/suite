@@ -51,7 +51,14 @@ export type MoveSnap = {
 }
 
 export type ResizeHandle =
-  'northwest' | 'northeast' | 'southeast' | 'southwest' | 'north' | 'east' | 'south' | 'west'
+  | 'northwest'
+  | 'northeast'
+  | 'southeast'
+  | 'southwest'
+  | 'north'
+  | 'east'
+  | 'south'
+  | 'west'
 
 export type ResizeSnap = {
   point: Point

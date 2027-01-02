@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-
 import { createHash } from 'node:crypto'
 import { setTimeout as realWait } from 'node:timers/promises'
 import { gunzipSync, gzipSync } from 'node:zlib'

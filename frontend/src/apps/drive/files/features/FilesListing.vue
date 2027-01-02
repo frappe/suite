@@ -100,9 +100,7 @@
             /></template>
             {{ dateLabel }}
           </component>
-          <ListHeaderCell
-            ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
-          >
+          <ListHeaderCell><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell>
         </ListHeader>
         <ListSkeletonRows v-if="loading" :cells="skeletonCells()" />
         <template v-else>

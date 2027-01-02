@@ -20,7 +20,9 @@ export function hasFolderToPick(roots: DriveRoots | null | undefined): boolean {
 export type PickedItem = Pick<DriveNode, 'name' | 'parent_node' | 'root'>
 
 export type Destination =
-  { status: 'unknown' } | { status: 'allowed' } | { status: 'refused'; reason: string }
+  | { status: 'unknown' }
+  | { status: 'allowed' }
+  | { status: 'refused'; reason: string }
 
 export function itemsRoot(
   items: readonly PickedItem[],

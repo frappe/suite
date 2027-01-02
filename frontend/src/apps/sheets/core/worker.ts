@@ -30,7 +30,8 @@ export interface ErrorBody {
 }
 
 export type WorkerResponse =
-  { reqId: number; result: unknown } | { reqId: number; error: ErrorBody }
+  | { reqId: number; result: unknown }
+  | { reqId: number; error: ErrorBody }
 
 export interface WorkerHost {
   handle(request: unknown): WorkerResponse

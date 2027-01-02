@@ -156,7 +156,9 @@ interface FolderCreation {
 }
 
 type FolderOutcome =
-  { kind: 'created'; node: string } | { kind: 'skipped' } | { kind: 'refused'; message: string }
+  | { kind: 'created'; node: string }
+  | { kind: 'skipped' }
+  | { kind: 'refused'; message: string }
 
 export interface UploadQueueOptions {
   records?: UploadRecords

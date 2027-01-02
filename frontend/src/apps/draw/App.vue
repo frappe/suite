@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import './styles.css'
-
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { useDrawingDocument } from './canvas/drawingDocument'

@@ -19,7 +19,13 @@ type AdoptedKey = CallKey & { signingPubs: Map<number, CryptoKey> }
 type Receiver = { worker: Worker; connection?: string; senders: Set<number> }
 
 type OpenedValue =
-  string | number | boolean | null | undefined | OpenedValue[] | { [field: string]: OpenedValue }
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | OpenedValue[]
+  | { [field: string]: OpenedValue }
 
 const SEALED_FIELDS = new Set(['message', 'question', 'text'])
 const KEY_WAIT_MS = 10_000

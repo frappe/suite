@@ -30,7 +30,14 @@ import ShortcutStep from './ShortcutStep.vue'
 import { SUITE_APPS } from './suiteApps'
 
 type Step =
-  'welcome' | 'account' | 'workspace' | 'mail' | 'domain' | 'invite' | 'shortcut' | 'ready'
+  | 'welcome'
+  | 'account'
+  | 'workspace'
+  | 'mail'
+  | 'domain'
+  | 'invite'
+  | 'shortcut'
+  | 'ready'
 
 const { invitation } = defineProps<{
   invitation?: SetupInvitation

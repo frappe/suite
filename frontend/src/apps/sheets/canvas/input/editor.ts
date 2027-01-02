@@ -10,7 +10,9 @@ import { canInsertRef, isPickToggle, type RangePicker } from './range-picker.js'
 export type EditMode = 'enter' | 'edit'
 
 export type LeaveMove =
-  { kind: 'arrow'; dr: number; dc: number } | { kind: 'enter' } | { kind: 'tab'; back: boolean }
+  | { kind: 'arrow'; dr: number; dc: number }
+  | { kind: 'enter' }
+  | { kind: 'tab'; back: boolean }
 
 export interface EditorFormat extends CellFormat {
   drawnAlign?: string

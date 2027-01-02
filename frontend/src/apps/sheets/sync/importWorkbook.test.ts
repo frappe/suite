@@ -2,9 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 
 import { importWorkbook, type ImportedWorkbook } from './importWorkbook'
-
 import './test-workbook'
-
 import { SharedWorkbook } from './workbook'
 
 const file = (sheets: ImportedWorkbook['sheet']['sheets'], source = 'Forecast.xlsx') => ({

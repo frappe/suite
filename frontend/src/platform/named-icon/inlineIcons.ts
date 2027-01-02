@@ -1,3 +1,4 @@
+import type { Component } from 'vue'
 import Archive from '~icons/lucide/archive'
 import AtSign from '~icons/lucide/at-sign'
 import Ban from '~icons/lucide/ban'
@@ -17,7 +18,6 @@ import Send from '~icons/lucide/send'
 import Star from '~icons/lucide/star'
 import Trash2 from '~icons/lucide/trash-2'
 import X from '~icons/lucide/x'
-import type { Component } from 'vue'
 
 export const INLINE_ICONS: ReadonlyMap<string, Component> = new Map<string, Component>([
   ['archive', Archive],

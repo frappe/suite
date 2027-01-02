@@ -9,7 +9,9 @@ import { markdownOf } from '@/apps/writer/collab/markdown'
 import { writerRender } from '@/apps/writer/collab/render'
 
 type ConverterInput =
-  { legacy: LegacyBody; maxState: number } | { markdown: true } | Record<string, never>
+  | { legacy: LegacyBody; maxState: number }
+  | { markdown: true }
+  | Record<string, never>
 
 const { window } = new JSDOM('')
 function isWindowKey(name: string): name is Extract<keyof typeof window, string> {

@@ -82,7 +82,6 @@ import { getElementDiv } from '@/apps/slides/stores/elementRegistry'
 import { currentSlide } from '@/apps/slides/stores/slide'
 import type { RoomPresence } from '@/platform/collab'
 import { colourStyle } from '@/platform/collab/colours'
-
 import '@/platform/collab/peers.css'
 
 const NAME_SHOWN_MS = 3000

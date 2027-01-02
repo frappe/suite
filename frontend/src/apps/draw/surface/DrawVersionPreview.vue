@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import '../styles.css'
-
 import { provide, ref, watch } from 'vue'
 
 import { fetchVersion, type DocumentSession } from '@/apps/drive'

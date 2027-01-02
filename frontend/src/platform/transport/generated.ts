@@ -569,7 +569,13 @@ export type SiteGetOutput = {
   workspace_logo: string
   allow_public_links: boolean
   first_day_of_the_week:
-    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
+    | 'Sunday'
+    | 'Monday'
+    | 'Tuesday'
+    | 'Wednesday'
+    | 'Thursday'
+    | 'Friday'
+    | 'Saturday'
 }
 
 export type WorkspaceGetInput = Record<string, never>
@@ -585,7 +591,13 @@ export type SitePatchCompleteOnboardingOutput = {
   workspace_logo: string
   allow_public_links: boolean
   first_day_of_the_week:
-    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
+    | 'Sunday'
+    | 'Monday'
+    | 'Tuesday'
+    | 'Wednesday'
+    | 'Thursday'
+    | 'Friday'
+    | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsInput = {
@@ -593,7 +605,13 @@ export type SitePatchUpdateSiteSettingsInput = {
   workspace_logo?: string
   allow_public_links?: boolean
   first_day_of_the_week?:
-    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
+    | 'Sunday'
+    | 'Monday'
+    | 'Tuesday'
+    | 'Wednesday'
+    | 'Thursday'
+    | 'Friday'
+    | 'Saturday'
 }
 
 export type SitePatchUpdateSiteSettingsOutput = {
@@ -603,7 +621,13 @@ export type SitePatchUpdateSiteSettingsOutput = {
   workspace_logo: string
   allow_public_links: boolean
   first_day_of_the_week:
-    'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
+    | 'Sunday'
+    | 'Monday'
+    | 'Tuesday'
+    | 'Wednesday'
+    | 'Thursday'
+    | 'Friday'
+    | 'Saturday'
 }
 
 export type UsersGetInput = Record<string, never>

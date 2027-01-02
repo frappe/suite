@@ -37,7 +37,14 @@ interface CallStatus {
 }
 
 export type HostAction =
-  'admit' | 'admit_all' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
+  | 'admit'
+  | 'admit_all'
+  | 'deny'
+  | 'mute'
+  | 'remove'
+  | 'ban'
+  | 'cohost'
+  | 'end'
 
 const messages = () => ({
   removed: __('You were removed from the meeting.'),

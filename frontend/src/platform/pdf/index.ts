@@ -1,5 +1,4 @@
 import './streamValues'
-
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 pdfjs.GlobalWorkerOptions.workerPort = new Worker(new URL('./worker.ts', import.meta.url), {

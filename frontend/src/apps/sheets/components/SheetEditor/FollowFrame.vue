@@ -4,7 +4,6 @@
 
 <script setup lang="ts">
 import '@/platform/collab/peers.css'
-
 import { colourStyle, type PeerColour } from '@/platform/collab/colours'
 
 defineProps<{ colour: PeerColour }>()

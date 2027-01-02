@@ -105,7 +105,7 @@ const removeLabels = computed(() => {
 const options = computed(() => {
   const locked = !props.canArrange
   const arrange = (item: Action): Action => ({ ...item, disabled: locked })
-  const when = <T,>(cond: boolean, item: T) => (cond ? [item] : [])
+  const when = <T>(cond: boolean, item: T) => (cond ? [item] : [])
   const submenu = (label: string, icon: string, groups: Action[][]): Submenu => ({
     label,
     icon,

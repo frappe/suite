@@ -7,7 +7,9 @@ interface VersionConversion {
 }
 
 export type ConvertedState =
-  { state: Uint8Array } | { refused: string | null } | { isPending: true }
+  | { state: Uint8Array }
+  | { refused: string | null }
+  | { isPending: true }
 
 const ASK_EVERY_MS = 2000
 const WAIT_MS = 150_000

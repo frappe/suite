@@ -122,9 +122,7 @@ function details(copy: RecoveryCopy) {
       <ListHeaderCell class="hidden justify-end text-sm-medium text-ink-gray-5 md:flex">
         {{ __('Saved') }}
       </ListHeaderCell>
-      <ListHeaderCell
-        ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
-      >
+      <ListHeaderCell><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell>
     </ListHeader>
     <DriveListSkeletonRows v-if="isLoading" :cells="SKELETON_CELLS" />
     <template v-else>

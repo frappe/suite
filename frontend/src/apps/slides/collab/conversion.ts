@@ -29,7 +29,12 @@ import {
 } from './oldBody'
 
 export type RefusalDetail =
-  'element_type' | 'elements' | 'fault' | 'html' | 'magic_move' | 'setting'
+  | 'element_type'
+  | 'elements'
+  | 'fault'
+  | 'html'
+  | 'magic_move'
+  | 'setting'
 
 type DroppedKind = 'default-style' | 'horizontal-rule' | 'list-marker-style' | 'video-content'
 interface Dropped {

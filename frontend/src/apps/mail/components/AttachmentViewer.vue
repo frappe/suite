@@ -167,10 +167,8 @@
 
 <script setup lang="ts">
 import { Button, usePortalTarget } from 'frappe-ui'
-
 import 'vue-pdf-embed/dist/styles/annotationLayer.css'
 import 'vue-pdf-embed/dist/styles/textLayer.css'
-
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { getAttachmentUrl } from '@/apps/mail/resources'

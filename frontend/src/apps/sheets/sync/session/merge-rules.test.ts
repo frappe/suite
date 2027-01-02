@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import '../test-workbook'
-
 import { runCase } from './simulation/cases'
 import { HARSH, makeScript, type Mix } from './simulation/people'
 import { flaws, races } from './simulation/races'

@@ -31,7 +31,12 @@ export type Shape =
   | LineShape
 export type Scene = {
   rectangles: (
-    PlainRectangleShape | EllipseShape | DiamondShape | TextShape | ImageShape | FreeDrawShape
+    | PlainRectangleShape
+    | EllipseShape
+    | DiamondShape
+    | TextShape
+    | ImageShape
+    | FreeDrawShape
   )[]
   lines: LineShape[]
 }

@@ -35,9 +35,7 @@
       <ListHeaderCell>{{ __('Backup email address') }}</ListHeaderCell>
       <ListHeaderCell>{{ __('Invited by') }}</ListHeaderCell>
       <ListHeaderCell>{{ __('Invitation status') }}</ListHeaderCell>
-      <ListHeaderCell
-        ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
-      >
+      <ListHeaderCell><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell>
     </ListHeader>
     <ListRows v-if="list.status !== 'success'" v-slot="{ item }" :items="SKELETON_ROWS">
       <ListRow :value="item.name" class="pointer-events-none" aria-hidden="true" inert>
