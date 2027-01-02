@@ -1,7 +1,6 @@
 import errno
 import os
 import shutil
-from contextlib import suppress
 
 import frappe
 import tantivy
@@ -27,6 +26,8 @@ def execute() -> None:
     process may hold open and which refills from the mail server. Of its two search indexes it keeps
     the fuller, because only messages new to the data store are indexed, so a thin one would stay
     thin. That is usually the old one, but the new one where an update was rolled back and retried.
+    Addresses only in the other index return from cached mail, which a later patch indexes again, or
+    when their mail is read again.
     """
 
     files_path = os.path.join(get_bench_path(), "sites", frappe.local.site, "private", "files")
@@ -66,13 +67,13 @@ def _move(source: str, target: str, keep_fuller: bool, levels: int) -> None:
 
 
 def _count_documents(account_path: str) -> int:
-    """How many documents the search indexes of one account hold; one that will not open holds none."""
+    """How many documents the search indexes of one account hold.
 
-    count = 0
-    for entity in os.listdir(account_path):
-        with suppress(Exception):
-            count += tantivy.Index.open(os.path.join(account_path, entity)).searcher().num_docs
-    return count
+    Raises if an index will not open: counted as empty, it would be deleted for a thinner one.
+    """
+
+    paths = [entry.path for entry in os.scandir(account_path) if entry.is_dir()]
+    return sum(tantivy.Index.open(path).searcher().num_docs for path in paths if tantivy.Index.exists(path))
 
 
 def _replace(source: str, target: str) -> None:

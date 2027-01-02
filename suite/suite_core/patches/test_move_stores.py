@@ -60,16 +60,6 @@ class MoveStorePatchTests:
             self.read_blob(self.new_path, "mail", "account%40example.com", "data.mdb"), b"blob-bytes"
         )
 
-    def test_drops_old_store_when_destination_exists(self):
-        self.write_blob(self.old_path, "mail", "stale.mdb", content=b"stale")
-        self.write_blob(self.new_path, "mail", "fresh.mdb", content=b"fresh")
-
-        self.module.execute()
-
-        self.assertFalse(os.path.exists(self.old_path))
-        self.assertEqual(os.listdir(os.path.join(self.new_path, "mail")), ["fresh.mdb"])
-        self.assertEqual(self.read_blob(self.new_path, "mail", "fresh.mdb"), b"fresh")
-
     def test_rerun_after_successful_move_is_a_noop(self):
         self.write_blob(self.old_path, "mail", "data.mdb", content=b"blob-bytes")
         self.module.execute()
@@ -97,12 +87,24 @@ class MoveStorePatchTests:
         self.assertEqual(self.read_blob(target, "mail", "data.mdb"), b"blob-bytes")
 
 
-class MoveBlobStoreOutOfFiles(MoveStorePatchTests, unittest.TestCase):
+class MoveBlobStorePatchTests(MoveStorePatchTests):
+    def test_drops_old_store_when_destination_exists(self):
+        self.write_blob(self.old_path, "mail", "stale.mdb", content=b"stale")
+        self.write_blob(self.new_path, "mail", "fresh.mdb", content=b"fresh")
+
+        self.module.execute()
+
+        self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(os.listdir(os.path.join(self.new_path, "mail")), ["fresh.mdb"])
+        self.assertEqual(self.read_blob(self.new_path, "mail", "fresh.mdb"), b"fresh")
+
+
+class MoveBlobStoreOutOfFiles(MoveBlobStorePatchTests, unittest.TestCase):
     module = move_blob_store_out_of_files
     old_relative = ("private", "files", "blob-store")
 
 
-class MoveBlobStoreOutOfPrivate(MoveStorePatchTests, unittest.TestCase):
+class MoveBlobStoreOutOfPrivate(MoveBlobStorePatchTests, unittest.TestCase):
     module = move_blob_store_out_of_private
     old_relative = ("private", "blob-store")
 
@@ -198,4 +200,17 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
                 self.module.execute()
 
         self.assertTrue(os.path.isdir(os.path.join(self.old_path, "mail", "opened", "email_address")))
+        self.assertEqual(self.count_addresses("opened"), 1)
+
+    def test_an_index_that_will_not_open_stops_the_move_and_loses_nothing(self):
+        self.write_index(self.old_path, "opened", "a@x.com", "b@x.com")
+        self.write_index(self.new_path, "opened", "c@x.com")
+        old_index = os.path.join(self.old_path, "mail", "opened", "email_address")
+        with open(os.path.join(old_index, "meta.json"), "w") as f:
+            f.write("unreadable")
+
+        with self.assertRaises(ValueError):
+            self.module.execute()
+
+        self.assertTrue(os.path.isdir(old_index))
         self.assertEqual(self.count_addresses("opened"), 1)
