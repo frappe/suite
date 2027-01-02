@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
-import { appRoot, compareBaseline } from './baseline.mjs'
+const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const args = process.argv.slice(2)
 const fix = args.includes('--fix')
@@ -13,16 +14,9 @@ const files = args
   .filter((arg) => !arg.startsWith('--'))
   .map((arg) => relativeToApp(path.resolve(arg)))
 
-const vueBaselineRules = new Set(['vue/block-lang'])
 const jsSourcePattern = /\.(?:[cm]?[jt]sx?|vue)$/
 
-const hardErrors = []
-const baselinedErrors = new Map()
-
-function recordBaselined(key, detail) {
-  if (!baselinedErrors.has(key)) baselinedErrors.set(key, [])
-  baselinedErrors.get(key).push(detail)
-}
+const errors = []
 
 function runOxlint() {
   const targets = files.length ? files.filter((file) => jsSourcePattern.test(file)) : ['.']
@@ -40,7 +34,7 @@ function runOxlint() {
   })
   if (run.error) throw run.error
   if (run.signal) {
-    hardErrors.push(`oxlint terminated by ${run.signal}`)
+    errors.push(`oxlint terminated by ${run.signal}`)
     return
   }
 
@@ -52,7 +46,7 @@ function runOxlint() {
   } catch {
     if (run.stderr.trim()) console.error(run.stderr.trim())
     if (run.stdout.trim()) console.error(run.stdout.trim())
-    hardErrors.push(`oxlint exited with status ${run.status} and invalid JSON output`)
+    errors.push(`oxlint exited with status ${run.status} and invalid JSON output`)
     return
   }
 
@@ -66,13 +60,12 @@ function runOxlint() {
     const span = diagnostic.labels?.[0]?.span
     const location = span ? `${file}:${span.line}:${span.column}` : file
     const rule = diagnostic.code ?? 'oxlint'
-    const detail = `${location} ${diagnostic.message} [${rule}]`
-    hardErrors.push(detail)
+    errors.push(`${location} ${diagnostic.message} [${rule}]`)
   }
 
   if (run.status !== 0 && errorCount === 0) {
     if (run.stderr.trim()) console.error(run.stderr.trim())
-    hardErrors.push(`oxlint exited with status ${run.status} without reporting error diagnostics`)
+    errors.push(`oxlint exited with status ${run.status} without reporting error diagnostics`)
   }
 }
 
@@ -103,12 +96,7 @@ async function runVueEslint() {
     for (const message of result.messages) {
       if (message.severity !== 2) continue
       const rule = message.ruleId ?? 'parse'
-      const detail = `${file}:${message.line}:${message.column} ${message.message} [${rule}]`
-      if (vueBaselineRules.has(rule)) {
-        recordBaselined(`${file}|${rule}`, detail)
-      } else {
-        hardErrors.push(detail)
-      }
+      errors.push(`${file}:${message.line}:${message.column} ${message.message} [${rule}]`)
     }
   }
 }
@@ -116,19 +104,13 @@ async function runVueEslint() {
 runOxlint()
 await runVueEslint()
 
-if (hardErrors.length) {
-  console.error(`Lint failed with ${hardErrors.length} error(s):`)
-  for (const error of hardErrors) console.error(`  ${error}`)
+if (errors.length) {
+  console.error(`Lint failed with ${errors.length} error(s):`)
+  for (const error of errors) console.error(`  ${error}`)
   process.exit(1)
 }
 
-const failed = compareBaseline(
-  'lint error',
-  baselinedErrors,
-  'eslint.json',
-  files.length ? files : undefined,
-)
-if (failed) process.exitCode = 1
+console.log('Lint passed (0 errors).')
 
 function relativeToApp(absolute) {
   return path.relative(appRoot, absolute).replaceAll('\\', '/')

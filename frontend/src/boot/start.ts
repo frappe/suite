@@ -14,8 +14,9 @@ export async function loadDevBoot(): Promise<void> {
     !message.csrf_token
   )
     throw new Error('Suite boot data has no CSRF token')
-  const { desk_theme, ...boot } = message
-  if (typeof desk_theme === 'string')
-    document.documentElement.dataset.themeMode = desk_theme.toLowerCase()
+  const deskTheme = 'desk_theme' in message ? message.desk_theme : undefined
+  if (typeof deskTheme === 'string')
+    document.documentElement.dataset.themeMode = deskTheme.toLowerCase()
+  const boot = Object.fromEntries(Object.entries(message).filter(([key]) => key !== 'desk_theme'))
   Object.assign(window, boot)
 }
