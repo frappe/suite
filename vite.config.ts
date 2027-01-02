@@ -11,7 +11,7 @@ import { gzippedAsset } from './scripts/vite-gzipped-asset.mjs'
 
 const frappeUIPath = path.resolve(import.meta.dirname, 'frappe-ui/src/index.ts')
 const frappeUIExperimentalPath = path.resolve(import.meta.dirname, 'frappe-ui/experimental.ts')
-const flockSdkPath = path.resolve(import.meta.dirname, 'flock/packages/core/src/index.ts')
+const flockSdkPath = path.resolve(import.meta.dirname, 'flock/packages/core/src/call/index.ts')
 const localFlockSdk = process.env.SUITE_FLOCK_SDK === 'local'
 if (localFlockSdk && !fs.existsSync(flockSdkPath)) {
   throw new Error('No Flock checkout at flock/. Run `git submodule update --init flock`.')

@@ -1,3 +1,4 @@
+import type { CallEvents } from '@frappe/finch'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, shallowRef } from 'vue'
@@ -10,7 +11,7 @@ import {
   setSelectedBackgroundImage,
 } from '../data/backgroundEffects'
 import { setNoiseCancellationEnabled } from '../data/mediaPreferences'
-import type { LocalInput, MediaProcessor, MediaSnapshot, MeetingSession } from './sdk'
+import type { Call, LocalInput, MediaProcessor } from './sdk'
 import { useMediaEffects } from './useMediaEffects'
 
 interface ErrorRef {
@@ -59,27 +60,26 @@ class FakeMediaStream {
 const makeTrack = (id: string, kind: 'video' | 'audio') =>
   fromPartial<MediaStreamTrack>({ id, kind, readyState: 'live', stop: vi.fn() })
 
-const emptySnapshot = (patch: Partial<MediaSnapshot> = {}): MediaSnapshot => ({
-  state: 'joined',
-  participants: [],
-  publications: [],
-  remoteTracks: [],
-  localTracks: {},
-  visibleCameraLimit: 16,
-  ...patch,
-})
-
 function mount() {
   const setProcessor = vi
-    .fn<(source: LocalInput, processor: MediaProcessor | undefined) => Promise<void>>()
+    .fn<(source: LocalInput, processor: MediaProcessor | null) => Promise<void>>()
     .mockResolvedValue(undefined)
-  const client = shallowRef<MeetingSession | undefined>(
-    fromPartial<MeetingSession>({ setProcessor }),
-  )
-  const snapshot = shallowRef<MediaSnapshot | undefined>(emptySnapshot())
+  const input = (source: LocalInput) => ({
+    setProcessor: (processor: MediaProcessor | null) => setProcessor(source, processor),
+  })
+  let fail: (failure: CallEvents['processorFailed']) => void = () => {}
+  const on = (_event: string, listener: typeof fail) => {
+    fail = listener
+    return () => {}
+  }
+  const client = shallowRef(fromPartial<Call>({ mic: input('mic'), camera: input('camera'), on }))
   const scope = effectScope()
-  scope.run(() => useMediaEffects(client, snapshot))
-  return { setProcessor, client, snapshot, stop: () => scope.stop() }
+  scope.run(() => useMediaEffects(client))
+  return {
+    setProcessor,
+    failProcessor: (source: LocalInput) => fail({ source, cause: new Error('boom') }),
+    stop: () => scope.stop(),
+  }
 }
 
 beforeEach(() => {
@@ -143,7 +143,7 @@ describe('useMediaEffects', () => {
 
       setBackgroundBlurEnabled(false)
       await nextTick()
-      expect(setProcessor).toHaveBeenLastCalledWith('camera', undefined)
+      expect(setProcessor).toHaveBeenLastCalledWith('camera', null)
     } finally {
       stop()
       expect(mocks.disposeBackgroundEffects).toHaveBeenCalledOnce()
@@ -173,16 +173,16 @@ describe('useMediaEffects', () => {
 
       setNoiseCancellationEnabled(false)
       await nextTick()
-      expect(setProcessor).toHaveBeenLastCalledWith('mic', undefined)
+      expect(setProcessor).toHaveBeenLastCalledWith('mic', null)
     } finally {
       stop()
       expect(mocks.stopNoiseCancellation).toHaveBeenCalledOnce()
     }
   })
 
-  it('handles processor errors and unregisters the processor on snapshot processorError', async () => {
+  it('handles processor errors and unregisters the processor when the call reports a failure', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { setProcessor, snapshot, stop } = mount()
+    const { setProcessor, failProcessor, stop } = mount()
     setProcessor.mockRejectedValueOnce(new Error('GPU failure'))
 
     try {
@@ -204,11 +204,8 @@ describe('useMediaEffects', () => {
         micProcessor!(makeTrack('raw-mic', 'audio'), { onError: vi.fn() }),
       ).rejects.toThrow('Worklet load failed')
 
-      snapshot.value = emptySnapshot({
-        processorError: { code: 'processor_failed', source: 'mic', cause: new Error('boom') },
-      })
-      await nextTick()
-      expect(setProcessor).toHaveBeenLastCalledWith('mic', undefined)
+      failProcessor('mic')
+      expect(setProcessor).toHaveBeenLastCalledWith('mic', null)
       expect(mocks.toastWarning).toHaveBeenCalledTimes(2)
     } finally {
       stop()

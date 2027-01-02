@@ -126,13 +126,6 @@
           />
         </template>
       </MeetingStageFrame>
-      <audio
-        v-for="id in remoteAudioIds"
-        :key="id"
-        :ref="(element) => setRemoteAudio(id, element)"
-        autoplay
-        :data-participant-id="id"
-      />
     </template>
 
     <MeetStatusScreen
@@ -330,7 +323,7 @@ import { createChat } from '../media/chat'
 import { captureErrorMessage, openInput, withDefaultDevice } from '../media/deviceCapture'
 import { useDiagnostics } from '../media/diagnostics'
 import type { CallRoute } from '../media/route'
-import type { Source } from '../media/sdk'
+import { givenName, type Source } from '../media/sdk'
 import { useCallActivity } from '../media/useCallActivity'
 import { useCaptions } from '../media/useCaptions'
 import { useConnection, type HostAction } from '../media/useConnection'
@@ -348,7 +341,6 @@ const props = defineProps<{ meetingId: string; route: Promise<CallRoute> }>()
 const emit = defineEmits<{ 'reload-route': [] }>()
 const {
   client,
-  sdk,
   snapshot,
   state,
   error,
@@ -371,9 +363,9 @@ const {
   props.meetingId,
   props.route,
   () => emit('reload-route'),
-  (tracks) => {
-    void setPreview('mic', Boolean(tracks.mic))
-    void setPreview('camera', Boolean(tracks.camera))
+  (inputs) => {
+    void setPreview('mic', inputs.mic)
+    void setPreview('camera', inputs.camera)
     toast.info(__('Restarting the call with end-to-end encryption'))
   },
 )
@@ -383,7 +375,7 @@ const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } 
   snapshot,
   () => state.value === 'joined' && route.value.captions,
 )
-useMediaEffects(client, snapshot)
+useMediaEffects(client)
 
 const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
 const title = computed(() => previewDetails.data?.title || props.meetingId)
@@ -405,10 +397,14 @@ onScopeDispose(
   ]),
 )
 const local = computed(() => {
-  const participant = snapshot.value?.participants.find((peer) => peer.local)
+  const participant = snapshot.value?.participants.find((peer) => peer.isLocal)
   return {
-    user_id: participant?.connection ?? 'local',
-    full_name: participant?.name || guestName.value || session.user.value?.fullName || __('You'),
+    user_id: participant?.id ?? 'local',
+    full_name:
+      (participant && givenName(participant)) ||
+      guestName.value ||
+      session.user.value?.fullName ||
+      __('You'),
     is_guest: session.status.value !== 'authenticated',
   }
 })
@@ -439,26 +435,11 @@ const chatAvatars = computed<Record<string, string>>(() => ({
 const expectedParticipants = computed(() =>
   (route.value.participants ?? []).filter((person) => person.user_id !== session.user.value?.id),
 )
-const {
-  grid,
-  participants,
-  peers,
-  localTracks,
-  remoteAudioIds,
-  remoteAudioBlocked,
-  resumeRemoteAudio,
-  setRemoteAudio,
-  startSpeakerDetection,
-} = useStage(
+const { grid, participants, peers, localTracks, startSpeakerDetection } = useStage(
   computed(() =>
-    snapshot.value?.participants.some((peer) => peer.local) ? snapshot.value : undefined,
+    snapshot.value?.participants.some((peer) => peer.isLocal) ? snapshot.value : undefined,
   ),
   local,
-  (element, track, ...handlers) => {
-    if (sdk.value) return sdk.value.attachTrack(element, track, ...handlers)
-    element.srcObject = new MediaStream([track])
-    return () => (element.srcObject = null)
-  },
   client,
   () => {
     toast.error(__('Could not update video quality.'))
@@ -468,9 +449,9 @@ const {
   chatAvatars,
   expectedParticipants,
 )
-const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.connection ?? '')
+const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.id ?? '')
 const cohostIds = computed(() =>
-  peers.value.filter((peer) => peer.role === 'cohost').map((peer) => peer.connection),
+  peers.value.filter((peer) => peer.role === 'cohost').map((peer) => peer.id),
 )
 const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
 const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
@@ -540,10 +521,10 @@ async function stopRecording() {
 const peopleOpen = ref(false)
 const chatStore = useChatStore()
 const chatNames = computed(() =>
-  Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
+  Object.fromEntries(peers.value.map((peer) => [peer.userId, peer.name])),
 )
 const participantNames = computed(() =>
-  Object.fromEntries(peers.value.map((peer) => [peer.connection, peer.name ?? peer.subject])),
+  Object.fromEntries(peers.value.map((peer) => [peer.id, peer.name])),
 )
 const diagnostics = useDiagnostics({
   client,
@@ -561,8 +542,8 @@ async function reportProblem() {
 const captionParticipants = computed(() =>
   Object.fromEntries(
     peers.value.map((peer) => [
-      peer.connection,
-      { full_name: peer.name, avatar: chatAvatars.value[peer.subject] },
+      peer.id,
+      { full_name: givenName(peer), avatar: chatAvatars.value[peer.userId] },
     ]),
   ),
 )
@@ -720,20 +701,26 @@ watch(isRecovering, (recovering) => {
     void refreshStatus()
   }
 })
-watch(remoteAudioBlocked, (blocked) => {
-  if (blocked)
-    toast(__('Your browser paused meeting audio.'), {
-      id: AUDIO_BLOCKED_TOAST_ID,
-      duration: Number.POSITIVE_INFINITY,
-      action: { label: __('Enable audio'), onClick: resumeRemoteAudio },
-    })
-  else toast.dismiss(AUDIO_BLOCKED_TOAST_ID)
-})
+watch(
+  () => snapshot.value?.speaker.blocked ?? false,
+  (blocked) => {
+    if (blocked)
+      toast(__('Your browser paused meeting audio.'), {
+        id: AUDIO_BLOCKED_TOAST_ID,
+        duration: Number.POSITIVE_INFINITY,
+        action: {
+          label: __('Enable audio'),
+          onClick: () => void client.value?.speaker.resume(),
+        },
+      })
+    else toast.dismiss(AUDIO_BLOCKED_TOAST_ID)
+  },
+)
 
 const aloneCallReminder = useAloneCallReminder(() => {
   if (state.value !== 'joined') return 'inactive'
   if (isRecovering.value) return 'reconnecting'
-  return peers.value.some((peer) => !peer.local) ? 'shared' : 'alone'
+  return peers.value.some((peer) => !peer.isLocal) ? 'shared' : 'alone'
 })
 
 const isPresenting = computed(() => Boolean(localTracks.value.screen))
@@ -761,23 +748,22 @@ onScopeDispose(() => presenceNotifier.dispose())
 
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
   if (currentState !== 'joined' || previousState !== 'joined' || isRecovering.value) return
-  const existing = new Set(previous.map((peer) => peer.subject))
-  const present = new Set(current.map((peer) => peer.subject))
+  const existing = new Set(previous.map((peer) => peer.userId))
+  const present = new Set(current.map((peer) => peer.userId))
   for (const peer of current) {
-    if (peer.local || existing.has(peer.subject)) continue
-    const name = peer.name || peer.subject
+    if (peer.isLocal || existing.has(peer.userId)) continue
     presenceNotifier.joined({
-      id: peer.subject,
-      name,
-      avatar: chatAvatars.value[peer.subject],
+      id: peer.userId,
+      name: peer.name,
+      avatar: chatAvatars.value[peer.userId],
     })
   }
   for (const peer of previous) {
-    if (peer.local || present.has(peer.subject)) continue
+    if (peer.isLocal || present.has(peer.userId)) continue
     presenceNotifier.left({
-      id: peer.subject,
-      name: peer.name || peer.subject,
-      avatar: chatAvatars.value[peer.subject],
+      id: peer.userId,
+      name: peer.name,
+      avatar: chatAvatars.value[peer.userId],
     })
   }
 })
@@ -789,15 +775,13 @@ const waitingUsers = computed(() =>
     isGuest: user.is_guest,
   })),
 )
-const hasCallClosed = computed(
-  () => state.value === 'joined' && snapshot.value?.state === 'closed' && !isRecovering.value,
-)
+const hasCallClosed = computed(() => state.value === 'joined' && snapshot.value?.status === 'ended')
 watch(
   (): MeetingSituation => ({
     state: hasCallClosed.value ? 'closed' : state.value,
     recovering: isRecovering.value,
     participants: peers.value.length,
-    company: peers.value.filter((peer) => !peer.local).map((peer) => peer.subject),
+    company: peers.value.filter((peer) => !peer.isLocal).map((peer) => peer.userId),
     presenting: isPresenting.value,
     managing: canManage.value,
     waiting: waitingUsers.value.map((user) => user.userId),
@@ -807,17 +791,17 @@ watch(
   { immediate: true },
 )
 
-function lowerHand(connection: string) {
-  const target = peers.value.find((participant) => participant.connection === connection)
-  if (target) void activity.lowerHand(target.subject)
+function lowerHand(id: string) {
+  const target = peers.value.find((participant) => participant.id === id)
+  if (target) void activity.lowerHand(target.userId)
 }
 async function targetAction(action: HostAction, id: string) {
-  const peer = peers.value.find((participant) => participant.connection === id)
+  const peer = peers.value.find((participant) => participant.id === id)
   if (!peer) return
-  let target = callState.value?.participants?.[peer.subject]
+  let target = callState.value?.participants?.[peer.userId]
   if (!target) {
     await refreshStatus()
-    target = callState.value?.participants?.[peer.subject]
+    target = callState.value?.participants?.[peer.userId]
   }
   if (target) void control(action, target)
 }
@@ -854,7 +838,7 @@ const previewGeneration = { mic: 0, camera: 0 }
 const opening = ref({ mic: false, camera: false })
 const previewTrack = (source: 'mic' | 'camera') => (source === 'mic' ? previewMic : previewCamera)
 const isOn = (source: 'mic' | 'camera') =>
-  Boolean(localTracks.value[source] ?? previewTrack(source).value) || opening.value[source]
+  Boolean(snapshot.value?.[source].enabled || previewTrack(source).value) || opening.value[source]
 const deviceId = (source: 'mic' | 'camera') =>
   source === 'mic' ? selectedMicId.value : selectedCameraId.value
 async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
@@ -901,10 +885,16 @@ async function toggleSource(
 ) {
   if (source === 'mic' && enabled) endHostMute()
   if (!enabled && source !== 'screen') void setPreview(source, false)
-  const change = () =>
-    withDefaultDevice(source === 'screen' ? '' : deviceId(source), async (id) =>
-      client.value?.setSource(source, enabled, id || undefined),
-    )
+  const change = async () => {
+    const call = client.value
+    if (!call) return
+    if (source === 'screen') return enabled ? call.screen.start() : call.screen.stop()
+    if (!enabled) return call[source].disable()
+    return withDefaultDevice(deviceId(source), async (id) => {
+      await call[source].setDevice(id)
+      await call[source].enable()
+    })
+  }
   try {
     try {
       await change()
@@ -938,8 +928,8 @@ async function changeDevice(event: unknown) {
   const id = change.deviceId
   if (typeof id !== 'string') return
   if (change.type === 'speaker') {
-    if (state.value === 'joined' && client.value?.speakerSupported) {
-      await client.value.selectSpeaker(id).catch(() => {
+    if (state.value === 'joined' && client.value?.snapshot.speaker.canSelect) {
+      await client.value.speaker.setDevice(id).catch(() => {
         toast.error(__('Could not change the speaker.'))
       })
     }
@@ -947,8 +937,8 @@ async function changeDevice(event: unknown) {
   }
   if (change.type !== 'microphone' && change.type !== 'camera') return
   const source = change.type === 'microphone' ? 'mic' : 'camera'
-  if (state.value === 'joined' && localTracks.value[source]) {
-    await client.value?.selectDevice(source, id).catch(() => {
+  if (state.value === 'joined' && snapshot.value?.[source].enabled) {
+    await client.value?.[source].setDevice(id).catch(() => {
       toast.error(__('Could not change the input device.'))
     })
   } else if (isOn(source)) {
@@ -969,8 +959,8 @@ function join(name?: string) {
         if (state.value === 'joined' && isOn(source)) await toggleSource(source, true)
         void setPreview(source, false)
       }
-      if (selectedSpeakerId.value && client.value?.speakerSupported) {
-        await client.value.selectSpeaker(selectedSpeakerId.value).catch(() => {})
+      if (selectedSpeakerId.value && client.value?.snapshot.speaker.canSelect) {
+        await client.value.speaker.setDevice(selectedSpeakerId.value).catch(() => {})
       }
     },
   })

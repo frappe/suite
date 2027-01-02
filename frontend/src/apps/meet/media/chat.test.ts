@@ -5,6 +5,7 @@ import type { SocketLike } from '@/platform/realtime'
 import { TransportError } from '@/platform/transport'
 
 import { createCallEncryption, type CallEncryption } from './callEncryption'
+import { callSnapshot, person } from './callFixtures'
 import { createChat } from './chat'
 
 const mutation = vi.hoisted(() => vi.fn())
@@ -311,14 +312,7 @@ it('seals what it sends and shows only text it can open, in order', async () => 
   const encryption = createCallEncryption({
     meetingId: 'room',
     participantId: () => 'guest',
-    snapshot: () => ({
-      state: 'joined',
-      participants: [{ connection: 'c', subject: 'guest' }],
-      publications: [],
-      remoteTracks: [],
-      localTracks: {},
-      visibleCameraLimit: 16,
-    }),
+    snapshot: () => callSnapshot({ participants: [person('c', { userId: 'guest' })] }),
     server: {
       offer: async (offer) => ({ accepted: offers.push(offer) > 0 }),
       commit: async (commit) => ({ accepted: (epoch = commit.epoch) > 0 }),

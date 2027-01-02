@@ -9,8 +9,8 @@ import { TransportError } from '@/platform/transport'
 import { canEncryptCalls, createCallEncryption, type CallEncryption } from './callEncryption'
 import type { ChatAccess } from './chat'
 import type { CallRoute } from './route'
-import { loadSdk, type MediaGrant, type MediaSnapshot, type MeetingSession } from './sdk'
-import { CallTelemetry, errorCodeOf } from './telemetry'
+import { errorCodeOf, loadSdk, type Call, type CallSnapshot, type MediaGrant } from './sdk'
+import { CallTelemetry } from './telemetry'
 
 interface Admission {
   chat?: ChatAccess
@@ -62,11 +62,16 @@ const messages = () => ({
   encryption_unsupported: __('Update your browser to join this end-to-end encrypted meeting.'),
 })
 
+export interface JoinedInputs {
+  mic: boolean
+  camera: boolean
+}
+
 export function useConnection(
   meetingId: string,
   loading: Promise<CallRoute>,
   reloadRoute: () => void,
-  onRestart: (tracks: MediaSnapshot['localTracks']) => void,
+  onRestart: (inputs: JoinedInputs) => void,
 ) {
   const session = useSession()
 
@@ -87,8 +92,8 @@ export function useConnection(
     )
   })
   const sdk = shallowRef<Awaited<ReturnType<typeof loadSdk>>>()
-  const client = shallowRef<MeetingSession>()
-  const snapshot = shallowRef<MediaSnapshot>()
+  const client = shallowRef<Call>()
+  const snapshot = shallowRef<CallSnapshot>()
   const encryption = shallowRef<CallEncryption>()
   const callState = shallowRef<CallStatus>()
   const chatAccess = shallowRef<ChatAccess>()
@@ -220,113 +225,106 @@ export function useConnection(
       encryption.value = createEncryption()
     }
     const callEncryption = encryption.value
-    let pinnedGrant: Omit<MediaGrant, 'token'> | undefined
-    const transport = route.value.transport
-    const options: ConstructorParameters<typeof finch.MeetingSession>[0] = {
-      ...callEncryption?.sessionOptions,
-      recovery: {
-        recapture: true,
-        async freshGrant() {
-          if (disposed || activation !== epoch || !pinnedGrant) {
-            throw new finch.AuthorizationError('action_denied', 'The call has ended.')
-          }
-          let response: Admission
-          try {
-            response = await api<Admission>('renew')
-          } catch (cause) {
-            if (
-              cause instanceof TransportError &&
-              (cause.type === 'PermissionError' ||
-                cause.type === 'GuestAccessDenied' ||
-                (cause.details.fromServer && (cause.status === 401 || cause.status === 403)))
-            ) {
-              throw new finch.AuthorizationError('action_denied', 'Meeting access denied.')
-            }
-            throw cause
-          }
-          const grant = response.grant
-          if (
-            disposed ||
-            activation !== epoch ||
-            response.route?.call !== route.value.call ||
-            !response.signaling_url ||
-            !grant ||
-            grant.protocol !== 1 ||
-            grant.project !== pinnedGrant.project ||
-            grant.room !== pinnedGrant.room ||
-            grant.session !== pinnedGrant.session ||
-            grant.incarnation !== pinnedGrant.incarnation
-          ) {
-            throw new finch.AuthorizationError('scope_mismatch', 'Meeting media route changed.')
-          }
-          applyRoute(response.route)
-          return { ...grant, signaling_url: response.signaling_url }
-        },
-      },
-    }
-    if (transport !== 'direct-or-relay') {
-      options.iceTransportPolicy = 'relay'
-      options.turnTransport = transport === 'relay-tcp' ? 'tcp' : 'udp'
-    }
-    const instance = new finch.MeetingSession(options)
-    client.value = instance
-    snapshot.value = instance.getSnapshot()
-    unsubscribe = instance.subscribe(() => {
-      const next = instance.getSnapshot()
-      const previous = snapshot.value
-      snapshot.value =
-        next.recovery === 'recovering' && previous
-          ? { ...next, participants: previous.participants }
-          : next
-      telemetry.observeSnapshot(next)
-      callEncryption?.snapshotChanged(next)
-      if (state.value === 'connecting' && next.state === 'closed' && next.recovery !== 'recovering')
-        callEncryption?.close()
-      queueMicrotask(() => {
-        if (disposed || activation !== epoch || state.value !== 'joined') return
-        const latest = instance.getSnapshot()
-        if (latest.state === 'joined') joinedTracks = latest.localTracks
-        if (latest.state !== 'closed' || latest.recovery === 'recovering') return
-        if (errorCodeOf(latest.error) === 'session_ended') return void finishEndedCall()
-        telemetry.recordSessionCloseError(latest.error)
-        closeCode.value = errorCodeOf(latest.error)
-        state.value = 'closed'
-        closeEncryption()
-        error.value = describeError(latest.error)
-        clearTimeout(poll)
-        if (closeCode.value === 'authority_closed') {
-          void (async () => {
-            for (let attempt = 0; attempt < 5; attempt++) {
-              if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250))
-              if (disposed || activation !== epoch || state.value !== 'closed') return
-              const result = await api<CallStatus>('status').catch(() => undefined)
-              if (disposed || activation !== epoch || state.value !== 'closed') return
-              if (result?.status === 'attachment_replaced') {
-                closeCode.value = 'attachment_replaced'
-                error.value = messages().attachment_replaced
-                return
-              }
-              if (result && result.status !== 'joined') return
-            }
-          })()
-        }
-      })
+    const { transport } = route.value
+    const instance = new finch.Call({
+      ...callEncryption?.callOptions,
+      relay: transport === 'direct-or-relay' ? 'auto' : transport === 'relay-tcp' ? 'tcp' : 'udp',
     })
+    client.value = instance
+    snapshot.value = instance.snapshot
+    const stopUpdates = instance.subscribe(() => {
+      const next = instance.snapshot
+      snapshot.value = next
+      telemetry.observeSnapshot(next, instance.diagnostics.health())
+      callEncryption?.snapshotChanged(next)
+      if (state.value === 'joined' && next.status === 'joined')
+        joinedInputs = { mic: next.mic.enabled, camera: next.camera.enabled }
+    })
+    const stopEnded = instance.on('ended', ({ reason, error: cause }) => {
+      if (disposed || activation !== epoch || reason === 'left') return
+      if (state.value === 'connecting') callEncryption?.close()
+      if (state.value === 'joined') closeCall(activation, cause)
+    })
+    const stopProcessorFailures = instance.on('processorFailed', (failure) =>
+      telemetry.recordProcessorFailure(failure),
+    )
+    unsubscribe = () => {
+      stopUpdates()
+      stopEnded()
+      stopProcessorFailures()
+    }
+
+    async function renew(): Promise<MediaGrant> {
+      const denied = () => new finch.CallError('access_denied', 'Meeting access denied.')
+      if (disposed || activation !== epoch) throw denied()
+      let response: Admission
+      try {
+        response = await api<Admission>('renew')
+      } catch (cause) {
+        if (
+          cause instanceof TransportError &&
+          (cause.type === 'PermissionError' ||
+            cause.type === 'GuestAccessDenied' ||
+            (cause.details.fromServer && (cause.status === 401 || cause.status === 403)))
+        ) {
+          throw denied()
+        }
+        throw cause
+      }
+      if (disposed || activation !== epoch || response.route?.call !== route.value.call)
+        throw denied()
+      const grant = grantOf(response)
+      applyRoute(response.route)
+      return grant
+    }
+
     return async (response: Admission) => {
-      const { signaling_url: signaling, grant } = response
-      if (!signaling || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
-      pinnedGrant = grant
       participantId = response.chat?.participantId ?? ''
-      await instance.join(signaling, grant)
+      const grant = grantOf(response)
+      await instance.join({
+        getGrant: ({ reason }) => (reason === 'join' ? Promise.resolve(grant) : renew()),
+      })
       if (activation === epoch) await callEncryption?.start(ENCRYPTION_WAIT_MS)
-      const latest = instance.getSnapshot()
-      if (callEncryption && latest.state === 'closed' && latest.recovery !== 'recovering')
+      const latest = instance.snapshot
+      if (activation === epoch && latest.status === 'ended')
         throw latest.error ?? new Error('The call closed while joining')
     }
   }
 
+  function grantOf({ grant, signaling_url }: Admission): MediaGrant {
+    if (!signaling_url || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
+    return Object.assign({}, grant, { signaling_url })
+  }
+
+  function closeCall(activation: number, cause: unknown) {
+    const code = errorCodeOf(cause)
+    if (code === 'session_ended') return void finishEndedCall()
+    telemetry.recordSessionCloseError(cause)
+    closeCode.value = code
+    state.value = 'closed'
+    closeEncryption()
+    error.value = describeError(cause)
+    clearTimeout(poll)
+    if (code === 'authority_closed') void explainClosedAuthority(activation)
+  }
+
+  async function explainClosedAuthority(activation: number) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 250))
+      if (disposed || activation !== epoch || state.value !== 'closed') return
+      const result = await api<CallStatus>('status').catch(() => undefined)
+      if (disposed || activation !== epoch || state.value !== 'closed') return
+      if (result?.status === 'attachment_replaced') {
+        closeCode.value = 'attachment_replaced'
+        error.value = messages().attachment_replaced
+        return
+      }
+      if (result && result.status !== 'joined') return
+    }
+  }
+
   let onAdmitted: (() => Promise<void>) | undefined
-  let joinedTracks: MediaSnapshot['localTracks'] = {}
+  let joinedInputs: JoinedInputs = { mic: false, camera: false }
 
   async function finishEndedCall(status?: CallStatus) {
     clearTimeout(poll)
@@ -338,7 +336,7 @@ export function useConnection(
     if (disposed || activation !== epoch) return
     if (status?.next_call_encrypted && !route.value.end_to_end_encrypted) {
       route.value = { ...route.value, end_to_end_encrypted: true }
-      if (wasJoined) onRestart(joinedTracks)
+      if (wasJoined) onRestart(joinedInputs)
       state.value = 'preview'
       return enter({ retries: RESTART_RETRIES })
     }
@@ -479,7 +477,7 @@ export function useConnection(
     if (result.mute && result.mute !== muteCommand) {
       muteCommand = result.mute
       try {
-        await client.value?.setSource('mic', false)
+        await client.value?.mic.disable()
       } catch (cause) {
         muteCommand = undefined
         throw cause
@@ -564,7 +562,6 @@ export function useConnection(
   })
   return {
     client,
-    sdk,
     snapshot,
     encryption,
     state,
@@ -581,7 +578,7 @@ export function useConnection(
     endHostMute,
     refreshStatus,
     leave,
-    isRecovering: computed(() => snapshot.value?.recovery === 'recovering'),
+    isRecovering: computed(() => snapshot.value?.status === 'reconnecting'),
     guestProof: () => guestProof ?? null,
   }
 }
