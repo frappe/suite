@@ -402,7 +402,7 @@ frontend/src/
 - `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
   All oxlint rules (including correctness, `no-explicit-any`, `anti-slop`, and
   untranslated-text checks) and Vue ESLint rules (including `vue/block-lang`
-  and template translations) fail with zero errors. `pnpm lint:fix` clears
+  and template translations) fail on any error. `pnpm lint:fix` clears
   fixable findings. The pre-commit hook autofixes staged files; CI runs the
   whole tree.
 
