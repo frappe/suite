@@ -21,8 +21,24 @@ vi.mock('@/apps/slides/stores/elementRegistry', () => ({
   getElementDiv: () => fakeDiv,
 }))
 
+interface TestElement extends Record<string, unknown> {
+  id?: string
+  type?: string
+  content?: string
+  left?: number
+  top?: number
+  width?: number
+  height?: number
+  autoWidth?: boolean
+}
+
+interface TestSlide extends Record<string, unknown> {
+  clientId: string
+  elements: TestElement[]
+}
+
 const { slides: storeSlides, slideIndex, slideBounds } = await import('@/apps/slides/stores/slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<Ref<TestSlide[]>, unknown>(storeSlides)
 const { activeElementIds, focusElementId, setAutoWidth } =
   await import('@/apps/slides/stores/element')
 const { setCommandHistory } = await import('@/apps/slides/stores/historyMeta')

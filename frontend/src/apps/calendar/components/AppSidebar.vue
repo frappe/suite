@@ -13,6 +13,7 @@ import UpcomingEvents from '@/apps/calendar/components/UpcomingEvents.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { useFrappeSite } from '@/apps/calendar/composables/useFrappeSite'
 import { userStore } from '@/apps/calendar/stores/user'
+import type { UpcomingEventItem } from '@/apps/calendar/types/doctypes'
 import { calendarLabel, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import {
@@ -28,19 +29,32 @@ import { upcomingToday } from '@/apps/calendar/utils/upcomingToday'
 import { AccountSwitcher, AreaSidebar, AreaSidebarFooter } from '@/platform/area-sidebar'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
+interface SidebarEvent extends UpcomingEventItem {
+  color?: string
+  status?: string | null
+  draft?: unknown
+  isDeclined?: boolean
+  keywords?: string[] | null
+  isAllDay?: boolean
+  fromDate: string
+  fromTime: string
+  toDate: string
+  toTime: string
+}
+
 const { events, selectedEvent, isMobile } = defineProps<{
   isMobile: boolean
   month?: number
   year?: number
   day?: number
-  events?: any[]
-  selectedEvent?: any
+  events?: SidebarEvent[]
+  selectedEvent?: { id?: string; recurrence_id?: string | null } | null
   calendarColor: (calendar: string) => string
 }>()
 
 const emit = defineEmits<{
   selectDate: [date: Date]
-  selectEvent: [event: any, e: MouseEvent]
+  selectEvent: [event: SidebarEvent, e: MouseEvent]
 }>()
 
 const frappeSite = useFrappeSite()
@@ -68,12 +82,12 @@ const now = useNow({ interval: 30_000 })
 
 const upcoming = computed(() => upcomingToday(events ?? [], now.value))
 
-const isOpen = (event: any) =>
+const isOpen = (event: SidebarEvent) =>
   !!selectedEvent &&
   selectedEvent.id === event.id &&
   (selectedEvent.recurrence_id ?? '') === (event.recurrence_id ?? '')
 
-const eventDotColor = (event: any) => eventColor(event.color)
+const eventDotColor = (event: SidebarEvent) => eventColor(event.color)
 
 const route = useRoute()
 const router = useRouter()

@@ -100,10 +100,11 @@ import { TransportError } from '@/platform/transport'
 
 interface CalendarParticipant {
   email: string
-  _name?: string
-  user_image?: string
+  _name?: string | null
+  user_image?: string | null
   participation_status?: string
-  expect_reply?: boolean
+  isOrganizer?: boolean
+  expect_reply?: boolean | 0 | 1
   isNew?: boolean
 }
 

@@ -6,8 +6,40 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 
 const { activeElementIds, deleteElements, disconnectConnectors, duplicateElements } =
   await import('./element')
+interface ConnectorBinding {
+  elementId?: string
+  anchor?: string
+}
+
+interface TestConnector {
+  route?: string
+  start: ConnectorBinding | null
+  end: ConnectorBinding | null
+}
+
+interface TestElement extends Record<string, unknown> {
+  id: string
+  left?: number
+  top?: number
+  width?: number
+  height?: number
+  rotation?: number
+  zIndex?: number
+  locked?: boolean
+  connector?: TestConnector
+}
+
+interface TestSlide extends Record<string, unknown> {
+  clientId: string
+  elements: TestElement[]
+}
+
+interface ExecutableCommand {
+  execute: (slides: TestSlide[]) => void
+}
+
 const { slides: storeSlides, slideIndex, getNewSlide } = await import('./slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<Ref<TestSlide[]>, unknown>(storeSlides)
 const {
   interactionOffset,
   rotationDelta,
@@ -20,11 +52,10 @@ const {
 } = await import('./interaction')
 const { setCommandHistory } = await import('./historyMeta')
 
-const find = (id: string) => {
+const find = (id: string): TestElement => {
   const elements = slides.value[0]?.elements
   if (!Array.isArray(elements)) throw new Error('Expected slide elements')
-  const element = elements.find((element) => element.id === id)
-  return element
+  return elements.find((element) => element.id === id)!
 }
 
 const rect = (id: string, left: number, zIndex: number) => ({
@@ -66,7 +97,7 @@ beforeEach(() => {
   resetInteractionOffset()
   rotationDelta.value = 0
   pendingConnector.value = null
-  setCommandHistory({ execute: (command: any) => command.execute(slides.value) })
+  setCommandHistory({ execute: (command: ExecutableCommand) => command.execute(slides.value) })
 })
 
 describe('connector following its targets', () => {
@@ -89,7 +120,7 @@ describe('connector following its targets', () => {
   })
 
   it('moves rigidly with its only target when the other end is free', () => {
-    find('3').connector.end = null
+    find('3').connector!.end = null
     activeElementIds.value = ['1', '3']
     interactionOffset.left = 30
     expect(followerGeometry.value).toEqual({})
@@ -125,8 +156,8 @@ describe('connector following its targets', () => {
     interactionOffset.width = 50
     commitInteraction()
 
-    expect(find('3').connector.start).toEqual({ elementId: '1', anchor: 'right' })
-    expect(find('3').connector.end).toBeNull()
+    expect(find('3').connector!.start).toEqual({ elementId: '1', anchor: 'right' })
+    expect(find('3').connector!.end).toBeNull()
   })
 
   it('keeps both bindings when moved together with its targets', () => {
@@ -135,7 +166,7 @@ describe('connector following its targets', () => {
     commitInteraction()
 
     expect(find('3')).toMatchObject({ left: 250, top: 149 })
-    expect(find('3').connector.start).toEqual({ elementId: '1', anchor: 'right' })
+    expect(find('3').connector!.start).toEqual({ elementId: '1', anchor: 'right' })
   })
 })
 
@@ -157,7 +188,7 @@ describe('binding an endpoint drag', () => {
     }
     commitInteraction()
 
-    expect(find('3').connector.end).toEqual({ elementId: '2', anchor: 'top' })
+    expect(find('3').connector!.end).toEqual({ elementId: '2', anchor: 'top' })
     expect(find('3').width).toBe(210)
     expect([find('1').zIndex, find('2').zIndex, find('3').zIndex]).toEqual([1, 2, 3])
     expect(pendingConnector.value).toBeNull()
@@ -167,7 +198,7 @@ describe('binding an endpoint drag', () => {
 describe('re-routing outside a gesture', () => {
   it('routes to the moved boxes and leaves untouched targets alone', () => {
     const commands = getFollowerCommands({ '2': { top: 300 } })
-    commands.forEach((command: any) => command.execute(slides.value))
+    commands.forEach((command: ExecutableCommand) => command.execute(slides.value))
 
     expect(find('3').top).toBe(249)
     expect(find('3').rotation).toBe(45)
@@ -206,12 +237,12 @@ describe('disconnecting', () => {
 })
 
 describe('copying connectors', () => {
-  const bindingsOf = (elements: any[]) => {
-    const connector = elements.find((el) => el.connector)
+  const bindingsOf = (elements: TestElement[]) => {
+    const connector = elements.find((el) => el.connector)!
     const ids = elements.map((el) => el.id)
     return {
-      startInSet: ids.includes(connector.connector.start?.elementId),
-      endInSet: ids.includes(connector.connector.end?.elementId),
+      startInSet: ids.includes(connector.connector!.start?.elementId ?? ''),
+      endInSet: ids.includes(connector.connector!.end?.elementId ?? ''),
       ownIds: ids,
     }
   }
@@ -231,6 +262,6 @@ describe('copying connectors', () => {
     const { startInSet, endInSet, ownIds } = bindingsOf(copy.elements)
     expect(startInSet && endInSet).toBe(true)
     expect(ownIds).not.toContain('1')
-    expect(find('3').connector.start.elementId).toBe('1')
+    expect(find('3').connector!.start!.elementId).toBe('1')
   })
 })

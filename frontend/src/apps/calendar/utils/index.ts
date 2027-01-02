@@ -34,7 +34,7 @@ export const newGuest = (email: string, name?: string | null) => ({
 export const getReorderedParticipants = (
   participants,
   organizerEmail,
-  originalParticipants?: any[],
+  originalParticipants?: { email: string }[],
 ) => {
   const original = new Set(originalParticipants?.map((p) => p.email) || [])
 

@@ -95,6 +95,7 @@ watch(isSearchRoute, (active) => {
 provide('$dayjs', dayjs)
 
 const openEventInCalendar = () => {
+  if (!selectedEvent.value) return
   const target = eventRoute(selectedEvent.value, store.accountId)
   selectedEvent.value = null
   const { event, recurrence, ...query } = target.query

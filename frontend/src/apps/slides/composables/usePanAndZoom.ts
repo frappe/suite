@@ -1,4 +1,12 @@
-import { onBeforeUnmount, onMounted, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import {
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue'
 
 type Origin = {
   x: number
@@ -15,8 +23,8 @@ type Transform = {
 }
 
 export const usePanAndZoom = (
-  containerElement: any,
-  targetElement: any,
+  containerElement: Ref<HTMLElement | null>,
+  targetElement: Ref<HTMLElement | null>,
   initialScale: MaybeRefOrGetter<number> = 1,
 ) => {
   const allowPanAndZoom = ref(true)
@@ -48,11 +56,11 @@ export const usePanAndZoom = (
     }
   }
 
-  const startGesture = () => {
+  const startGesture = (containerEl: HTMLElement, targetEl: HTMLElement) => {
     moved = true
-    const container = containerElement.value.getBoundingClientRect()
-    initialX = container.left + targetElement.value.offsetLeft
-    initialY = container.top + targetElement.value.offsetTop
+    const container = containerEl.getBoundingClientRect()
+    initialX = container.left + targetEl.offsetLeft
+    initialY = container.top + targetEl.offsetTop
     transform.value = ''
     isPanningOrZooming.value = true
     setOrigin()
@@ -144,6 +152,7 @@ export const usePanAndZoom = (
 
   const handlePanAndZoom = (e: WheelEvent) => {
     e.preventDefault()
+    if (!containerElement.value || !targetElement.value) return
 
     if (!transformObj) {
       transformObj = {
@@ -151,7 +160,7 @@ export const usePanAndZoom = (
         scale: 1,
         translation: { x: 0, y: 0 },
       }
-      startGesture()
+      startGesture(containerElement.value, targetElement.value)
     }
 
     if (e.ctrlKey) {

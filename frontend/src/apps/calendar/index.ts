@@ -24,6 +24,7 @@ export {
 } from './utils/scheduleTime'
 
 export type { CalendarEvent } from '@/apps/calendar/client/events'
+export type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 export { upcomingEventWindow } from './upcomingWindow'
 export type { CreatedEvent, NewEventDraft } from '@/apps/calendar/utils/newEventDraft'
 

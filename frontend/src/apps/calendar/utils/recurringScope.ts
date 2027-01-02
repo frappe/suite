@@ -13,7 +13,7 @@ const scopeLabels = (): Record<RecurringScope, string> => ({
 })
 
 export const isFirstOccurrence = (event?: {
-  recurrence_id?: string
+  recurrence_id?: string | null
   master_start?: string
 }): boolean => !!event?.recurrence_id && event.recurrence_id === event.master_start
 

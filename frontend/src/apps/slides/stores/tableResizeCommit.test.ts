@@ -44,7 +44,9 @@ describe('committing a table frame resize', () => {
     resetInteractionOffset()
     updateSelectionBounds({ left: 100, top: 50, width: element().width, height: 80 })
 
-    setCommandHistory({ execute: (command: any) => command.execute(slides.value) })
+    setCommandHistory({
+      execute: (command: { execute: (state: unknown[]) => void }) => command.execute(slides.value),
+    })
   })
 
   it('snaps the table and selection box to the columns', async () => {

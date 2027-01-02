@@ -42,7 +42,7 @@ const bareTable = (rows: number, columns: number) =>
 
 const cellPositions = () => {
   const positions: number[] = []
-  activeEditor.value!.state.doc.descendants((node: any, pos: number) => {
+  activeEditor.value!.state.doc.descendants((node, pos) => {
     if (['tableCell', 'tableHeader'].includes(node.type.name)) positions.push(pos)
   })
   return positions
@@ -60,7 +60,7 @@ const selectCells = (from: number, to: number) => {
 }
 
 const pressKey = (key: string) =>
-  activeEditor.value!.view.someProp('handleKeyDown', (handler: any) =>
+  activeEditor.value!.view.someProp('handleKeyDown', (handler) =>
     handler(activeEditor.value!.view, new KeyboardEvent('keydown', { key })),
   )
 

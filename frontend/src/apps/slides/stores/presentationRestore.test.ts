@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-const slides = ref<any[]>([])
-let served: any = null
-let requests: any[] = []
-const docs = new Map<string, any>()
+interface RecordedRequest {
+  url: string
+  method?: string
+  params: Record<string, unknown>
+}
+
+const slides = ref<Record<string, unknown>[]>([])
+let served: Record<string, unknown> | null = null
+let requests: RecordedRequest[] = []
+const docs = new Map<string, Record<string, unknown>>()
 const holds = new Map<string, Promise<void>>()
 
 const servedFor = (name: string) => docs.get(name) ?? served
@@ -28,7 +34,7 @@ vi.mock('frappe-ui', () => ({ toast: { warning: vi.fn(), error: vi.fn() } }))
 vi.mock('@/apps/slides/router', () => ({ router: { currentRoute: { value: { query: {} } } } }))
 vi.mock('@/apps/slides/stores/slide', () => ({ slides }))
 vi.mock('@/apps/slides/stores/historyMeta', () => ({ commandHistory: { clearHistory: () => {} } }))
-vi.mock('@/apps/slides/stores/element', () => ({ normalizeZIndices: (els: any) => els }))
+vi.mock('@/apps/slides/stores/element', () => ({ normalizeZIndices: <T>(els: T) => els }))
 
 const {
   initPresentationDoc,

@@ -16,16 +16,16 @@ const mountEditor = (content: string) => {
 }
 
 const pasteAs = (target: Editor, plain: string, html: string) => {
-  const event: any = {
+  const event = fromPartial<ClipboardEvent>({
     clipboardData: {
       getData: (type: string) => (type === 'text/plain' ? plain : type === 'text/html' ? html : ''),
     },
     preventDefault: () => {},
-  }
+  })
   let handled = false
-  target.view.someProp('handlePaste', (f: any) => {
+  target.view.someProp('handlePaste', (f) => {
     if (handled) return
-    if (f(target.view, event)) handled = true
+    if (f(target.view, event, target.state.doc.slice(0, 0))) handled = true
   })
   if (!handled) target.view.pasteHTML(html, fromPartial<ClipboardEvent | undefined>({}))
   return handled

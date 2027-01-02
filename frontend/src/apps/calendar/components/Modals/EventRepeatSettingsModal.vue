@@ -8,7 +8,10 @@ import { useScreenSize } from '@/composables/useScreenSize'
 import { PHONE_ACTION } from '@/platform/phone-width'
 
 const show = defineModel<boolean>()
-const { startDate, rRule } = defineProps<{ startDate: string; rRule: any }>()
+const { startDate, rRule } = defineProps<{
+  startDate: string
+  rRule?: Partial<RecurrenceRule> | null
+}>()
 const emit = defineEmits(['updateRecurrenceRule'])
 
 const dayjs = inject<typeof import('dayjs')>('$dayjs')
@@ -17,7 +20,17 @@ if (!dayjs) throw new Error('Missing calendar date formatter')
 const startDay = computed(() => dayjs(startDate).format('dd').toLowerCase())
 const startWeekNumber = computed(() => Math.ceil(dayjs(startDate).date() / 7))
 
-const getDefaultRepeat = () => ({
+interface RepeatState {
+  interval: number
+  frequency: RecurrenceRule['frequency']
+  end: string
+  until: string
+  count: number
+  byDay: { day: string }[]
+  repeatOn: string
+}
+
+const getDefaultRepeat = (): RepeatState => ({
   interval: 1,
   frequency: 'daily',
   end: ' ',
@@ -27,35 +40,40 @@ const getDefaultRepeat = () => ({
   repeatOn: 'day_of_month',
 })
 
-const parseRRule = () => {
+const setFrequency = (value: string | number) => {
+  if (value === 'daily' || value === 'weekly' || value === 'monthly' || value === 'yearly')
+    repeat.frequency = value
+}
+
+const parseRRule = (rule: Partial<RecurrenceRule>) => {
   const defaults = getDefaultRepeat()
-  const frequency = rRule.frequency ?? defaults.frequency
-  const interval = rRule.interval ?? 1
+  const frequency = rule.frequency ?? defaults.frequency
+  const interval = rule.interval ?? 1
 
   let end = ' '
   let until = dayjs().add(1, 'week').format('YYYY-MM-DD')
   let count = 10
 
-  if (rRule.until) {
+  if (rule.until) {
     end = 'On Date'
-    until = dayjs(rRule.until.replace(/Z$/, '')).format('YYYY-MM-DD')
-  } else if (rRule.count) {
+    until = dayjs(rule.until.replace(/Z$/, '')).format('YYYY-MM-DD')
+  } else if (rule.count) {
     end = 'After Occurrences'
-    count = rRule.count
+    count = rule.count
   }
 
   let byDay: { day: string }[] = []
   let repeatOn = 'day_of_month'
 
   if (frequency === 'weekly') {
-    byDay = (rRule.byDay ?? []).map((d: any) => ({ day: d.day }))
+    byDay = (rule.byDay ?? []).map((d) => ({ day: d.day }))
     if (!byDay.length) byDay = [{ day: startDay.value }]
   } else if (frequency === 'monthly') {
-    if (rRule.byMonthDay) {
-      const val = Array.isArray(rRule.byMonthDay) ? rRule.byMonthDay[0] : rRule.byMonthDay
+    if (rule.byMonthDay) {
+      const val = Array.isArray(rule.byMonthDay) ? rule.byMonthDay[0] : rule.byMonthDay
       repeatOn = val === -1 ? 'last_day_of_month' : 'day_of_month'
-    } else if (rRule.byDay?.length) {
-      const entry = rRule.byDay[0]
+    } else if (rule.byDay?.length) {
+      const entry = rule.byDay[0]
       repeatOn = entry.nthOfPeriod === -1 ? 'last_day_of_week' : 'day_of_week'
     }
   }
@@ -63,7 +81,8 @@ const parseRRule = () => {
   return { frequency, interval, end, until, count, byDay, repeatOn }
 }
 
-const getRepeat = () => (rRule && Object.keys(rRule).length ? parseRRule() : getDefaultRepeat())
+const getRepeat = () =>
+  rRule && Object.keys(rRule).length ? parseRRule(rRule) : getDefaultRepeat()
 
 const repeat = reactive({ ...getRepeat() })
 
@@ -176,9 +195,10 @@ const apply = () => {
           <div class="flex gap-2.5">
             <FormControl v-model.number="repeat.interval" type="number" class="w-14 shrink-0" />
             <TabButtons
-              v-model="repeat.frequency"
+              :model-value="repeat.frequency"
               :options="FREQUENCIES"
               class="min-w-0 flex-1 [&>div]:w-full [&>div>[data-slot=tab-button]]:flex-1 [&_[data-slot=tab-button]>span]:w-full"
+              @update:model-value="setFrequency"
             />
           </div>
         </div>

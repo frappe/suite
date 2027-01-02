@@ -6,7 +6,7 @@ import { selectEmptyLineAfter } from '@/apps/writer/extensions/empty-line-after'
 import { translate as __ } from '@/platform/translation/translate'
 
 interface PageBreakRuleOptions {
-  HTMLAttributes: Record<string, any>
+  HTMLAttributes: Record<string, unknown>
 }
 
 declare module '@tiptap/core' {

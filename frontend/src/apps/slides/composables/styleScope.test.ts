@@ -13,7 +13,7 @@ const table = '<table><tbody><tr><td><p>one</p></td><td><p>two</p></td></tr></tb
 const cursorInFirstCell = () => {
   const editor = activeEditor.value!
   let pos = -1
-  editor.state.doc.descendants((node: any, nodePos: number) => {
+  editor.state.doc.descendants((node, nodePos) => {
     if (node.type.name === 'tableCell' && pos === -1) pos = nodePos + 2
   })
   editor.commands.setTextSelection(pos)

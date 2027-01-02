@@ -7,7 +7,15 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { addTableElement, getEmptyTableCells } = await import('./element')
 const { slides: storeSlides, slideIndex, slideBounds } = await import('./slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+interface TestElement extends Record<string, unknown> {
+  width?: number
+  left?: number
+  content: string
+}
+
+const slides = fromAny<Ref<(Record<string, unknown> & { elements: TestElement[] })[]>, unknown>(
+  storeSlides,
+)
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
 const { actionOrder, actions, setCommandHistory } = await import('./historyMeta')
 const { getTableWidth } = await import('@/apps/slides/utils/tableWidths')

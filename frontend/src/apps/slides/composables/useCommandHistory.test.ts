@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 
 vi.mock('@/apps/slides/stores/presentation', () => ({ slidesLength: ref(0) }))
 vi.mock('@/apps/slides/utils/helpers', () => ({
-  cloneObj: (obj: any) => JSON.parse(JSON.stringify(obj)),
+  cloneObj: <T>(obj: T): T => JSON.parse(JSON.stringify(obj)),
 }))
 
 const { useCommandHistory } = await import('./useCommandHistory')
@@ -59,7 +59,7 @@ const batchEdit = (edits: [string, string][]) =>
     ),
   })
 
-let state: any
+let state: Ref<ReturnType<typeof makeState>>
 let history: ReturnType<typeof useCommandHistory>
 
 beforeEach(() => {

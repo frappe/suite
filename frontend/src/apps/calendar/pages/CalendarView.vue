@@ -900,13 +900,16 @@ watch(openEvent, (open) => {
 
 const openRow = ref('')
 
-const openSearchResult = (row: any) => {
+const openSearchResult = (row: EventIdentity) => {
   if (sameEvent(openEvent.value, row)) return closeEventDetail()
   handleEventClick({ calendarEvent: row })
 }
 
-const openEventRow = (event: any, date: string) => {
-  const key = `${event.id + (event.recurrence_id ?? '')}@${date}`
+const openEventRow = (
+  event: { id?: string | number; recurrence_id?: string | null },
+  date: string,
+) => {
+  const key = `${String(event.id ?? '') + (event.recurrence_id ?? '')}@${date}`
   if (key === openRow.value) return closeEventDetail()
   openRow.value = key
   handleEventClick({ calendarEvent: event })
@@ -921,8 +924,10 @@ const emailParticipants = useEmailParticipants({
   isPhone: () => isMobile.value,
 })
 
-const findLinkedEvent = (
-  sources: any[][],
+const findLinkedEvent = <
+  T extends { account?: string; event_id?: string; recurrence_id?: string | null },
+>(
+  sources: Array<T[] | null | undefined>,
   id,
   recurrence,
   account = route.query.account || route.params.accountId,

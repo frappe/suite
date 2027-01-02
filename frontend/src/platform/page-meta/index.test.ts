@@ -78,7 +78,13 @@ describe('page meta', () => {
   })
 
   it('applies route metadata only after successful navigation and removes its hook', () => {
-    let afterEach: ((to: any, from: any, failure?: unknown) => void) | undefined
+    let afterEach:
+      | ((
+          to: { meta: Record<string, unknown> },
+          from: Record<string, unknown>,
+          failure?: unknown,
+        ) => void)
+      | undefined
     const remove = vi.fn()
     const router = {
       currentRoute: { value: { meta: { title: 'Home' } } },

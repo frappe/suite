@@ -3,6 +3,7 @@ import { Avatar, Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { userStore } from '@/apps/calendar/stores/user'
+import type { DisplayParticipant } from '@/apps/calendar/types/doctypes'
 import { participationStatusDisplay } from '@/apps/calendar/utils'
 import type { InviteeStatus } from '@/apps/calendar/utils/availability'
 import { extractNameFromEmail } from '@/apps/calendar/utils/format'
@@ -14,7 +15,7 @@ const {
   inviteeStatus = {},
   compact = false,
 } = defineProps<{
-  participants: any[]
+  participants: DisplayParticipant[]
   dontShowRemove?: boolean
   inviteeStatus?: Record<string, InviteeStatus>
   compact?: boolean
@@ -51,7 +52,7 @@ const isUserOrganizer = computed(
     ) ?? false,
 )
 
-const showRemoveParticipant = (participant: any) =>
+const showRemoveParticipant = (participant: DisplayParticipant) =>
   !participant.isOrganizer && (isUserOrganizer.value || participant.isNew) && !dontShowRemove
 </script>
 <template>
@@ -62,7 +63,11 @@ const showRemoveParticipant = (participant: any) =>
     >
       <div class="flex min-w-0 items-center space-x-2">
         <span class="relative flex shrink-0">
-          <Avatar :image="p.user_image" :label="p._name || p.email" :size="compact ? 'md' : 'lg'" />
+          <Avatar
+            :image="p.user_image ?? undefined"
+            :label="p._name || p.email"
+            :size="compact ? 'md' : 'lg'"
+          />
           <span
             v-if="compact && replied(p)"
             class="absolute -bottom-0.5 -right-0.5 rounded-full p-px ring-[1.5px] ring-[color:var(--row-ground)] transition-shadow"

@@ -19,15 +19,13 @@
 </template>
 
 <script setup lang="ts">
-import { KeyboardShortcut, KeyboardShortcutsDialog } from 'frappe-ui'
-
-type Group = { name: string; shortcuts: any[] }
+import { KeyboardShortcut, KeyboardShortcutsDialog, type KeyboardShortcutGroup } from 'frappe-ui'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const ordered = (groups: Group[]) => {
+const ordered = (groups: KeyboardShortcutGroup[]) => {
   const other = __('Other')
-  const merged = new Map<string, Group>()
+  const merged = new Map<string, KeyboardShortcutGroup>()
   for (const group of groups) {
     const name = group.name === 'General' ? other : group.name
     const into = merged.get(name) ?? { name, shortcuts: [] }

@@ -5,8 +5,27 @@ import type { Ref } from 'vue'
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
+interface TestElement extends Record<string, unknown> {
+  id: string
+  type?: string
+  fillColor?: string
+  strokeStyle?: string
+  strokeWidth?: number
+  top?: number
+  height?: number
+  shapeType?: string
+  shadowColor?: string
+  shadowBlur?: number
+  locked?: boolean
+}
+
+interface TestSlide extends Record<string, unknown> {
+  clientId: string
+  elements: TestElement[]
+}
+
 const { slides: storeSlides, slideIndex } = await import('@/apps/slides/stores/slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<Ref<TestSlide[]>, unknown>(storeSlides)
 const { activeElementIds } = await import('@/apps/slides/stores/element')
 const { setCommandHistory } = await import('@/apps/slides/stores/historyMeta')
 const { useCommandHistory } = await import('./useCommandHistory')
@@ -21,15 +40,15 @@ const actionOrder = {
 let history: ReturnType<typeof useCommandHistory>
 let executed: ReturnType<typeof vi.spyOn>
 
-const element = (id: string) => slides.value[0].elements.find((el: any) => el.id === id)
+const element = (id: string) => slides.value[0].elements.find((el) => el.id === id)!
 
-const select = (elements: any[]) => {
+const select = (elements: TestElement[]) => {
   slides.value = [{ clientId: 'c1', elements }]
   slideIndex.value = 0
   activeElementIds.value = elements.map((el) => el.id)
 }
 
-const shapes = (overrides: any[] = [{}, {}]) =>
+const shapes = (overrides: Partial<TestElement>[] = [{}, {}]): TestElement[] =>
   overrides.map((o, i) => ({
     id: 'abc'[i],
     type: 'shape',
@@ -108,7 +127,7 @@ describe('editing a property over a selection', () => {
 
     const shadowColor = useElementProperty('shadowColor')
     shadowColor.begin(['shadowColor', 'shadowBlur'])
-    shadowColor.setEach((el: any) => {
+    shadowColor.setEach((el: TestElement) => {
       el.shadowColor = 'black'
       if (!el.shadowBlur) el.shadowBlur = 4
     })
@@ -132,8 +151,8 @@ describe('editing a property over a selection', () => {
 
     const strokeWidth = useElementProperty('strokeWidth')
     strokeWidth.begin(['strokeWidth', 'top', 'height'])
-    strokeWidth.setEach((el: any) => setStrokeWidthInPlace(el, 4))
-    strokeWidth.setEach((el: any) => setStrokeWidthInPlace(el, 6))
+    strokeWidth.setEach((el: TestElement) => setStrokeWidthInPlace(el, 4))
+    strokeWidth.setEach((el: TestElement) => setStrokeWidthInPlace(el, 6))
     strokeWidth.commit()
 
     expect(element('a')).toMatchObject({ strokeWidth: 6, top: 98, height: 6 })

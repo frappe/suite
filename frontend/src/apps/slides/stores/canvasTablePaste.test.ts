@@ -11,8 +11,21 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 const { focusElementId } = await import('./element')
 await import('@/apps/slides/composables/useTextEditor')
 const { handlePaste } = await import('./copyPaste')
+interface TestElement extends Record<string, unknown> {
+  content: string
+  width?: number
+  height?: number
+  left?: number
+  top?: number
+}
+
+interface TestSlide extends Record<string, unknown> {
+  clientId: string
+  elements: TestElement[]
+}
+
 const { slides: storeSlides, slideIndex, slideBounds } = await import('./slide')
-const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
+const slides = fromAny<Ref<TestSlide[]>, unknown>(storeSlides)
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
 const { actionOrder, actions, setCommandHistory } = await import('./historyMeta')
 const { getTableSize, getTableWidth } = await import('@/apps/slides/utils/tableWidths')

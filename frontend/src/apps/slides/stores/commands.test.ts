@@ -6,7 +6,7 @@ const slidesLength = ref(0)
 vi.mock('@/apps/slides/stores/presentation', () => ({ slidesLength }))
 vi.mock('@/apps/slides/stores/element', () => ({ findElement: () => null }))
 vi.mock('@/apps/slides/utils/helpers', () => ({
-  cloneObj: (obj: any) => JSON.parse(JSON.stringify(obj)),
+  cloneObj: <T>(obj: T): T => JSON.parse(JSON.stringify(obj)),
 }))
 
 const { removeSlideCommand } = await import('./commands')

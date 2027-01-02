@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { TransportError } from '@/platform/transport'
 
 const activeElementIds = ref<string[]>([])
-const activeElements = ref<any[]>([])
+const activeElements = ref<Record<string, unknown>[]>([])
 const presentationDoc = ref<{ is_converted?: number } | null>(null)
 
 vi.mock('frappe-ui', () => ({
@@ -55,7 +55,7 @@ vi.mock('@/apps/slides/utils/helpers', () => ({
   hasListMarkup: (html: string) => !!html && /<(ul|ol|li)[\s>]/i.test(html),
 }))
 vi.mock('@/apps/slides/utils/connectors', () => ({
-  remapElementIds: (els: any) => els,
+  remapElementIds: <T>(els: T) => els,
 }))
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({
   handleUploadedMedia: vi.fn(),
@@ -171,9 +171,12 @@ describe('handleCut', () => {
     const e = makeCopyEvent(document.body)
     handleCut(e)
 
-    const payload = JSON.parse(e.clipboardData.setData.mock.calls[0][1])
+    const payload: {
+      isCut: boolean
+      elements: { id: string }[]
+    } = JSON.parse(e.clipboardData.setData.mock.calls[0][1])
     expect(payload.isCut).toBe(true)
-    expect(payload.elements.map((el: any) => el.id)).toEqual(['e2'])
+    expect(payload.elements.map((el) => el.id)).toEqual(['e2'])
   })
 })
 

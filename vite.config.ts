@@ -1,4 +1,5 @@
 import fs from 'fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'path'
 import vue from '@vitejs/plugin-vue'
 import frappeui from 'frappe-ui/vite'
@@ -35,7 +36,10 @@ const serveNoiseSuppressionAssets = () => {
     apply: 'serve' as const,
     configureServer(server: {
       middlewares: {
-        use: (path: string, fn: (req: any, res: any, next: () => void) => void) => void
+        use: (
+          path: string,
+          fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void,
+        ) => void
       }
     }) {
       server.middlewares.use('/noise-suppression', (req, res, next) => {

@@ -14,6 +14,7 @@ import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { useLeaveActions } from '@/apps/calendar/composables/useLeaveActions'
 import { userStore } from '@/apps/calendar/stores/user'
+import type { CalendarEventItem } from '@/apps/calendar/types/doctypes'
 import {
   getMeetUrl,
   getReorderedParticipants,
@@ -39,7 +40,7 @@ import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
 const { calendarEvent, variant = 'popover' } = defineProps<{
-  calendarEvent: any
+  calendarEvent: CalendarEventItem
   variant?: 'popover' | 'sheet'
 }>()
 const router = useRouter()
@@ -122,7 +123,7 @@ const repeatMessage = computed(() =>
 )
 
 const eventCalendar = computed(
-  () => calendarEvent.calendars?.find((c: any) => c.color) ?? calendarEvent.calendars?.[0],
+  () => calendarEvent.calendars?.find((c) => c.color) ?? calendarEvent.calendars?.[0],
 )
 
 const timeOff = computed(() => isTimeOff(calendarEvent))
@@ -227,10 +228,11 @@ const participantsToEmail = computed<MailRecipient[]>(() =>
     .map((p) => ({ email: p.email, display_name: p._name || undefined })),
 )
 
-const formatAlert = (a: any) => {
-  if (a.type === 'AbsoluteTrigger') return inUserTimeZone(a.when).format('D MMM, h:mm a')
+const formatAlert = (a: { type?: string; when?: string; offset?: string }) => {
+  if (a.type === 'AbsoluteTrigger')
+    return a.when ? inUserTimeZone(a.when).format('D MMM, h:mm a') : ''
 
-  const d = dayjs.duration(a.offset).$d
+  const d = dayjs.duration(a.offset ?? 'PT0S').$d
   const units = {
     weeks: [__('week'), __('weeks')],
     days: [__('day'), __('days')],
@@ -242,13 +244,13 @@ const formatAlert = (a: any) => {
   const label = units[unit][number === 1 ? 0 : 1]
 
   if (!number) return __('At time of event')
-  return a.offset.startsWith('-')
+  return a.offset?.startsWith('-')
     ? __('{0} {1} before', [number, label])
     : __('{0} {1} after', [number, label])
 }
 
 const meetUrl = computed(() => {
-  const href = calendarEvent.links?.find((item: any) => item?.href?.includes('/meet/'))?.href
+  const href = calendarEvent.links?.find((item) => item?.href?.includes('/meet/'))?.href
   if (!href) return ''
   return getMeetUrl(href) || href.replace(/\W+$/, '')
 })
@@ -478,13 +480,13 @@ const openInDesk = () =>
               class="flex items-start gap-2.5 px-4.5 py-2"
             >
               <span
-                :class="locationUrl(location._name) ? 'lucide-link' : 'lucide-map-pin'"
+                :class="locationUrl(location._name ?? '') ? 'lucide-link' : 'lucide-map-pin'"
                 class="icon text-ink-gray-5 mt-0.5 size-4 shrink-0"
                 aria-hidden="true"
               />
               <a
-                v-if="locationUrl(location._name)"
-                :href="locationUrl(location._name)!"
+                v-if="locationUrl(location._name ?? '')"
+                :href="locationUrl(location._name ?? '')!"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="text-ink-blue-6 text-p-sm min-w-0 break-all hover:underline"
