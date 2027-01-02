@@ -17,7 +17,6 @@ interface Admission {
   status: 'joined' | 'waiting' | 'conflict' | 'route_changed' | 'denied'
   route?: CallRoute
   grant?: MediaGrant
-  signaling_url?: string
   conflict?: string
   guest_id?: string
   guest_session_token?: string
@@ -291,9 +290,9 @@ export function useConnection(
     }
   }
 
-  function grantOf({ grant, signaling_url }: Admission): MediaGrant {
-    if (!signaling_url || !grant || grant.protocol !== 1) throw new Error('Invalid meeting grant')
-    return Object.assign({}, grant, { signaling_url })
+  function grantOf({ grant }: Admission): MediaGrant {
+    if (grant?.protocol !== 1) throw new Error('Invalid meeting grant')
+    return grant
   }
 
   function closeCall(activation: number, cause: unknown) {

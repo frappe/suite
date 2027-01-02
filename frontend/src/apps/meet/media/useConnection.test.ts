@@ -86,8 +86,8 @@ async function fixture(
   mocks.mutation.mockResolvedValueOnce({
     status: 'joined',
     route: admittedRoute,
-    signaling_url: 'wss://example.invalid/signal',
     grant: {
+      signaling_url: 'wss://example.invalid/signal',
       token: 'fixture',
       project: 'project',
       room: 'room',
@@ -250,6 +250,7 @@ it('keeps an intermediary refusal retryable and forwards a typed authority denia
 it('reconnects where the renewed grant points when the call moves to another server', async () => {
   const { renew, stop } = await fixture()
   const grant = {
+    signaling_url: 'wss://other.invalid/signal',
     token: 'renewed',
     project: 'project',
     room: 'room',
@@ -257,10 +258,9 @@ it('reconnects where the renewed grant points when the call moves to another ser
     incarnation: 1,
     protocol: 1,
   }
-  const signaling_url = 'wss://other.invalid/signal'
   try {
-    mocks.mutation.mockResolvedValueOnce({ status: 'joined', route, signaling_url, grant })
-    await expect(renew()).resolves.toMatchObject({ token: 'renewed', signaling_url })
+    mocks.mutation.mockResolvedValueOnce({ status: 'joined', route, grant })
+    await expect(renew()).resolves.toEqual(grant)
   } finally {
     stop()
   }

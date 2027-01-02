@@ -91,11 +91,6 @@ def endpoint(value, *, websocket=False):
         return value.rstrip("/")
 
 
-def signaling_endpoint(api_url):
-    url = urlsplit(api_url)
-    return f"{'wss' if url.scheme == 'https' else 'ws'}://{url.netloc}{url.path}/signal"
-
-
 def options() -> dict:
     values = frappe.conf.get("meet_media_platform")
     return values if isinstance(values, dict) else {}
@@ -120,7 +115,6 @@ def configuration(room):
     return {
         "project": project,
         "api_url": api_url,
-        "signaling_url": signaling_endpoint(api_url),
         "transport": transport,
         "grant_ttl": grant_ttl,
         "encrypted": bool(room.e2ee_enabled),

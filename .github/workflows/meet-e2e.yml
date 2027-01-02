@@ -127,7 +127,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: frappe/flock
-          ref: d3052f819fe3b794dfa75ab20a1ac350a3527e2c
+          ref: 850f71fc4b3e6cfc7bdb663d477bdd7cb7da93f5
           path: flock
           persist-credentials: false
 
@@ -306,6 +306,7 @@ jobs:
           FLOCK_DATA_DIR="$PWD/.dev/data" \
           CONTROL_URL="http://127.0.0.1:8020" \
           SERVER_PORT=7880 \
+          FLOCK_SIGNALING_URL="ws://127.0.0.1:7880/signal" \
           RTC_PORT=19000 \
           RTC_LISTEN_IP="$HOST_IP" \
           RTC_ANNOUNCED_IP="$HOST_IP" \
