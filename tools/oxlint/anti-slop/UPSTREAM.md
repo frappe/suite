@@ -3,9 +3,9 @@
 Vendored from https://github.com/dmmulroy/anti-slop at
 `13909c9e07590f5a85d93c62712259fe14a883f7` (MIT).
 
-The generic plugin source is copied unchanged. Upstream test files and the
-Effect plugin are omitted; Suite does not depend on Effect. Keep LICENSE and
-vendor/eslint-stylistic/{LICENSE,UPSTREAM.md} with the source on updates.
+Only the selected generic rules and their shared helpers are vendored. Upstream
+test files, the Effect plugin, and unused rules (including `vendor/eslint-stylistic`)
+are omitted. Keep `LICENSE` with the source on updates.
 
 Suite owns rule selection in the root `.oxlintrc.json`. Run
 `pnpm lint:anti-slop` to inspect all diagnostics. Every selected anti-slop rule
@@ -18,7 +18,7 @@ Policy exceptions:
 - Runtime typeof checks are permitted for boundary validation.
 - Module mocking is permitted at external boundaries, per STANDARDS.md.
 - Symbol naming follows domain vocabulary, without a blanket ban on "shape".
-- Readable spacing is left to Prettier and code review.
+- Readable spacing is left to oxfmt and code review.
 
 All selected rules are errors. Existing violations have been migrated; future
 violations must be fixed rather than added to a baseline.

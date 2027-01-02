@@ -37,9 +37,10 @@ repos:
         language: system
         pass_filenames: false
         files: ^(suite/(drive|composition|content|writer/content|sheets/content)/.*\.py|pyproject\.toml)$
-      - id: prettier-frontend
-        name: Prettier (frontend)
-        entry: node_modules/.bin/prettier --write
+
+      - id: oxfmt-frontend
+        name: oxfmt (frontend)
+        entry: node_modules/.bin/oxfmt --disable-nested-config --no-error-on-unmatched-pattern
         language: system
         files: ^(frontend/.*|scripts/.*|baselines/.*|[^/]+)\.(js|mjs|cjs|ts|mts|tsx|vue|css|json|html)$
         exclude: |
@@ -52,9 +53,9 @@ repos:
               knip\.json
           )$
 
-      - id: oxlint-frontend
-        name: oxlint + anti-slop (JS/TS)
-        entry: node_modules/.bin/oxlint --quiet
+      - id: lint-frontend
+        name: Lint (oxlint + Vue ESLint)
+        entry: node scripts/lint.mjs --fix
         language: system
         types_or: [javascript, jsx, ts, tsx, vue]
         files: \.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$
@@ -62,34 +63,19 @@ repos:
 
       # A policy change must be checked against the whole tree, even when no
       # frontend source file is staged.
-      - id: oxlint-policy
-        name: oxlint + anti-slop (policy changes)
-        entry: node_modules/.bin/oxlint --quiet --disable-nested-config .
+      - id: lint-policy
+        name: Lint (policy changes)
+        entry: node scripts/lint.mjs
         language: system
         pass_filenames: false
-        files: ^(tools/oxlint/.*|\.oxlintrc\.json|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$
+        files: ^(tools/oxlint/.*|\.oxlintrc\.json|eslint\.config\.js|scripts/lint\.mjs|scripts/translation-rule\.mjs|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$
 
       - id: anti-slop-integration
         name: Anti-slop integration
         entry: node --test tools/oxlint/anti-slop.test.mjs
         language: system
         pass_filenames: false
-        files: ^(tools/oxlint/.*|\.oxlintrc\.json|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$
-
-      # Staged files only: autofixes are applied, and the baseline comparison
-      # is limited to these files. CI runs the whole tree.
-      - id: eslint-frontend
-        name: ESLint (frontend)
-        entry: node scripts/lint.mjs --fix
-        language: system
-        files: ^(frontend/.*|scripts/.*|[^/]+)\.(js|mjs|cjs|ts|mts|tsx|vue)$
-        exclude: |
-          (?x)^frontend/(
-              src/.*/generated\.ts|
-              auto-imports\.d\.ts|
-              components\.d\.ts|
-              public/.*
-          )$
+        files: ^(tools/oxlint/.*|\.oxlintrc\.json|scripts/translation-rule\.mjs|package\.json|pnpm-lock\.yaml|\.pre-commit-config\.yaml)$
 
       - id: knip-e2e
         name: Knip (E2E)
@@ -100,20 +86,6 @@ repos:
           (?x)^(
               e2e/.*|
               knip\.json|
-              package\.json|
-              pnpm-lock\.yaml
-          )$
-
-      - id: meet-type-policy
-        name: Meet Type Policy
-        entry: pnpm check:meet-types
-        language: system
-        pass_filenames: false
-        files: |
-          (?x)^(
-              frontend/src/apps/meet/.*\.(ts|tsx|vue)|
-              suite/meet/type-policy/.*|
-              e2e/meet/.*\.(ts|tsx)|
               package\.json|
               pnpm-lock\.yaml
           )$

@@ -51,7 +51,15 @@ class TestContentBundles(IntegrationTestCase):
 
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(
-            commands[0], ["pnpm", "install", "--frozen-lockfile", "--config.confirmModulesPurge=false"]
+            commands[0],
+            [
+                "pnpm",
+                "install",
+                "--frozen-lockfile",
+                "--filter",
+                "!@suite/e2e",
+                "--config.confirmModulesPurge=false",
+            ],
         )
         self.assertEqual(commands[1:], [["pnpm", "run", "build:content"]])
         self.assertEqual({call.kwargs["cwd"] for call in run.call_args_list}, {content_bundles.APP_ROOT})
@@ -83,7 +91,7 @@ class TestContentBundles(IntegrationTestCase):
         build_all = (content_bundles.APP_ROOT / "scripts/build-all.mjs").read_text()
         package = frappe.parse_json((content_bundles.APP_ROOT / "package.json").read_text())
 
-        self.assertIn("...contentBuilds", build_all)
+        self.assertIn("buildAllContent()", build_all)
         self.assertEqual(package["scripts"]["build:content"], "node scripts/build-content.mjs")
 
     def test_without_node_it_checks_and_builds_nothing(self):

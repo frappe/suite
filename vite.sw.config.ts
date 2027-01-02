@@ -17,7 +17,7 @@ const guardServedOutput = () => ({
 })
 
 export default defineConfig({
-  root: __dirname,
+  root: import.meta.dirname,
   publicDir: false,
   define: { 'process.env.NODE_ENV': '"production"' },
   plugins: [guardServedOutput()],
@@ -28,7 +28,7 @@ export default defineConfig({
     sourcemap: false,
     target: 'es2020',
     lib: {
-      entry: path.resolve(__dirname, 'frontend/src/apps/slides/service-worker.js'),
+      entry: path.resolve(import.meta.dirname, 'frontend/src/apps/slides/service-worker.js'),
       formats: ['iife'],
       name: 'slidesServiceWorker',
       fileName: () => 'service-worker.js',

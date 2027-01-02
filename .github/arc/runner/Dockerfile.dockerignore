@@ -1,7 +1,2 @@
 *
 !pyproject.toml
-
-!e2e/
-e2e/*
-!e2e/package.json
-!e2e/yarn.lock

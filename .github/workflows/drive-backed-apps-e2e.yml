@@ -22,7 +22,6 @@ on:
       - "e2e/drive-backed-apps/**"
       - "e2e/shared/**"
       - "e2e/package.json"
-      - "e2e/yarn.lock"
       - "e2e/tsconfig.json"
       - "frontend/src/apps/drive/**"
       - "frontend/src/apps/writer/**"
@@ -71,7 +70,6 @@ on:
       - "e2e/drive-backed-apps/**"
       - "e2e/shared/**"
       - "e2e/package.json"
-      - "e2e/yarn.lock"
       - "e2e/tsconfig.json"
       - "frontend/src/apps/drive/**"
       - "frontend/src/apps/writer/**"
@@ -142,10 +140,6 @@ jobs:
         with:
           node-version: "24.12.0"
 
-      - name: Setup Yarn
-        # Frappe and the e2e package use Yarn 1. Frappe builds Suite with pnpm.
-        run: corepack enable && corepack prepare yarn@1.22.22 --activate
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
@@ -158,9 +152,8 @@ jobs:
             run: SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh
 
           - name: Install E2E dependencies
-            working-directory: e2e
             run: |
-              yarn install --frozen-lockfile --non-interactive
+              pnpm install --frozen-lockfile --filter @suite/e2e
               google-chrome --version
 
           - name: Compute E2E cache keys
@@ -229,8 +222,7 @@ jobs:
 
       - name: Install Playwright system dependencies
         if: runner.environment == 'github-hosted'
-        working-directory: ${{ github.workspace }}/e2e
-        run: yarn playwright install-deps chromium
+        run: pnpm --filter @suite/e2e exec playwright install-deps chromium
 
       - name: Wait for the test site
         id: start-frappe
@@ -239,7 +231,6 @@ jobs:
             http://drive-writer.test:8000/api/method/ping
 
       - name: Run E2E tests
-        working-directory: ${{ github.workspace }}/e2e
         run: |
           if [ "${{ runner.environment }}" = "self-hosted" ]; then
             cores=$(bash "$GITHUB_WORKSPACE/.github/scripts/effective-cpus.sh")
@@ -247,7 +238,7 @@ jobs:
           else
             pw_workers=3
           fi
-          yarn test:drive-backed-apps --workers="$pw_workers"
+          pnpm --filter @suite/e2e test:drive-backed-apps --workers="$pw_workers"
         env:
           BASE_URL: http://drive-writer.test:8000
           CI: true

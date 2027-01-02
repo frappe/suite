@@ -1,11 +1,20 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
-import prettier from 'eslint-config-prettier'
-import oxlint from 'eslint-plugin-oxlint'
 import pluginVue from 'eslint-plugin-vue'
-import globals from 'globals'
 
-const config = defineConfigWithVueTs(
+import { translationRule, UNTRANSLATED_ATTRIBUTES } from './scripts/translation-rule.mjs'
+
+const oxlintConfig = JSON.parse(
+  fs.readFileSync(path.join(import.meta.dirname, '.oxlintrc.json'), 'utf8'),
+)
+const oxlintVueRules = Object.fromEntries(
+  Object.entries(oxlintConfig.rules)
+    .filter(([rule, value]) => rule.startsWith('vue/') && value !== 'off')
+    .map(([rule]) => [rule, 'off']),
+)
+
+export default defineConfigWithVueTs(
   {
     ignores: [
       'frontend/dist/**',
@@ -18,16 +27,12 @@ const config = defineConfigWithVueTs(
       'frontend/src/apps/drive/legacy/**',
     ],
   },
+  pluginVue.configs['flat/essential'].map((entry) => ({ ...entry, files: ['**/*.vue'] })),
+  vueTsConfigs.base.map((entry) => ({ ...entry, files: ['**/*.vue'] })),
   {
-    files: ['**/*.{js,mjs,cjs,ts,mts,tsx,vue}'],
-    languageOptions: {
-      globals: { ...globals.browser, ...globals.node },
-    },
-  },
-  pluginVue.configs['flat/recommended'],
-  vueTsConfigs.recommended,
-  {
+    files: ['**/*.vue'],
     rules: {
+      ...oxlintVueRules,
       'vue/multi-word-component-names': 'off',
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -40,24 +45,25 @@ const config = defineConfigWithVueTs(
     },
   },
   {
-    files: ['frontend/src/**/*.{js,ts,vue}'],
-    ignores: ['frontend/src/platform/random-id/index.ts', 'frontend/src/**/*.test.{js,ts}'],
+    files: ['frontend/src/**/*.vue'],
+    ignores: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**'],
+    plugins: {
+      suite: {
+        rules: {
+          'translated-text': translationRule(UNTRANSLATED_ATTRIBUTES, { templateOnly: true }),
+        },
+      },
+    },
     rules: {
-      'no-restricted-properties': [
+      'suite/translated-text': 'error',
+      'vue/no-bare-strings-in-template': [
         'error',
         {
-          object: 'crypto',
-          property: 'randomUUID',
-          message:
-            'Use randomId() from @/platform/random-id: crypto.randomUUID is missing on sites served over plain HTTP.',
+          attributes: { '/.+/': UNTRANSLATED_ATTRIBUTES },
+          directives: [],
+          allowlist: ['/^[\\p{N}\\p{P}\\p{S}\\s]+$/u'],
         },
       ],
     },
   },
-  prettier,
 )
-
-export default [
-  ...config,
-  ...oxlint.buildFromOxlintConfigFile(path.join(import.meta.dirname, '.oxlintrc.json')),
-]

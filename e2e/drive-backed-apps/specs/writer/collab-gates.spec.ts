@@ -8,7 +8,6 @@ import {
 	openForCollab,
 	quarantineLast,
 	releaseDocument,
-	serverBlocks,
 	typeParagraph,
 	writeNewerSchema,
 } from "../../helpers/collab";

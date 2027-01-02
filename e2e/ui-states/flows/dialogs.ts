@@ -157,14 +157,6 @@ async function openNew(scene: Scene): Promise<Locator> {
 	return menu;
 }
 
-async function newFolder(scene: Scene): Promise<Locator> {
-	const menu = await openNew(scene);
-	await menu.getByRole("menuitem", { name: "Folder", exact: true }).first().click();
-	const created = scene.dialog("New folder");
-	await expect(created.getByRole("textbox", { name: "Name" })).toHaveValue("Untitled folder");
-	return created;
-}
-
 async function openMovePicker(scene: Scene): Promise<Locator> {
 	await scene.rowAction("Logo.png", "Move");
 	const picker = scene.dialog("Move to");

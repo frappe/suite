@@ -214,7 +214,7 @@ export const guest = defineFlow<Event>({
 			await expect(page.getByTestId("guest-frame")).toBeVisible();
 			await expect(page.getByRole("button", { name: "More actions" })).toBeVisible();
 		},
-		async OPEN_COMMENTS(scene) {
+		async OPEN_COMMENTS(_scene) {
 			const page = visitorPage();
 			await page.getByRole("button", { name: "More actions" }).click();
 			await page.getByRole("menuitem", { name: "Comments" }).click();
@@ -230,7 +230,7 @@ export const guest = defineFlow<Event>({
 			await expect(page.getByRole("button", { name: "Actions for Launch brief" })).toBeVisible();
 			await expect(page.getByRole("button", { name: "New" }).first()).toBeVisible();
 		},
-		async OPEN_NEW(scene) {
+		async OPEN_NEW(_scene) {
 			const page = visitorPage();
 			await page.getByRole("button", { name: "New" }).first().click();
 			await expect(page.getByRole("menuitem", { name: "Upload files" })).toBeVisible();
@@ -240,12 +240,12 @@ export const guest = defineFlow<Event>({
 			await expect(page.getByRole("heading", { name: "Password required" })).toBeVisible();
 			await expect(page.getByText("Launch brief")).toHaveCount(0);
 		},
-		async WRONG_PASSWORD(scene) {
+		async WRONG_PASSWORD(_scene) {
 			const page = visitorPage();
 			await submitPassword(page, "launch-2025");
 			await expect(page.getByTestId("drive-unlock-message")).toHaveText("Wrong password");
 		},
-		async KEEP_GUESSING(scene) {
+		async KEEP_GUESSING(_scene) {
 			const page = visitorPage();
 			for (const guess of ["relaunch2026", "Relaunch-2026", "website-2026", "relaunch-26"]) {
 				if (await page.getByPlaceholder("Password").isDisabled()) break;
@@ -254,7 +254,7 @@ export const guest = defineFlow<Event>({
 			await expect(page.getByTestId("drive-unlock-message")).toHaveText(/^Too many attempts\. Try again in \d+ (minute|second)s?\.$/);
 			await expect(page.getByPlaceholder("Password")).toBeDisabled();
 		},
-		async RIGHT_PASSWORD(scene) {
+		async RIGHT_PASSWORD(_scene) {
 			const page = visitorPage();
 			await submitPassword(page, PASSWORD, false);
 			await expect(page.getByRole("button", { name: "Actions for Launch brief" })).toBeVisible();
@@ -286,7 +286,7 @@ export const guest = defineFlow<Event>({
 			await expect(page.getByTestId("guest-frame")).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "Actions for Launch brief" })).toBeVisible();
 		},
-		async OPEN_ROW_MENU(scene) {
+		async OPEN_ROW_MENU(_scene) {
 			const page = visitorPage();
 			await page.getByRole("button", { name: "Actions for Launch brief" }).click();
 			await expect(page.getByRole("menu")).toBeVisible();

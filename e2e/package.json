@@ -2,27 +2,25 @@
   "name": "@suite/e2e",
   "version": "0.0.1",
   "private": true,
-  "packageManager": "yarn@1.22.22",
   "scripts": {
-    "test": "yarn test:drive-backed-apps",
+    "test": "pnpm test:drive-backed-apps",
     "test:drive-backed-apps": "playwright test -c drive-backed-apps/playwright.config.ts",
     "test:meet": "playwright test -c meet/playwright.config.ts",
     "test:unified-all": "playwright test -c unified-frontend/playwright.config.ts",
     "test:unified-shell": "playwright test -c unified-frontend/shell/playwright.config.ts",
     "test:unified-files": "playwright test -c unified-frontend/files/playwright.config.ts",
     "test:unified-home": "playwright test -c unified-frontend/home/playwright.config.ts",
-    "test:headed": "yarn test:drive-backed-apps --headed",
-    "test:debug": "yarn test:drive-backed-apps --debug",
-    "test:ui": "yarn test:drive-backed-apps --ui",
+    "test:headed": "pnpm test:drive-backed-apps --headed",
+    "test:debug": "pnpm test:drive-backed-apps --debug",
+    "test:ui": "pnpm test:drive-backed-apps --ui",
     "test:report": "playwright show-report drive-backed-apps/playwright-report",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ../node_modules/@typescript/native/bin/tsc --noEmit"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
     "@types/node": "^24.10.1",
     "@xstate/graph": "^3.0.4",
     "socket.io-client": "^4.8.3",
-    "typescript": "^6.0.3",
     "xstate": "^5.33.3"
   }
 }

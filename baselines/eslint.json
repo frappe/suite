@@ -96,7 +96,6 @@
   "frontend/src/apps/slides/components/TableGridSection.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/TableSection.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/TextElement.vue|vue/block-lang": 1,
-  "frontend/src/apps/slides/components/ThumbnailContainer.vue|prefer-const": 1,
   "frontend/src/apps/slides/components/ThumbnailContainer.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/ToolDropdown.vue|vue/block-lang": 1,
   "frontend/src/apps/slides/components/Toolbar.vue|vue/block-lang": 1,

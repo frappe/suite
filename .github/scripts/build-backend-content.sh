@@ -11,11 +11,11 @@ bundles_present() {
 
 if [[ ${BUNDLES_CACHED:-} == true ]] && bundles_present; then
   if [[ ${SKIP_PNPM_WHEN_CACHED:-} != 1 ]]; then
-    pnpm install --frozen-lockfile
+    pnpm install --frozen-lockfile --filter '!@suite/e2e'
   fi
   echo "Using cached backend content bundles"
   exit 0
 fi
 
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --filter '!@suite/e2e'
 pnpm run build:content

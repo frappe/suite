@@ -16,11 +16,10 @@ because the E2E workflows require MariaDB and Redis service containers.
   same-repository pull requests (`head.repo.full_name == github.repository`).
   Fork pull requests run on GitHub-hosted runners instead; fork code never
   reaches these scale sets.
-- The Yarn Classic cache for `e2e/` is baked into the runner
-  image. Each runner receives a private writable copy-on-write view, so cache
-  misses and dependency changes remain pod-local and are discarded with the
-  runner. The root workspace uses pnpm, and jobs install it from
-  `pnpm-lock.yaml` on each run.
+- The workspace (including `e2e/`) uses pnpm, and jobs install it from
+  `pnpm-lock.yaml` on each run. Each runner receives a private writable
+  copy-on-write view, so dependency changes remain pod-local and are discarded
+  with the runner.
 - Python, Node, Yarn, `frappe-bench`, and a pre-initialized Pilot framework
   bench (Frappe + Python dependencies, without Suite) are baked into the runner
   image. Jobs still install the checked-out Suite commit and create or restore
@@ -125,9 +124,8 @@ sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml helm uninstall suite-e2e \
   --namespace arc-runners
 ```
 
-The Yarn Classic cache is baked into the runner image at `/var/cache/yarn`.
-Python, Node, Yarn, `frappe-bench`, and the initialized Pilot framework bench
-(Frappe + Python dependencies) are also baked in. Rebuild the image to update
+Python, Node, Yarn (for Flock), `frappe-bench`, and the initialized Pilot framework bench
+(Frappe + Python dependencies) are baked into the runner image. Rebuild the image to update
 those tools, Frappe, or the dependency seed. Suite installs, sites, and build
 output remain pod-local and are discarded with every runner.
 

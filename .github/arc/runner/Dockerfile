@@ -1,19 +1,10 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24.12.0-bookworm-slim@sha256:7326fb2dbdce998edd72140946851be64ef4a643e8715e138ca467e8e9d92c99 AS yarn-cache
+FROM node:24.12.0-bookworm-slim@sha256:7326fb2dbdce998edd72140946851be64ef4a643e8715e138ca467e8e9d92c99 AS node-base
 
-ENV YARN_CACHE_FOLDER=/tmp/yarn-cache
 ENV COREPACK_HOME=/var/cache/corepack
 
-WORKDIR /warm
-
 RUN corepack enable && corepack prepare yarn@1.22.22 --activate
-
-COPY e2e/package.json e2e/yarn.lock e2e/
-
-RUN yarn config set yarn-offline-mirror /var/cache/yarn-mirror \
-    && yarn --cwd e2e install --frozen-lockfile --ignore-scripts --non-interactive --production=false \
-    && rm -rf e2e/node_modules /tmp/yarn-cache
 
 FROM ghcr.io/actions/actions-runner:2.338.2
 
@@ -67,8 +58,8 @@ ENV YARN_CACHE_FOLDER=/var/cache/yarn
 ENV COREPACK_HOME=/var/cache/corepack
 ENV UV_CACHE_DIR=/var/cache/uv
 
-COPY --from=yarn-cache /usr/local/ /opt/hostedtoolcache/node/24.12.0/x64/
-COPY --from=yarn-cache --chown=runner:runner /var/cache/corepack/ /var/cache/corepack/
+COPY --from=node-base /usr/local/ /opt/hostedtoolcache/node/24.12.0/x64/
+COPY --from=node-base --chown=runner:runner /var/cache/corepack/ /var/cache/corepack/
 
 RUN touch /opt/hostedtoolcache/node/24.12.0/x64.complete
 
@@ -88,12 +79,10 @@ RUN mkdir -p /tmp/python-toolcache \
     && rm -rf /tmp/python-toolcache \
     && chown -R runner:runner "$RUNNER_TOOL_CACHE"
 
-COPY --from=yarn-cache --chown=runner:runner /var/cache/yarn-mirror/ /var/cache/yarn-mirror/
 COPY --chown=runner:runner pyproject.toml /tmp/suite-cache/pyproject.toml
 
 RUN mkdir -p /var/cache/yarn "$UV_CACHE_DIR" \
-    && printf '%s\n' 'yarn-offline-mirror "/var/cache/yarn-mirror"' > /home/runner/.yarnrc \
-    && chown -R runner:runner /var/cache/yarn "$UV_CACHE_DIR" /home/runner/.yarnrc
+    && chown -R runner:runner /var/cache/yarn "$UV_CACHE_DIR"
 
 RUN "$PYTHON_ROOT/bin/python" -m pip install "frappe-bench==$FRAPPE_BENCH_VERSION"
 

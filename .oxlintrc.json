@@ -8,7 +8,18 @@
     "typeAware": true
   },
   "rules": {
-    "no-unused-expressions": "off",
+    "no-unused-expressions": "error",
+    "no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_"
+      }
+    ],
+    "prefer-const": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
     "typescript/unbound-method": "off",
     "vitest/require-mock-type-parameters": "off",
     "vitest/valid-expect": "off",
@@ -16,13 +27,19 @@
     "no-unsafe-finally": "error",
     "no-unsafe-optional-chaining": "error",
     "promise/no-multiple-resolved": "error",
-    "no-unused-vars": "off",
-    "@typescript-eslint/no-this-alias": "off",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-array-constructor": "error",
     "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
     "typescript/no-extra-non-null-assertion": "error",
     "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
     "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
     "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
     "typescript/no-wrapper-object-types": "error",
     "typescript/prefer-as-const": "error",
     "typescript/prefer-namespace-keyword": "error",
@@ -62,19 +79,12 @@
     "anti-slop/no-chained-type-assertions": "error",
     "anti-slop/no-conditional-empty-object-spread": "error",
     "anti-slop/no-known-value-widening": "error",
-    "anti-slop/no-module-mocking": "off",
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-reflect-apply": "error",
     "anti-slop/no-reflect-get": "error",
-    "anti-slop/no-runtime-typeof": "off",
-    "anti-slop/no-unsafe-dictionary-type": "off",
-    "anti-slop/no-shape-in-symbol-names": "off",
-    "anti-slop/no-unknown-parameters": "off",
-    "anti-slop/no-unknown-returns": "off",
-    "anti-slop/no-unknown-type-aliases": "off",
     "anti-slop/no-widen-then-assert": "error",
-    "anti-slop/require-readable-spacing": "off",
-    "anti-slop/require-safety-comment-for-type-assertion": "error"
+    "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "suite/translated-text": "off"
   },
   "ignorePatterns": [
     "frontend/src/**/generated.ts",
@@ -95,6 +105,200 @@
     {
       "name": "anti-slop",
       "specifier": "./tools/oxlint/anti-slop/index.ts"
+    },
+    {
+      "name": "suite",
+      "specifier": "./tools/oxlint/suite/index.ts"
+    }
+  ],
+  "overrides": [
+    {
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.vue"],
+      "rules": {
+        "no-var": "error",
+        "typescript/no-require-imports": "error"
+      }
+    },
+    {
+      "files": ["frontend/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,vue}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "frappe-ui",
+                "importNames": [
+                  "createResource",
+                  "createDocumentResource",
+                  "createListResource",
+                  "frappeRequest",
+                  "call",
+                  "useCall",
+                  "useDoc"
+                ],
+                "message": "Ordinary calls must use @/api."
+              },
+              {
+                "name": "@/platform/transport",
+                "importNames": ["transport", "createTransport"],
+                "message": "Ordinary calls must use @/api."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["*server-state*", "**/*server-state*"],
+                "importNames": ["query", "mutation", "infinite", "upload", "driveOperation"],
+                "message": "Ordinary calls must use @/api."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "fetch",
+            "message": "Ordinary calls must use @/api."
+          }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "crypto",
+            "property": "randomUUID",
+            "message": "Use randomId() from @/platform/random-id: crypto.randomUUID is missing on sites served over plain HTTP."
+          },
+          {
+            "object": "globalThis",
+            "property": "fetch",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "window",
+            "property": "fetch",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "frappe",
+            "property": "call",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "frappe",
+            "property": "request",
+            "message": "Ordinary calls must use @/api."
+          }
+        ],
+        "suite/translated-text": "error"
+      }
+    },
+    {
+      "files": [
+        "frontend/src/platform/server-state/**",
+        "frontend/src/platform/transport/**",
+        "frontend/src/platform/build/index.ts",
+        "frontend/src/boot/start.ts",
+        "frontend/src/platform/session/index.ts",
+        "frontend/src/platform/translation/index.ts",
+        "frontend/src/platform/pwa/frappe-push-notification.ts",
+        "frontend/src/platform/error-log/index.ts",
+        "frontend/src/platform/collab/index.ts",
+        "frontend/src/apps/sheets/core/load-engine.ts",
+        "frontend/src/apps/sheets/sync/session/page.ts",
+        "frontend/src/apps/drive/client/links.ts",
+        "frontend/src/apps/drive/client/uploads.ts",
+        "frontend/src/apps/drive/client/session.ts",
+        "frontend/src/apps/drive/files/features/preview/textContent.ts",
+        "frontend/src/apps/mail/utils/frameImages.ts",
+        "frontend/src/apps/writer/surface/exports.ts",
+        "frontend/src/apps/writer/utils/docxexporter.js",
+        "frontend/src/apps/slides/service-worker.js",
+        "frontend/src/apps/slides/stores/element.js",
+        "frontend/src/apps/slides/utils/offlineRequests.js",
+        "frontend/src/apps/slides/utils/bundledFonts.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "frappe-ui",
+                "importNames": [
+                  "createResource",
+                  "createDocumentResource",
+                  "createListResource",
+                  "frappeRequest",
+                  "call",
+                  "useCall",
+                  "useDoc"
+                ],
+                "message": "Ordinary calls must use @/api."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["*server-state*", "**/*server-state*"],
+                "importNames": ["query", "mutation", "infinite", "upload", "driveOperation"],
+                "message": "Ordinary calls must use @/api."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": "off",
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "crypto",
+            "property": "randomUUID",
+            "message": "Use randomId() from @/platform/random-id: crypto.randomUUID is missing on sites served over plain HTTP."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["frontend/src/platform/random-id/index.ts"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "globalThis",
+            "property": "fetch",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "window",
+            "property": "fetch",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "frappe",
+            "property": "call",
+            "message": "Ordinary calls must use @/api."
+          },
+          {
+            "object": "frappe",
+            "property": "request",
+            "message": "Ordinary calls must use @/api."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/__fixtures__/**",
+        "**/*-fixtures.ts",
+        "**/testClient.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off",
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off",
+        "suite/translated-text": "off"
+      }
     }
   ]
 }

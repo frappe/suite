@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 100,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "sortPackageJson": false,
+  "sortImports": {
+    "newlinesBetween": true,
+    "internalPattern": ["@/"],
+    "groups": [
+      "builtin",
+      { "newlinesBetween": false },
+      "external",
+      "internal",
+      ["parent", "sibling", "index"],
+      "unknown"
+    ]
+  },
+  "ignorePatterns": [
+    "frontend/src/**/contract.json",
+    "frontend/src/**/generated.ts",
+    "frontend/auto-imports.d.ts",
+    "frontend/components.d.ts",
+    "frontend/src/apps/writer/styles/fontFaces.css",
+    "frontend/src/platform/fonts/inter.css",
+    "frontend/dist/",
+    "node_modules/",
+    "frontend/test-results/",
+    "coverage/",
+    "frontend/public/",
+    "frontend/packages/collab-prosemirror/dist/",
+    "*.md",
+    "frontend/src/apps/mail/components/fixtures/"
+  ]
+}

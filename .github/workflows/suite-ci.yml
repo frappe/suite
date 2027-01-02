@@ -27,9 +27,10 @@ on:
       - "*.js"
       - "*.ts"
       - "tsconfig*.json"
+      - "e2e/package.json"
+      - "e2e/tsconfig.json"
       - ".oxlintrc.json"
-      - ".prettierrc"
-      - ".prettierignore"
+      - ".oxfmtrc.json"
       - "realtime/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -118,7 +119,7 @@ jobs:
             id: bundle-inputs
             if: steps.changes.outputs.backend == '1'
             run: |
-              paths=(frontend frappe-ui 'vite*checker.config.ts' 'tsconfig*.json'
+              paths=(frontend frappe-ui 'tsconfig*.json'
                 package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs patches
                 'suite/*/content/converter-version.json' scripts/build-content.mjs
                 .github/scripts/build-backend-content.sh)
@@ -685,14 +686,14 @@ jobs:
             run_frontend=1
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
-            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|e2e/(package|tsconfig)\.json$|\.oxlintrc\.json|\.oxfmtrc\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
           else
             if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
               changed_files="$(git diff --name-only HEAD~1 HEAD)"
             else
               changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
             fi
-            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|suite/meet/type-policy/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|\.oxlintrc\.json|\.prettier|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
+            printf '%s\n' "$changed_files" | grep -Eq '^(.*\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|vue)$|frontend/|scripts/|tools/(oxlint|vue-mapper)/|\.pre-commit-config\.yaml$|baselines/|[^/]+\.(js|ts)$|tsconfig[^/]*\.json$|e2e/(package|tsconfig)\.json$|\.oxlintrc\.json|\.oxfmtrc\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.github/workflows/suite-ci\.yml)' && run_frontend=1 || run_frontend=0
           fi
 
           echo "run=$run_frontend" >> $GITHUB_OUTPUT
@@ -711,28 +712,18 @@ jobs:
               node-version: "24.24.0"
               cache: pnpm
 
-          - name: Cache ESLint and Prettier
+          - name: Cache Vue ESLint
             if: steps.frontend-changes.outputs.run == '1'
             uses: actions/cache@v6
             with:
-              path: |
-                .cache/.eslintcache
-                .cache/.prettiercache
-                .cache/.untranslatedcache
-              key: frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
+              path: .cache/.eslintcache
+              key: frontend-vue-eslint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-${{ github.sha }}
               restore-keys: |
-                frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', '.prettierrc', '.prettierignore', 'scripts/check-untranslated.mjs', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-
-                frontend-lint-fmt-${{ runner.os }}-${{ runner.arch }}-
+                frontend-vue-eslint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('eslint.config.js', '.oxlintrc.json', 'scripts/translation-rule.mjs', 'package.json', 'pnpm-lock.yaml') }}-
 
-      - parallel:
-          - name: Install pnpm dependencies
-            if: steps.frontend-changes.outputs.run == '1'
-            run: pnpm install --frozen-lockfile
-
-          - name: Install E2E dependencies
-            if: steps.frontend-changes.outputs.run == '1'
-            working-directory: e2e
-            run: corepack yarn install --frozen-lockfile --non-interactive
+      - name: Install pnpm dependencies
+        if: steps.frontend-changes.outputs.run == '1'
+        run: pnpm install --frozen-lockfile
 
       - name: Prepare frontend test results and site config
         if: steps.frontend-changes.outputs.run == '1'
@@ -745,36 +736,24 @@ jobs:
             if: steps.frontend-changes.outputs.run == '1'
             run: node scripts/typecheck.mjs
 
-          - name: Oxlint and Build
+          - name: Lint and Build
             if: steps.frontend-changes.outputs.run == '1'
             env:
               SUITE_BUILD_MANIFEST: .vite/bundle-budget-manifest.json
             run: |
               cores=$(bash .github/scripts/effective-cpus.sh)
               oxlint_threads=$((cores <= 4 ? 2 : 4))
-              pnpm exec oxlint --threads="$oxlint_threads" --quiet .
+              node scripts/lint.mjs --threads="$oxlint_threads"
               pnpm build
               pnpm check:bundle-budget --built
               test -z "$(find suite/public/frontend/assets -name 'Inter*.var*')"
-
-          - name: ESLint
-            if: steps.frontend-changes.outputs.run == '1'
-            run: node scripts/lint.mjs
-
-          - name: Check untranslated strings
-            if: steps.frontend-changes.outputs.run == '1'
-            run: pnpm check:untranslated
 
           - name: Format and policy checks
             if: steps.frontend-changes.outputs.run == '1'
             run: |
               pnpm typecheck:sheets
+              pnpm typecheck:e2e
               pnpm format:check
-              pnpm check:meet-types
-              node --test \
-                --test-reporter=spec --test-reporter-destination=stdout \
-                --test-reporter=junit --test-reporter-destination=frontend/test-results/meet-type-policy.xml \
-                suite/meet/type-policy/check.test.mjs
               pnpm test:fonts
               pnpm test:anti-slop
               pnpm check:contract
@@ -853,10 +832,6 @@ jobs:
         with:
           node-version: "24.12.0"
 
-      - name: Setup Yarn
-        # Frappe and the e2e package use Yarn 1. Frappe builds Suite with pnpm.
-        run: corepack enable && corepack prepare yarn@1.22.22 --activate
-
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
 
@@ -869,9 +844,8 @@ jobs:
             run: SKIP_SUITE_BUILD=1 bash .github/scripts/setup-pilot-e2e.sh
 
           - name: Install E2E dependencies
-            working-directory: e2e
             run: |
-              yarn install --frozen-lockfile --non-interactive
+              pnpm install --frozen-lockfile --filter @suite/e2e
               google-chrome --version
 
           - name: Compute E2E cache keys
@@ -915,10 +889,6 @@ jobs:
               POST_NEW_SITE_CMD: 'pilot frappe --site "$E2E_SITE" execute suite.api.account.mark_onboarded'
             run: bash .github/scripts/e2e-configure-site.sh
 
-          - name: Typecheck E2E
-            working-directory: e2e
-            run: yarn typecheck
-
       - parallel:
           - name: Save built frontend assets cache
             if: steps.e2e-assets-cache.outputs.cache-hit != 'true'
@@ -948,14 +918,13 @@ jobs:
             "http://$SITE:8000/api/method/ping"
 
       - name: Run E2E tests
-        working-directory: ${{ github.workspace }}/e2e
         run: |
           if [ "${{ runner.environment }}" = "self-hosted" ]; then
             pw_workers=5
           else
             pw_workers=2
           fi
-          PLAYWRIGHT_WORKERS="$pw_workers" yarn test:unified-all
+          PLAYWRIGHT_WORKERS="$pw_workers" pnpm --filter @suite/e2e test:unified-all
         env:
           BASE_URL: http://unified.test:8000
           BENCH_WEB_URL: http://unified.test:8000

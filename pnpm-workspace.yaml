@@ -1,6 +1,6 @@
-# The repo root is the app package; this is its one local package.
 packages:
   - frontend/packages/collab-client
+  - e2e
 
 # Was `resolutions` in package.json under Yarn 1. Pins one tiptap core/pm/vue-3
 # so every extension shares a single ProseMirror schema.

@@ -54,7 +54,7 @@ const pendingShapePreset = ref({})
 const dragOccurred = ref(false)
 
 const activeElements = computed(() => {
-  let elements = []
+  const elements = []
   currentSlide.value?.elements.forEach((element) => {
     if (activeElementIds.value.includes(element.id)) {
       elements.push(element)
@@ -713,7 +713,7 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
   const slideIdx = slides.value.indexOf(targetSlide)
   if (slideIdx === -1) return
 
-  let element = {
+  const element = {
     id: generateUniqueId(),
     zIndex: targetSlide.elements.length + 1,
     width: elementWidth,
@@ -822,7 +822,7 @@ const replaceMediaElement = async (element, fileDoc, localFile) => {
   if (slideIdx === -1) return
   const slideId = slides.value[slideIdx].clientId
 
-  let commands = []
+  const commands = []
   const pushEdit = (property, oldValue, newValue) => {
     commands.push(
       editElementCommand({ slideId, elementIds: [element.id], property, oldValue, newValue }),
@@ -862,8 +862,8 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
 
   const displaceByPx = srcSlide == slideIndex.value && toDisplace ? 40 : 0
 
-  let commands = []
-  let newSelection = []
+  const commands = []
+  const newSelection = []
 
   const baseZIndex = currentSlide.value.elements.length
   const slideKeys = new Set(currentSlide.value.elements.map(getTransitionKey))
@@ -966,7 +966,7 @@ const deleteElements = (e, ids) => {
   resetFocus()
   const detach = getDetachCommands(targetIds)
   const idsToDelete = [...targetIds, ...detach.orphaned]
-  let commands = [...detach.commands]
+  const commands = [...detach.commands]
 
   idsToDelete.forEach((id) => {
     const element = currentSlide.value.elements.find((el) => el.id === id)

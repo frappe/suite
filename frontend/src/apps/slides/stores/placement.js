@@ -178,7 +178,12 @@ const initMoveToIndexAndFactor = (elements, sortedActiveElements, action) => {
 const getElementsWithUpdatedZIndices = (action) => {
   const { elements, sortedActiveElements } = getElementLists(action)
 
-  let { moveToIndex, factor } = initMoveToIndexAndFactor(elements, sortedActiveElements, action)
+  const { factor, moveToIndex: initialMoveToIndex } = initMoveToIndexAndFactor(
+    elements,
+    sortedActiveElements,
+    action,
+  )
+  let moveToIndex = initialMoveToIndex
 
   sortedActiveElements.forEach((element) => {
     moveElement(elements, element.id, moveToIndex, action)

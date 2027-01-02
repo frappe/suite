@@ -61,9 +61,8 @@ to a baseline.
 10. **Debt is explicit.** Every architecture check (`suite/tests/test_architecture.py`,
     `scripts/check-import-boundaries.mjs`) carries an exact baseline
     whose entries name an owner and a removal condition. The count baselines
-    under `baselines/` (ESLint errors, out-of-scope type errors,
-    untranslated text) and the ty `exclude` list in `pyproject.toml`
-    follow the same rule. The baseline shrinks; a new violation fails the
+    under `baselines/` (lint errors and out-of-scope type errors) and the ty
+    `exclude` list in `pyproject.toml` follow the same rule. The baseline shrinks; a new violation fails the
     check, and so does a fix that leaves its entry behind (run the check with
     `--update-baseline`).
 11. **Commit subjects** follow Conventional Commits: `<type>(<scope>): <description>`.
@@ -360,7 +359,7 @@ frontend/src/
   `translate as __` from `@/platform/translation`. Use placeholders for
   dynamic values so translators can reorder the message.
   Keep standalone numeric examples and format codes literal.
-- `pnpm check:untranslated` rejects bare Vue template text and literal strings
+- `pnpm lint` rejects bare Vue template text and literal strings
   in interpolations, text attributes, and supported toast and dialog calls.
   Review strings supplied indirectly, such as labels defined in a data array.
 
@@ -382,37 +381,32 @@ frontend/src/
 
 ### Formatting and lint
 
-- Prettier formats the frontend (`.prettierrc`): frappe-ui's
+- oxfmt formats the frontend (`.oxfmtrc.json`): frappe-ui's
   settings (two-space indent, single quotes, no semicolons, trailing commas)
-  at 100 columns. `@ianvs/prettier-plugin-sort-imports` orders imports as:
+  at 100 columns, with built-in import sorting ordered as:
   Node builtins and libraries, blank line, `@/` modules, blank line, relative
   imports. `pnpm format` writes, `pnpm format:check` fails CI, and the
   pre-commit hook formats staged files. Generated files and Markdown are
-  ignored (`.prettierignore`).
-- oxlint (`.oxlintrc.json`, type-aware) runs first in `pnpm lint` over all
-  repository JavaScript, TypeScript and Vue source, including Node services and
-  E2E tests. The pre-commit hook checks staged source; policy changes check the
-  whole tree. Dependencies, generated output and vendored code are excluded.
-  Its errors fail the check with no baseline; its correctness warnings are
-  advisory. ESLint skips every rule oxlint runs (`eslint-plugin-oxlint`), so
-  a rule that ESLint enforced must be an error in `.oxlintrc.json`.
-- Dillon Mulroy's anti-slop plugin is vendored under `tools/oxlint/anti-slop/`.
-  Every selected rule is an error in normal lint, pre-commit and CI, with no
-  baseline. `.oxlintrc.json` owns Suite's selection; `pnpm lint:anti-slop` shows
-  all diagnostics. The vendored `UPSTREAM.md` records provenance and exceptions
-  for boundary validation, module mocking, domain names and formatting. Keep
+  ignored via `ignorePatterns` in `.oxfmtrc.json`.
+- oxlint (`.oxlintrc.json`, type-aware) runs in `pnpm lint` over all
+  repository JavaScript, TypeScript and Vue `<script>` source, including Node
+  services and E2E tests. Dependencies, generated output and vendored code are
+  excluded. It enforces all JS/TS correctness rules, `no-restricted-properties`,
+  script-level untranslated feedback checks (`tools/oxlint/suite/`), and
+  Dillon Mulroy's vendored `anti-slop` plugin (`tools/oxlint/anti-slop/`). Keep
   `oxlint` and `@oxlint/plugins` pinned to the same exact version when upgrading.
-- ESLint (`eslint.config.js`: `eslint-plugin-vue` recommended,
-  `@vue/eslint-config-typescript` recommended, layout rules off) checks
-  correctness. `pnpm lint` compares errors to `baselines/eslint.json`, keyed
-  `file|rule`; warnings are advisory and `pnpm lint:fix` clears the fixable
-  ones. The pre-commit hook autofixes staged files and compares only their
-  baseline entries; CI runs the whole tree. **Target:** an empty ESLint
-  baseline; `no-explicit-any` and `vue/block-lang` (a `<script>` without
-  `lang="ts"`) are most of it.
-- **Target:** the first `pnpm format` over the tree has not landed yet, so
-  the `pnpm format:check` CI step is `continue-on-error` until the reformat
-  commit in `.git-blame-ignore-revs` exists.
+  `pnpm lint:anti-slop` shows all advisory warnings alongside errors.
+- Vue-only ESLint (`eslint.config.js`: `eslint-plugin-vue` essential +
+  `@vue/eslint-config-typescript` base + `vue/no-bare-strings-in-template` +
+  template `suite/translated-text`, skipping every `vue/*` script rule oxlint
+  already runs) runs inside `pnpm lint` over `.vue` files only.
+- `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
+  All correctness, `anti-slop`, and untranslated-text rules fail with zero
+  baseline. Remaining legacy debt (7 rules, mostly
+  `no-explicit-any` and `vue/block-lang`) is tracked in `baselines/eslint.json`,
+  keyed `file|rule`. `pnpm lint:fix` clears fixable findings. The pre-commit
+  hook autofixes staged files and compares only their baseline entries; CI runs
+  the whole tree. **Target:** an empty `baselines/eslint.json`.
 
 ## Checks
 
@@ -430,9 +424,8 @@ run from the app directory inside a bench. A count baseline lives under
 | Backend tests | `bench --site <site> run-tests --app suite` | enforced |
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
-| Frontend format | `pnpm format:check` | enforced once the first reformat lands; `continue-on-error` until then |
-| Frontend lint | `pnpm lint` | oxlint errors enforced; ESLint errors: count baseline; warnings advisory |
-| Untranslated text | `pnpm check:untranslated` | fails on each reported string; CI only, no pre-commit hook |
+| Frontend format | `pnpm format:check` | enforced (`oxfmt`) |
+| Frontend lint & untranslated text | `pnpm lint` | `oxlint` + Vue-only ESLint; untranslated/anti-slop/correctness zero baseline; legacy debt in `baselines/eslint.json` |
 | Frontend types | `pnpm typecheck` | folders in `tsconfig.typecheck.json` enforced; elsewhere count baseline |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |

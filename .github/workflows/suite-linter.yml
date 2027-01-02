@@ -123,14 +123,8 @@ jobs:
         continue-on-error: true
         run: pnpm knip:root
 
-      # Existing findings make these evidence-only until their baselines are clean.
       - name: Check E2E dead code
-        continue-on-error: true
         run: pnpm knip:e2e
-
-      - name: Check Sheets collaboration dead code
-        continue-on-error: true
-        run: pnpm knip:sheets-collab
 
       - name: Audit production dependencies
         continue-on-error: true
