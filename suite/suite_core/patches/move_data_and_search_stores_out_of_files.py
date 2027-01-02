@@ -1,12 +1,17 @@
 import errno
 import os
 import shutil
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
+from urllib.parse import unquote
 
 import frappe
 import tantivy
 from frappe.utils import get_bench_path
 
 from suite.store import get_data_base_path, get_search_base_path
+from suite.store.search_store import index_lockname
+from suite.utils.lock import write_lock
 
 _LEVELS_ABOVE_AN_ACCOUNT = 2
 _REPLACE_TRIES = 10
@@ -59,11 +64,28 @@ def _move(source: str, target: str, keep_fuller: bool, levels: int) -> None:
             path = os.path.join(source, name)
             if os.path.isdir(path) and not os.path.islink(path):
                 _move(path, os.path.join(target, name), keep_fuller, levels - 1)
-    elif keep_fuller and _count_documents(source) > _count_documents(target):
-        _replace(source, target)
-        return
+    elif keep_fuller:
+        with _index_writes_held(source, target):
+            if _count_documents(source) > _count_documents(target):
+                _replace(source, target)
+                return
 
     shutil.rmtree(source, ignore_errors=True)
+
+
+@contextmanager
+def _index_writes_held(source: str, target: str) -> Generator[None]:
+    """Keep other processes from writing to the account's indexes.
+
+    A writer that opened the index at `target` before the swap would commit over the one put there.
+    """
+
+    namespace = [unquote(name) for name in os.path.relpath(target, get_search_base_path()).split(os.sep)]
+    entities = {entry.name for path in (source, target) for entry in os.scandir(path) if entry.is_dir()}
+    with ExitStack() as locks:
+        for entity in sorted(entities):
+            locks.enter_context(write_lock(index_lockname(entity, namespace), 30, 300))
+        yield
 
 
 def _count_documents(account_path: str) -> int:
@@ -72,8 +94,18 @@ def _count_documents(account_path: str) -> int:
     Raises if an index will not open: counted as empty, it would be deleted for a thinner one.
     """
 
-    paths = [entry.path for entry in os.scandir(account_path) if entry.is_dir()]
-    return sum(tantivy.Index.open(path).searcher().num_docs for path in paths if tantivy.Index.exists(path))
+    count = 0
+    for entry in list(os.scandir(account_path)):
+        if not entry.is_dir() or not tantivy.Index.exists(entry.path):
+            continue
+        try:
+            count += tantivy.Index.open(entry.path).searcher().num_docs
+        except Exception as error:
+            raise RuntimeError(
+                f"The search index at {entry.path} did not open, so nothing was deleted. "
+                "Migrate again, and if it still does not open, delete that folder first."
+            ) from error
+    return count
 
 
 def _replace(source: str, target: str) -> None:

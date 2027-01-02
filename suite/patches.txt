@@ -212,5 +212,5 @@ suite.mail.patches.add_attachments_zip_rate_limit
 suite.meet.patches.fit_rate_limits_to_an_office
 # Imports can sign in with OAuth, a token or a service account: limit how often a sign-in starts, and mark older imports as password ones.
 suite.mail.patches.add_account_import_sign_in
-# An account opened before its search index moved kept the old index: add the mail cached in between.
+# An account opened before its search index moved kept only one of its two: add the addresses in its cached mail.
 suite.mail.patches.rebuild_email_address_indexes #6

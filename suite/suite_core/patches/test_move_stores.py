@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 import tantivy
@@ -144,6 +145,17 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
     old_relative = ("private", "files", "search-index")
     store = "search-index"
 
+    def setUp(self):
+        super().setUp()
+        self.held = []
+        self.enterContext(mock.patch(f"{self.module.__name__}.write_lock", self.hold_lock))
+
+    @contextmanager
+    def hold_lock(self, name, *args):
+        self.held.append(name)
+        yield
+        self.held.remove(name)
+
     def write_index(self, base: str, account: str, *addresses: str) -> None:
         path = os.path.join(base, "mail", account, "email_address")
         os.makedirs(path)
@@ -163,11 +175,15 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         self.write_index(self.new_path, "opened", "d@x.com")
         self.write_index(self.old_path, "rolled-back", "a@x.com")
         self.write_index(self.new_path, "rolled-back", "b@x.com", "c@x.com")
+        self.write_index(self.old_path, "tied", "a@x.com")
+        self.write_index(self.new_path, "tied", "b@x.com")
+        tied = os.stat(os.path.join(self.new_path, "mail", "tied")).st_ino
         self.write_index(self.old_path, "untouched", "a@x.com")
 
         self.module.execute()
 
         self.assertFalse(os.path.exists(self.old_path))
+        self.assertEqual(os.stat(os.path.join(self.new_path, "mail", "tied")).st_ino, tied)
         kept = {account: self.count_addresses(account) for account in ("opened", "rolled-back", "untouched")}
         self.assertEqual(kept, {"opened": 3, "rolled-back": 2, "untouched": 1})
 
@@ -202,6 +218,26 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(self.old_path, "mail", "opened", "email_address")))
         self.assertEqual(self.count_addresses("opened"), 1)
 
+    def test_no_process_may_write_to_an_index_while_it_is_replaced(self):
+        account = "a%40example.com"
+        self.write_index(self.old_path, account, "a@x.com", "b@x.com")
+        self.write_index(self.new_path, account, "c@x.com")
+        rmtree = shutil.rmtree
+        held_at_delete = {}
+
+        def record_locks(path, **kwargs):
+            held_at_delete[path] = list(self.held)
+            rmtree(path, **kwargs)
+
+        with mock.patch("shutil.rmtree", record_locks):
+            self.module.execute()
+
+        self.assertEqual(
+            held_at_delete[os.path.join(self.new_path, "mail", account)],
+            ["search-index:email_address:mail/a%40example.com"],
+        )
+        self.assertEqual(self.held, [])
+
     def test_an_index_that_will_not_open_stops_the_move_and_loses_nothing(self):
         self.write_index(self.old_path, "opened", "a@x.com", "b@x.com")
         self.write_index(self.new_path, "opened", "c@x.com")
@@ -209,7 +245,7 @@ class MoveSearchIndexOutOfFiles(MoveStorePatchTests, unittest.TestCase):
         with open(os.path.join(old_index, "meta.json"), "w") as f:
             f.write("unreadable")
 
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(RuntimeError, old_index):
             self.module.execute()
 
         self.assertTrue(os.path.isdir(old_index))

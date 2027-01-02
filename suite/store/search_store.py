@@ -381,8 +381,7 @@ class SearchStore:
     def _lockname(self) -> str:
         """Lock name scoping writes to this entity/namespace, so concurrent workers serialize."""
 
-        namespace = "/".join(quote(segment, safe="") for segment in self.namespace)
-        return f"search-index:{self.ENTITY}:{namespace}"
+        return index_lockname(self.ENTITY, self.namespace)
 
     @property
     def _stored_fields(self) -> list[str]:
@@ -497,6 +496,13 @@ class SearchStore:
 
         spec = repr([(f.name, f.kind, f.stored, f.fast, f.tokenizer) for f in self.FIELDS])
         return hashlib.sha1(f"{self.ID_FIELD}|{spec}".encode()).hexdigest()[:16]
+
+
+def index_lockname(entity: str, namespace: Namespace) -> str:
+    """Name of the lock a process holds while it writes to, or replaces, one index."""
+
+    path = "/".join(quote(segment, safe="") for segment in normalize_namespace(namespace))
+    return f"search-index:{entity}:{path}"
 
 
 def list_index_entities(namespace: Namespace) -> list[str]:
