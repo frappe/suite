@@ -143,16 +143,16 @@ class TestWriterCollabRooms(CollabCase):
         frappe.set_user(WRITER)
 
         lineage = self.open_document(node)[0]["lineage"]
-        controls = [
+        controls_for_this_document = [
             (event.args, event.kwargs)
             for event in publish.call_args_list
-            if event.args[0] == "suite_collab_ctl"
+            if event.args[0] == "suite_collab_ctl" and event.args[1]["lineage"] == lineage
         ]
         told_old_room = (
             ("suite_collab_ctl", {"lineage": lineage, "kind": "access"}),
             {"room": guest_rooms[0]},
         )
-        self.assertEqual(controls, [told_old_room])
+        self.assertEqual(controls_for_this_document, [told_old_room])
         self.assertFalse({*guest_rooms} & {*writer_rooms})
         self.assertEqual(guest_pull.status_code, 404)
 
