@@ -20,7 +20,7 @@
 <script setup>
 import SlideElement from '@/apps/slides/components/SlideElement.vue'
 
-const props = defineProps({
+defineProps({
   slides: { type: Array, required: true },
 })
 

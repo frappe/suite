@@ -26,7 +26,7 @@
 <script setup>
 import { Button } from 'frappe-ui'
 
-const emit = defineEmits(['restartSlideShow'])
+defineEmits(['restartSlideShow'])
 </script>
 
 <style lang="scss" scoped></style>

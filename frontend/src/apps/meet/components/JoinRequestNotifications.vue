@@ -88,7 +88,7 @@ const props = defineProps<{
   maxVisible?: number
 }>()
 
-const emit = defineEmits<{
+defineEmits<{
   'approve-user': [userId: string]
   'reject-user': [userId: string]
   'view-all-requests': []

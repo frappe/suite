@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-import { activeElement, activeElementIds } from '@/apps/slides/stores/element'
+import { activeElementIds } from '@/apps/slides/stores/element'
 
 const isNavigationPanelOpen = ref(true)
 

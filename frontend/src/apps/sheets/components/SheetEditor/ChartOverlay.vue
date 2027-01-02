@@ -57,7 +57,7 @@
 
 <script setup>
 import { Button } from 'frappe-ui'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 
 import { chartBox } from '../../engine/charts.js'
 

@@ -123,6 +123,7 @@
       :focus-field="calendarFilterToEdit"
       :account="String(route.params.accountId || '')"
       :calendar-options="calendarFilterOptions"
+      @patch="Object.assign(calendarFilter, $event)"
     />
 
     <MailFilterPanel

@@ -1,6 +1,10 @@
 <template>
   <div class="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-5">
-    <TabButtons v-model="filters.undoStatus" :options="STATUS_TABS" />
+    <TabButtons
+      :model-value="filters.undoStatus"
+      :options="STATUS_TABS"
+      @update:model-value="patch('undoStatus', $event)"
+    />
 
     <Popover side="bottom" align="end">
       <template #trigger>
@@ -16,16 +20,35 @@
       <template #default>
         <div class="flex w-72 flex-col gap-3 p-4">
           <FormControl
-            v-model="filters.identityId"
+            :model-value="filters.identityId"
             type="select"
             :label="__('Identity')"
             :options="identityOptions"
+            @update:model-value="patch('identityId', $event)"
           />
-          <FormControl v-model="filters.emailId" :label="__('Email ID')" />
-          <FormControl v-model="filters.threadId" :label="__('Thread ID')" />
+          <FormControl
+            :model-value="filters.emailId"
+            :label="__('Email ID')"
+            @update:model-value="patch('emailId', $event)"
+          />
+          <FormControl
+            :model-value="filters.threadId"
+            :label="__('Thread ID')"
+            @update:model-value="patch('threadId', $event)"
+          />
           <div class="grid grid-cols-2 gap-2">
-            <FormControl v-model="filters.after" type="date" :label="__('After')" />
-            <FormControl v-model="filters.before" type="date" :label="__('Before')" />
+            <FormControl
+              :model-value="filters.after"
+              type="date"
+              :label="__('After')"
+              @update:model-value="patch('after', $event)"
+            />
+            <FormControl
+              :model-value="filters.before"
+              type="date"
+              :label="__('Before')"
+              @update:model-value="patch('before', $event)"
+            />
           </div>
           <Button
             v-if="activeCount"
@@ -52,6 +75,13 @@ import {
 } from '@/apps/mail/utils/submission'
 
 const { filters } = defineProps<{ filters: SubmissionFilters }>()
+const emit = defineEmits<{
+  patch: [changes: Partial<SubmissionFilters>]
+}>()
+
+const patch = <K extends keyof SubmissionFilters>(key: K, value: SubmissionFilters[K]) => {
+  emit('patch', { [key]: value })
+}
 
 const store = userStore()
 
@@ -71,6 +101,5 @@ const identityOptions = computed(() => [
 
 const activeCount = computed(() => activeSubmissionFilterCount(filters))
 
-const clear = () =>
-  Object.assign(filters, { ...emptySubmissionFilters(), undoStatus: filters.undoStatus })
+const clear = () => emit('patch', { ...emptySubmissionFilters(), undoStatus: filters.undoStatus })
 </script>

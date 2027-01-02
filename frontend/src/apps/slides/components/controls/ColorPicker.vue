@@ -210,7 +210,7 @@ const updateHue = (e) => {
     .toHex8String()
 }
 
-const endUpdateHue = (e) => {
+const endUpdateHue = () => {
   emit('colorup')
   window.removeEventListener('mousemove', updateHue)
   window.removeEventListener('mouseup', endUpdateHue)
@@ -243,7 +243,7 @@ const updateShade = (e) => {
   }).toHex8String()
 }
 
-const endUpdateShade = (e) => {
+const endUpdateShade = () => {
   emit('colorup')
   window.removeEventListener('mousemove', updateShade)
   window.removeEventListener('mouseup', endUpdateShade)
@@ -267,7 +267,7 @@ const updateOpacity = (e) => {
   currentColor.value = tinycolor(currentColor.value).setAlpha(currentOpacity.value).toHex8String()
 }
 
-const endUpdateOpacity = (e) => {
+const endUpdateOpacity = () => {
   emit('colorup')
   window.removeEventListener('mousemove', updateOpacity)
   window.removeEventListener('mouseup', endUpdateOpacity)
@@ -355,7 +355,7 @@ const handleColorInputClick = (e) => {
 
 watch(
   () => currentColor.value,
-  (newColor) => {
+  () => {
     syncCurrentColor()
   },
 )

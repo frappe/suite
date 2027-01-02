@@ -402,8 +402,8 @@ frontend/src/
   already runs) runs inside `pnpm lint` over `.vue` files only.
 - `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
   All correctness, `anti-slop`, and untranslated-text rules fail with zero
-  baseline. Remaining legacy debt (7 rules, mostly
-  `no-explicit-any` and `vue/block-lang`) is tracked in `baselines/eslint.json`,
+  baseline. Remaining legacy debt (2 rules: `no-explicit-any` and
+  `vue/block-lang`) is tracked in `baselines/eslint.json`,
   keyed `file|rule`. `pnpm lint:fix` clears fixable findings. The pre-commit
   hook autofixes staged files and compares only their baseline entries; CI runs
   the whole tree. **Target:** an empty `baselines/eslint.json`.

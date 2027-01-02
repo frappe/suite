@@ -120,7 +120,7 @@ function closePopup() {
 
 watch(
   search,
-  async (val) => {
+  async (_val) => {
     if (component)
       component.updateProps({
         loading: true,

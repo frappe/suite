@@ -196,7 +196,7 @@
 
 <script setup lang="ts">
 import { Button, Dialog, Dropdown } from 'frappe-ui'
-import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch, type Component } from 'vue'
+import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 import { useRootStore } from '@/stores/root'
@@ -225,12 +225,6 @@ import SettingsDialog from './settings/SettingsDialog.vue'
 import ToolbarButton from './ToolbarButton.vue'
 
 const $platform = getPlatform()
-
-interface MoreOption {
-  icon: string | Component
-  label: string
-  onClick: () => void
-}
 
 const props = defineProps<{
   isChatOpen: boolean

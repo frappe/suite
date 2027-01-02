@@ -2479,7 +2479,7 @@ function onTabDragEnd() {
 const addRowsCount = ref(1000)
 
 const showAddRows = computed(() => {
-  renderVersion.value
+  void renderVersion.value
   return grid?.isNearBottom?.(10) ?? false
 })
 function doAddMoreRows() {
@@ -2540,7 +2540,7 @@ const peersBySubSheet = computed(() => {
 const _lastRemoteRC = new Map()
 
 const visibleRemoteCursors = computed(() => {
-  renderVersion.value
+  void renderVersion.value
   if (!grid) return []
   for (const user of _lastRemoteRC.keys()) {
     if (!remoteCursors.value.has(user)) _lastRemoteRC.delete(user)

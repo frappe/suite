@@ -33,7 +33,7 @@ function inkPaintedFor({
 }) {
   const ctx = createMockCtx()
   const painted: string[] = []
-  ctx.fillText = (text: string) => {
+  ctx.fillText = (_text: string) => {
     painted.push(String(ctx.fillStyle))
   }
   const painter = createCellPainter(ctx, createMockGeo())

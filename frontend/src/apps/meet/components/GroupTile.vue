@@ -25,7 +25,7 @@ import AvatarGroup from './AvatarGroup.vue'
 
 defineOptions({ inheritAttrs: false })
 
-const emit = defineEmits<{
+defineEmits<{
   click: []
 }>()
 

@@ -14,7 +14,7 @@ import {
   setActiveElements,
 } from '@/apps/slides/stores/element'
 import { getElementDiv } from '@/apps/slides/stores/elementRegistry'
-import { currentSlide, slideBounds } from '@/apps/slides/stores/slide'
+import { currentSlide } from '@/apps/slides/stores/slide'
 import { selectionColor } from '@/apps/slides/utils/constants'
 
 const slideDiv = inject('slideDiv')

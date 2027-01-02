@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { tokenizeChatMessage, type ChatMessageToken } from '../chatMessageTokens'
+import { tokenizeChatMessage } from '../chatMessageTokens'
 
 describe('tokenizeChatMessage', () => {
   it('plain text produces a single text token', () => {

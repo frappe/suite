@@ -784,19 +784,17 @@ export class WebGLManager {
       throw new WebGLError('Light wrap program not initialized')
     }
 
-    let imageTexture: WebGLTexture
-    let blurredMaskTexture: WebGLTexture
     let backgroundTexture: WebGLTexture | null = null
 
     this.ensureFrameCache(width, height)
-    imageTexture = this.frameCache.image
+    const imageTexture = this.frameCache.image
     const maskTexture = this.frameCache.mask
     if (!imageTexture || !maskTexture) {
       throw new WebGLError('Reusable frame textures are unavailable')
     }
     this.updateTexture(imageTexture, source)
     this.updateTexture(maskTexture, mask)
-    blurredMaskTexture = this.preprocessMask(maskTexture, width, height)
+    const blurredMaskTexture = this.preprocessMask(maskTexture, width, height)
 
     if (this.backgroundCache?.source === backgroundImageData) {
       backgroundTexture = this.backgroundCache.texture

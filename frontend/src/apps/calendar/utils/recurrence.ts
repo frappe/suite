@@ -1,6 +1,5 @@
 import type { Dayjs } from 'dayjs'
 
-import dayjs from '@/apps/calendar/utils/dayjs'
 import type { RecurrenceRule } from '@/apps/calendar/utils/format'
 
 const dayCode = (date: Dayjs) => date.format('dd').toLowerCase()

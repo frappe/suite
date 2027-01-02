@@ -180,7 +180,7 @@ const applyTransitionStyles = (hook) => {
   opacity.value = styles.opacity
 }
 
-const beforeSlideEnter = (el) => {
+const beforeSlideEnter = (_el) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     return
   }
@@ -194,12 +194,12 @@ const slideEnter = (el, done) => {
     return
   }
 
-  el.offsetWidth
+  void el.offsetWidth
   applyTransitionStyles('enter')
   done()
 }
 
-const beforeSlideLeave = (el) => {
+const beforeSlideLeave = (_el) => {
   if (!currentSlide.value.transition || isMagicMoveStep.value) {
     return
   }
