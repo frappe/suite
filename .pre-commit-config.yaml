@@ -42,7 +42,7 @@ repos:
         name: oxfmt (frontend)
         entry: node_modules/.bin/oxfmt --disable-nested-config --no-error-on-unmatched-pattern
         language: system
-        files: ^(frontend/.*|scripts/.*|baselines/.*|[^/]+)\.(js|mjs|cjs|ts|mts|tsx|vue|css|json|html)$
+        files: ^(frontend/.*|scripts/.*|[^/]+)\.(js|mjs|cjs|ts|mts|tsx|vue|css|json|html)$
         exclude: |
           (?x)^(
               frontend/src/.*/contract\.json|

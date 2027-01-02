@@ -60,11 +60,9 @@ to a baseline.
    in the frontend, written in sentence case.
 10. **Debt is explicit.** Every architecture check (`suite/tests/test_architecture.py`,
     `scripts/check-import-boundaries.mjs`) carries an exact baseline
-    whose entries name an owner and a removal condition. The count baselines
-    under `baselines/` (lint errors and out-of-scope type errors) follow the
-    same rule. The baseline shrinks; a new violation fails the
-    check, and so does a fix that leaves its entry behind (run the check with
-    `--update-baseline`).
+    whose entries name an owner and a removal condition. The baseline only
+    shrinks; a new violation fails the check, and so does a fix that leaves
+    its entry behind.
 11. **Commit subjects** follow Conventional Commits: `<type>(<scope>): <description>`.
     Use a type such as `feat`, `fix`, `docs`, or `chore`, and a product or layer
     as the scope. For example: `fix(drive): Keep a file's extension when renaming`
@@ -267,10 +265,11 @@ frontend/src/
   `readonly` arrays. Validators are `asserts value is T`.
 - Server shapes come from `client/generated.ts` and `client/types.ts`; a
   component types its props with them, not with a copy.
-- **Target:** every folder under strict typecheck. `tsconfig.typecheck.json`
-  lists the folders `pnpm typecheck` fails on; add a folder there when it is
-  clean. Errors outside the list are counted per file in
-  `baselines/typecheck.json`, which only shrinks.
+- **Target:** every file under strict typecheck with zero errors.
+  `pnpm typecheck` fails on any error in `tsconfig.typecheck.json`,
+  `tsconfig.sheets.json`, or `e2e/tsconfig.json`. `tsconfig.typecheck.json`
+  covers every `frontend/src/**/*.vue` file, the listed `.ts` folders, and
+  whatever they import; add a `.ts` folder there when it is clean.
 
 ### Vue components
 
@@ -402,18 +401,15 @@ frontend/src/
   already runs) runs inside `pnpm lint` over `.vue` files only.
 - `pnpm lint` (`scripts/lint.mjs`) runs both oxlint and Vue ESLint in one pass.
   All oxlint rules (including correctness, `no-explicit-any`, `anti-slop`, and
-  untranslated-text checks) fail with zero baseline. Remaining legacy debt
-  (1 rule: `vue/block-lang`) is tracked in `baselines/eslint.json`,
-  keyed `file|rule`. `pnpm lint:fix` clears fixable findings. The pre-commit
-  hook autofixes staged files and compares only their baseline entries; CI runs
-  the whole tree. **Target:** an empty `baselines/eslint.json`.
+  untranslated-text checks) and Vue ESLint rules (including `vue/block-lang`
+  and template translations) fail on any error. `pnpm lint:fix` clears
+  fixable findings. The pre-commit hook autofixes staged files; CI runs the
+  whole tree.
 
 ## Checks
 
 Frontend commands and `knip` run from the repository root; Python commands
-run from the app directory inside a bench. A count baseline lives under
-`baselines/` and is rewritten by the check's
-`--update-baseline` flag.
+run from the app directory inside a bench.
 
 | Check | Command | Scope |
 |---|---|---|
@@ -425,8 +421,8 @@ run from the app directory inside a bench. A count baseline lives under
 | HTTP contract, Python to JSON | `bench --site <site> execute suite.composition.contract.write_all`, then `git diff` | enforced in the backend CI job |
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
 | Frontend format | `pnpm format:check` | enforced (`oxfmt`) |
-| Frontend lint & untranslated text | `pnpm lint` | `oxlint` (zero baseline, including `no-explicit-any`, `anti-slop`, and script translations) + Vue-only ESLint (`vue/block-lang` debt in `baselines/eslint.json`) |
-| Frontend types | `pnpm typecheck` | folders in `tsconfig.typecheck.json` enforced; elsewhere count baseline |
+| Frontend lint & untranslated text | `pnpm lint` | enforced, zero errors (`oxlint` + Vue-only ESLint) |
+| Frontend types | `pnpm typecheck` | enforced, zero errors (`tsconfig.typecheck.json`: all `.vue` + listed `.ts` folders; `tsconfig.sheets.json`; `e2e/tsconfig.json`) |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 400 KiB JavaScript, 75 KiB CSS, gzip |
 | Frontend tests | `pnpm test`, `pnpm test:unified` | enforced |
